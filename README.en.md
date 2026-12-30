@@ -1,0 +1,266 @@
+# tonari (邻桌) · an AI desktop pet who sits next to you
+
+**Claude-chan, GPT-chan, DeepSeek-chan: pick one to sit beside you.** She chats, keeps a diary, dresses for the season and the holidays, and watches Claude Code, Codex and DeepSeek Harness so she can call you when they finish or need you.
+
+[中文](README.md) · **English**
+
+[**Download for Mac / Windows**](https://github.com/RespectF/tonari/releases/latest) · [What she does](#what-she-does) · [Install](#install) · [Bring your own character and model](#characters-looks-and-models)
+
+![Demo: she cheers when a coding task finishes, chats when you click her, hides at the screen edge, and wears a gown with fireworks on New Year's Eve](docs/images/demo.webp)
+
+> **The app's interface and the characters' personas are in Chinese.** They usually answer in the language you write in, but menus, settings and reminders are Chinese only. This page gives each Chinese label next to its meaning.
+
+![Xiaoke (Claude), Xiaoti (GPT) and Xiaojing (DeepSeek)](docs/images/characters.webp)
+
+*Tonari* is Japanese for "next to you". The Chinese name 邻桌 (Linzhuo) means "the next desk".
+
+There are three characters, and you can swap in your own art and your own model. The art was generated with DeeVid after AI personifications popular in the community (orange hair with a flower, white dragon girl, whale-girl maid). This project is not affiliated with Anthropic, OpenAI or DeepSeek. The images are not for commercial use; credits to the original artists are in [ARTWORK-LICENSE.md](ARTWORK-LICENSE.md) (Chinese).
+
+| Character | Personality | Chats through | Watches |
+| --- | --- | --- | --- |
+| 小克 Xiaoke | Former bookshop clerk, sharp tongue, soft heart | Claude Code on your computer, using your subscription | Claude Code |
+| 小缇 Xiaoti | A doer who wants to organize everything for you | Codex on your computer (ships with the ChatGPT desktop app), using your ChatGPT plan | Codex |
+| 小鲸 Xiaojing | Quiet night owl who thinks deeply | The official DeepSeek API, with your own key | DeepSeek Harness |
+
+Xiaojing does not chat through Harness: its interface comes with a command line that needs no confirmation, uploads session logs and cannot stream text. She only reads its work status.
+
+![She asks before acting, reads files you drop on her, and writes a diary every night](docs/images/panels.webp)
+
+## Mac and Windows
+
+The Windows version is new in 0.9.0. It has the same characters, art and personalities, but some features have not caught up yet:
+
+| | Mac | Windows |
+| --- | --- | --- |
+| Chat, diary, long-term memory, "about me" | ✓ | ✓ |
+| Outfits, holiday effects, hiding at the edge, head pats, dizziness, break and late-night reminders | ✓ | ✓ |
+| Your own model API | ✓ | ✓ |
+| Chat through Claude Code on your computer | ✓ | ✓ |
+| Chat through Codex on your computer | ✓ | Not yet; give Xiaoti a model API instead |
+| Work notifications | Claude Code, Codex, DeepSeek Harness | Claude Code only |
+| Look at my screen, read files, do things for me, follow up on plans, your own art | ✓ | Not yet |
+
+Anything marked (Mac) below is not in the Windows version.
+
+## What she does
+
+| Action | Result |
+| --- | --- |
+| Click her | Open or close the chat. Enter sends, Shift + Enter adds a line, Esc or ⌘W (Ctrl + W on Windows) closes. Unsent text is kept |
+| Click stop while she is talking | Interrupts her and keeps what she said. If a reply fails, click 再试一次 (try again) without retyping |
+| Hover over one of her messages | A copy button appears. Links are clickable |
+| Click the eye icon in the chat (Mac) | Let her look at the current window: you see a preview first, and nothing is sent until you click send |
+| Drop an image, PDF or document on her (Mac) | Let her read a file: preview first, sent only when you click send. The paperclip in the chat does the same |
+| Click the notebook icon in the chat | Read her diary; use the left and right arrow keys to turn pages |
+| Drag her | Move her. She comes back to the same spot next time |
+| Drag her to the left or right edge | She hides with only her head showing. Drag her out to bring her back |
+| Shake her while dragging | She gets dizzy, then angry. Pat her head slowly three times or apologize in chat; otherwise she calms down after 5 minutes. She won't hide while angry |
+| Rub the pointer over her | Head pats |
+| Click a bubble | A task bubble switches to that app (Mac), a diary bubble opens the diary, any other opens the chat. Bubbles stay while you hover, and the × closes them |
+| Right-click her | Chat, diary, change character, outfit, size, quiet mode, settings |
+
+She changes on her own. She types along while your coding assistant works, waves when it needs your approval and cheers when it finishes; tasks longer than 30 seconds also get a bubble. Bubbles that appear while you are away wait until you are back. She falls asleep after you have been away for 5 minutes, brings tea after 50 minutes at the computer, and tells you to go to bed after midnight.
+
+**Her habits**: right-click → 设置… (Settings) → 日常 (Daily). Break timer, diary, holiday greetings, size and outfit are all there and apply at once. Clear the chat history from ⋯ at the top right of the chat.
+
+**Hiding when idle**: after 15 quiet seconds she tucks herself behind the right edge of the screen with only her head and hands showing. Glasses mean a task is running, zzz means she is asleep. She walks back out when you are needed.
+
+**Hiding her yourself**: drag her partly past the left or right edge and let go. She hides right away, even with auto-hide off. An edge shared by two displays does not count.
+
+**Outfits**: automatic by default. She wears holiday outfits on holidays, pajamas from 10 pm to 8 am, and seasonal clothes by day. Right-click → 换装 (Outfit) to pin one.
+
+![Nine outfits for each character: four seasons, pajamas, New Year's Eve, Spring Festival, hanfu and Christmas](docs/images/outfits.webp)
+
+| Outfit | When |
+| --- | --- |
+| Evening gown | December 31 and January 1 |
+| Spring Festival | Lunar New Year's Eve to the 7th day, and the Lantern Festival |
+| Hanfu | Dragon Boat Festival, Qixi, Mid-Autumn Festival |
+| Christmas | December 24 and 25 |
+
+**Holidays**: New Year, Lunar New Year's Eve, Spring Festival, Lantern Festival, Qingming, Labor Day, Dragon Boat Festival, Qixi, Mid-Autumn, China's National Day and Christmas each get one greeting and a few seconds of effects. If you are at the computer at midnight on New Year or Spring Festival, she celebrates right then; otherwise after 8 am while you are using the computer. If your system is set to reduce motion, she only speaks.
+
+**Following up on plans** (Mac): mention something coming up, such as "I'm presenting to my boss on Friday", and she will ask how it went. At most one question a day, between 9 am and 10 pm. See or delete what she noted under 设置 → 长期记忆 (Long-term memory).
+
+**Reading files** (Mac): images, PDF, Word, RTF and plain text (code, CSV, Markdown and so on), one at a time, up to 50 MB. She reads the first 20,000 characters of long files and only page 1 of scanned PDFs, and the preview says so. No Excel, PowerPoint or folders.
+
+**Diary**: every night at 10 pm she writes about the day in the first person and tells you when it is ready. If the computer is off, she catches up next time. Whoever is on the desktop writes it, and only from chats with that character.
+
+**About me**: under 设置 → 关于我, enter your name, age and a short description. It is optional and shared by all characters. If the age is under 18, she stays away from topics such as romance and alcohol.
+
+**Long-term memory**: what to call you, what you like, what you are busy with, shared by all characters. She tidies it up after enough new chat, or after 10 pm if you talked that day, and leaves a line in the chat saying what changed. View, add, edit or turn it off under 设置 → 长期记忆. On a Mac you can also just say "remember that I don't eat cilantro" or "forget that", and undo a deletion.
+
+**Doing things for you** (Mac): just ask, for example "remind me about the meeting in 10 minutes" or "open Safari".
+
+| Does it directly | Asks you first with a card | Cannot do |
+| --- | --- | --- |
+| Open apps, find files by name, set reminders, change the volume, remember or forget something, follow up on a plan (after she has seen a file or a screenshot, everything except opening apps, finding files and volume also needs your OK) | Open web pages, open files, write a note, add a to-do, run a shortcut | Run commands, change or delete files, send messages for you, simulate clicks |
+
+## Install
+
+### Mac: download
+
+Needs macOS 15 or later, on Apple silicon or Intel (not tested on a real Intel Mac).
+
+1. Download `Linzhuo-<version>-mac.zip` from the [releases page](https://github.com/RespectF/tonari/releases/latest) and unzip it.
+2. Drag 邻桌 into Applications and open it.
+3. macOS blocks it the first time because it is not notarized by Apple. Open System Settings → Privacy & Security, scroll down to 邻桌 and click Open Anyway. You only do this once.
+
+To update, right-click her → 退出邻桌 (Quit), then replace the old app. Your chats and settings stay.
+
+To connect a coding assistant, right-click her → 设置 → 工作提醒 (Work notifications), click 复制安装命令 (Copy install command) and run it in Terminal.
+
+### Windows: download
+
+Needs 64-bit Windows 10 or 11.
+
+1. Download `Linzhuo-<version>-windows-setup.exe` from the [releases page](https://github.com/RespectF/tonari/releases/latest) and run it.
+2. The installer has no paid code signature, so Windows shows a blue "Windows protected your PC" screen. Click More info, then Run anyway.
+3. Follow the installer (it is in Chinese: 下一步 is Next, 安装 is Install, 完成 is Finish). She appears at the bottom right of your desktop. It installs for the current user only and needs no administrator rights.
+
+Settings open on first launch so you can give her a model. If [Claude Code](https://code.claude.com/docs) is installed and signed in, Xiaoke works right away. Otherwise choose 自己的模型 API (My own model API) and enter the address and key.
+
+To update, run the new installer over the old version. Your chats and settings stay. To start her with Windows, turn on 开机自动出现 under 设置 → 日常.
+
+To connect Claude Code, right-click her → 设置 → 工作提醒, click 复制安装命令 and run it in PowerShell or Command Prompt. It applies to new sessions.
+
+### Mac: build it yourself
+
+Needs Xcode or its command line tools.
+
+```bash
+git clone https://github.com/RespectF/tonari.git
+```
+
+```bash
+cd tonari
+```
+
+The first start compiles the app, which takes a while:
+
+```bash
+./scripts/pet.sh start
+```
+
+Keep the folder where it is: the status notifications use scripts inside it. Connect the assistants you use:
+
+```bash
+./scripts/connect.sh claude
+```
+
+```bash
+./scripts/connect.sh codex
+```
+
+```bash
+./scripts/connect.sh deepseek
+```
+
+设置 → 工作提醒 shows when she last heard from them.
+
+- Codex: type `/hooks` in Codex once to trust the plugin (Settings → Hooks in the desktop app), and again after each plugin update.
+- DeepSeek Harness: this adds three lines to the end of `~/.dsh/cordis.patch.yml` after backing the file up. Delete them to undo it.
+
+In Claude Code you can also run `/desk-pet:pet start|stop|status|rebuild`. After you quit or `stop` her, she stays away until you `start` her again.
+
+## Characters, looks and models
+
+Right-click → 设置… → 角色和模型 (Characters and models). Each character has her own name, personality and model; click 保存 (Save) to apply, or 恢复预设 (Restore defaults). Chats and diaries are kept per character.
+
+To make her speak English, write that into 性格 (Personality), for example "Always reply in English."
+
+**Your own art** (Mac): one picture is enough, ideally full body on a clean background; the background is removed on your Mac if needed. For more poses, click 打开图片文件夹 (Open image folder) and add transparent PNGs with these names. Missing ones fall back to a similar pose:
+
+- Standing: `stand` `blink` `talk` `think` `type` `type-pause` `wave` `cheer` `sleep` `shy` `lifted` `tea` `dizzy` `angry` `sulk` `write`, all the same size
+- Hiding at the right edge: `peek` `peek-blink` `peek-sleep` `peek-work`, cut off vertically on the right
+
+For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of the same names, at least a `stand`. Names: `spring` `summer` `autumn` `winter` `night` `new-year` `spring-festival` `hanfu` `christmas`.
+
+**Your own model**: choose 自己的模型 API, enter the address, key and model name, and click 试一句 (Try it). Any OpenAI-compatible API works, for example DeepSeek, OpenAI, Kimi, Qwen, OpenRouter or a local Ollama. The address must use https; only services on your own computer may use http.
+
+## Usage and privacy
+
+- Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan (Mac). Reminders and greetings are written locally and cost nothing.
+- Changing the model changes who receives your data: the chat, your "about me", long-term memory, the plans she follows, the latest diary entry and the names of apps you used.
+- **Keys** stay on your computer: in the Keychain on a Mac, or in a file encrypted with your Windows account. They are stored per API address, so a different address cannot get an old key, and requests never follow redirects.
+- She can only use the tools in the table above; the Windows version has none and only chats. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
+- Finding files looks at names and dates, not contents, and the results go to the model. She can only open files she just found; scripts, programs and installers are only shown in Finder.
+- **Looking at your screen**: one screenshot, only when you click the eye icon. There are no automatic or scheduled screenshots. They are not written to disk, and the chat history only notes which app it was. A sent screenshot stays in the current conversation until 10 idle minutes, 30 turns, an interruption or clearing the chat.
+- **Reading files**: only files you drop on her or pick. Nothing leaves your computer until you click send. The history keeps only the file name, though her replies may quote the content. She refuses files that hold secrets, such as `.env`, `.pem` and `id_rsa`, and warns you in red if the content looks like it has a password or key.
+- **Active app** (Mac): only its name and how long you used it, never window titles or contents. It is kept on your computer for the diary and deleted once the entry is written.
+- **Memory** comes only from what you say. The model is told not to store passwords, ID numbers, bank cards, home addresses or diagnoses. It may occasionally slip; you can delete entries in settings.
+- The status plugin writes only to your computer: session id, which assistant, project folder name, status, time and app, plus the tool name while waiting for you. It never records prompts or code.
+- Everything else is in `~/Library/Application Support/DeskPet` (`%APPDATA%\DeskPet` on Windows), readable only by you.
+
+## Permissions (Mac)
+
+The first time you use the eye icon, allow 邻桌 under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it when asked. Writing notes or to-dos asks for Automation permission the first time.
+
+Chat does not need access to Downloads, Desktop or Documents. If macOS asks for those, you can click Don't Allow and still chat.
+
+The downloaded app has a fixed signature, so permissions survive updates. A build of your own uses a temporary signature, and macOS treats every rebuild as a new program. Run this once to create a fixed signing identity on your Mac:
+
+```bash
+./scripts/sign-setup.sh
+```
+
+The certificate, "Linzhuo Local Signing", is self-signed, valid for ten years and kept in your login keychain. It does not change the system's trust settings. To remove it, delete it in Keychain Access and run `./scripts/pet.sh rebuild`.
+
+If the switch looks on but she still says she has no permission, remove 邻桌 from the list with the minus button and add it again.
+
+## Known limits
+
+- Claude Code does not tell plugins when you press Esc, so she may keep typing for up to 15 minutes.
+- If a single command runs for more than 15 minutes, she thinks it has stopped until it ends.
+- After you approve something, she only finds out when that command finishes, so she may keep waving for up to 10 minutes.
+- Codex reports "waiting" before it approves things automatically, so she waits 3 seconds before waving.
+- DeepSeek Harness is a developer preview; an update may break the status connection.
+
+## Development
+
+```bash
+swift test --package-path app
+```
+
+```bash
+./scripts/test-report.sh
+```
+
+After changing code, `./scripts/pet.sh start` rebuilds and restarts her. Character definitions are in `app/Assets/Characters/<name>/character.json` and are shared by both versions.
+
+The Windows version is an Electron app in `windows/`. The logic tests run on any system without installing dependencies:
+
+```bash
+npm --prefix windows test
+```
+
+After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
+
+For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and `windows/plugin/.claude-plugin/plugin.json`. Build the Mac download with `./scripts/release.sh`.
+
+## Uninstall
+
+**Mac**: quit from the right-click menu and move 邻桌 to the Trash. If you built it yourself, run `./scripts/pet.sh stop` first.
+
+```bash
+rm -rf ~/Library/Application\ Support/DeskPet
+```
+
+If you saved an API key, first click 删除 (Delete) next to it in settings, or search for 邻桌 in Keychain Access.
+
+**Windows**: uninstall 邻桌 under Settings → Apps. Chats, diaries and keys are in `%APPDATA%\DeskPet`; delete that folder if you don't want to keep them.
+
+If you connected Claude Code, on either system also run:
+
+```bash
+claude plugin uninstall desk-pet@opc-local
+```
+
+```bash
+claude plugin marketplace remove opc-local
+```
+
+## License
+
+- **Images**: [CC BY-NC-SA 4.0](ARTWORK-LICENSE.md). Credit the artists, no commercial use, share changes under the same license.
+- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use.
