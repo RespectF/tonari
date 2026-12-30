@@ -121,23 +121,26 @@ await step('一直晃会晕、会生气，摸头哄好', async () => {
   assert.ok(await isCalm(), '摸了几轮还没哄好')
 })
 
-await step('右键菜单能弹出来', async () => {
-  await app.evaluate(({ ipcMain, Menu }) => {
-    const began = Date.now()
-    const note = (name) => globalThis.menuEvents.push([name, Date.now() - began])
+await step('右键菜单：能弹出来，点别处会收起，点「聊天」能打开聊天', async () => {
+  await app.evaluate(({ Menu }) => {
     globalThis.menuEvents = []
-    ipcMain.on('pet:menu', () => note('页面要菜单'))
     const build = Menu.buildFromTemplate
-    Menu.buildFromTemplate = (...values) => { const menu = build.apply(Menu, values); menu.on('menu-will-show', () => note('弹出')); menu.on('menu-will-close', () => note('关闭')); return menu }
+    Menu.buildFromTemplate = (...values) => {
+      const menu = build.apply(Menu, values)
+      for (const name of ['menu-will-show', 'menu-will-close']) menu.on(name, () => globalThis.menuEvents.push(name))
+      return menu
+    }
   })
-  const events = () => app.evaluate(() => globalThis.menuEvents)
-  for (const [name, isFocusable] of [['原样', false], ['先激活窗口', true]]) {
-    await main(({ controller, windows }, focusable) => { controller.closeBubble(); if (focusable) { windows.pet.setFocusable(true); windows.pet.focus() } }, isFocusable)
-    const [x, y] = await body()
-    mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 600], ['shot', path.join(shots, `10-右键-${name}.png`)], ['wait', 300], ['key', 27], ['wait', 300])
-    console.log(`      ${name}：${JSON.stringify(await events())}`)
-  }
-  await main(({ windows }) => windows.pet.setFocusable(false))
+  const events = () => app.evaluate(() => globalThis.menuEvents.join(' '))
+  await main(({ controller }) => controller.closeBubble())
+  const [x, y] = await body()
+  // 截图要在同一个进程里做：另起一个程序会抢走焦点，菜单就收起来了
+  mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 700], ['shot', path.join(shots, '10-右键菜单.png')], ['glide', 300, 640, 200], ['down'], ['up'], ['wait', 300])
+  assert.equal(await events(), 'menu-will-show menu-will-close')
+  // 菜单右下角贴着鼠标，「聊天」在从下往上 301 像素的地方
+  mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 700], ['glide', x - 184, y - 301, 200], ['wait', 150], ['down'], ['up'])
+  await until('打开聊天', async () => (await pet()).bubble.mode === 'chat')
+  await main(({ controller }) => controller.closeBubble())
 })
 
 await step('换人、换衣服、换大小', async () => {
