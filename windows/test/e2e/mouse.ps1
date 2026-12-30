@@ -1,7 +1,7 @@
-# Drives the real mouse for tests. -Steps is JSON: [["glide",x,y,ms],["down"],["up"],["right"],["wait",ms],["key",code]]
+# Drives the real mouse for tests. -Steps is JSON: [["glide",x,y,ms],["down"],["up"],["right"],["wait",ms],["key",code],["shot",file]]
 param([string]$Steps)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Namespace Desk -Name Input -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
@@ -22,6 +22,12 @@ foreach ($step in ($Steps | ConvertFrom-Json)) {
         'up' { Send-Button 0x0004 }
         'right' { Send-Button 0x0008; Send-Button 0x0010 }
         'key' { [Desk.Input]::keybd_event($step[1], 0, 0, [UIntPtr]::Zero); [Desk.Input]::keybd_event($step[1], 0, 2, [UIntPtr]::Zero) }
+        'shot' {
+            $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = New-Object Drawing.Bitmap $area.Width, $area.Height
+            [Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+            $image.Save($step[1])
+        }
         'wait' { Start-Sleep -Milliseconds $step[1] }
     }
 }

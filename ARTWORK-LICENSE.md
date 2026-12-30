@@ -1,8 +1,10 @@
 # 图片授权
 
-本文件只管图片：`app/Assets/Characters/` 下的全部立绘、表情和换装，以及 `docs/images/` 里用它们做的配图。代码按 [MIT](LICENSE) 授权，MIT 不适用于这些图片。
+本文件只管图片：`app/Assets/Characters/` 下的全部立绘、表情和换装，以及用它们做的配图（`docs/images/`）和图标（`app/Assets/AppIcon.icns`、`windows/build/icon.png`、`windows/src/ui/tray*.png`）。代码按 [MIT](LICENSE) 授权，MIT 不适用于这些图片。
 
 **授权方式**：[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)（[法律文本](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans)）。可以转载和改动，但必须保留下面的署名、注明改动、用同样的方式授权，并且**不能商用**。
+
+> **English**: All character art, and the pictures and icons made from it, is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): keep the credits below, note your changes, share under the same license, **no commercial use**. The whale-girl maid (`deepseek`) derives from works by 上善 and ZipZipPipe, linked below. The original authors of the `claude` and `chatgpt` designs could not be found; if you are one of them, please open an issue to add credit or request removal. The code is under MIT, which does not cover the images.
 
 ## 小鲸（`deepseek`）
 

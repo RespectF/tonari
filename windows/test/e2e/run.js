@@ -122,10 +122,22 @@ await step('一直晃会晕、会生气，摸头哄好', async () => {
 })
 
 await step('右键菜单能弹出来', async () => {
-  const [x, y] = await body()
-  mouse(['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 900])
-  screenshot('10-右键菜单')
-  mouse(['key', 27], ['wait', 300])
+  await app.evaluate(({ ipcMain, Menu }) => {
+    const began = Date.now()
+    const note = (name) => globalThis.menuEvents.push([name, Date.now() - began])
+    globalThis.menuEvents = []
+    ipcMain.on('pet:menu', () => note('页面要菜单'))
+    const build = Menu.buildFromTemplate
+    Menu.buildFromTemplate = (...values) => { const menu = build.apply(Menu, values); menu.on('menu-will-show', () => note('弹出')); menu.on('menu-will-close', () => note('关闭')); return menu }
+  })
+  const events = () => app.evaluate(() => globalThis.menuEvents)
+  for (const [name, isFocusable] of [['原样', false], ['先激活窗口', true]]) {
+    await main(({ controller, windows }, focusable) => { controller.closeBubble(); if (focusable) { windows.pet.setFocusable(true); windows.pet.focus() } }, isFocusable)
+    const [x, y] = await body()
+    mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 600], ['shot', path.join(shots, `10-右键-${name}.png`)], ['wait', 300], ['key', 27], ['wait', 300])
+    console.log(`      ${name}：${JSON.stringify(await events())}`)
+  }
+  await main(({ windows }) => windows.pet.setFocusable(false))
 })
 
 await step('换人、换衣服、换大小', async () => {
