@@ -1,0 +1,50 @@
+import path from 'node:path'
+
+/** 不加载用户配置，内置工具（命令行、读写文件等）全部关掉，只会聊天 */
+export const claudeArguments = (model, system) => [
+  '-p', '--safe-mode', '--setting-sources', '', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
+  '--model', model || 'sonnet', '--system-prompt', system, '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
+]
+
+export const encodeUserLine = (text) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`
+
+/** 一行输出：`{ began }`、`{ delta }`、`{ finished }`、`{ error }` 或 null */
+export function parseClaudeLine(line) {
+  let root
+  try { root = JSON.parse(line) } catch { return null }
+  if (root.type === 'stream_event') {
+    if (root.event?.type === 'message_start') return { began: true }
+    const delta = root.event?.delta
+    return delta?.type === 'text_delta' && delta.text ? { delta: delta.text } : null
+  }
+  if (root.type !== 'result') return null
+  const text = root.result ?? ''
+  return root.is_error || !text ? { error: text || '没有收到回复' } : { finished: text }
+}
+
+/**
+ * Windows 上 claude 可能装在哪。只认真正的程序：npm 生成的 `.cmd` 要经过命令行解释器，
+ * 提示词里的引号和换行会被它改掉，所以直接找包里的 `claude.exe`。
+ */
+export function claudeCandidates({ configured, env }) {
+  const { USERPROFILE = '', APPDATA = '', LOCALAPPDATA = '', PATH = '', Path = '' } = env
+  const inPackage = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe']
+  const fromPath = (PATH || Path).split(';').filter(Boolean).flatMap((folder) => [path.win32.join(folder, 'claude.exe'), path.win32.join(folder, ...inPackage)])
+  const known = [
+    USERPROFILE && path.win32.join(USERPROFILE, '.local', 'bin', 'claude.exe'),
+    APPDATA && path.win32.join(APPDATA, 'npm', ...inPackage),
+    LOCALAPPDATA && path.win32.join(LOCALAPPDATA, 'Programs', 'claude', 'claude.exe'),
+  ].filter(Boolean)
+  return configured ? [configured] : [...new Set([...known, ...fromPath])]
+}
+
+const PASSED = [
+  'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'SYSTEMROOT', 'SYSTEMDRIVE',
+  'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'LANG', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'HOME',
+]
+
+/** 只传必要的环境变量；`DESKPET_CHILD` 让插件忽略桌宠自己的聊天进程 */
+export function childEnvironment(env, plugins) {
+  const kept = Object.entries(env).filter(([name]) => PASSED.includes(name.toUpperCase()))
+  return { ...Object.fromEntries(kept), DESKPET_CHILD: '1', CLAUDE_CODE_PLUGIN_CACHE_DIR: plugins }
+}

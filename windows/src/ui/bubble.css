@@ -1,0 +1,58 @@
+html, body { overflow: hidden; background: transparent; }
+.speech { position: absolute; top: 0; left: 0; width: max-content; max-width: 300px; padding: 20px; }
+.speech .card { position: relative; background: linear-gradient(var(--paper-top), var(--paper) 50%, var(--paper-bottom)); border-radius: 17px; padding: 10px 28px 10px 15px; font-weight: 600; box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent), inset 0 1px #fff; cursor: pointer; animation: pop .22s ease-out; }
+.speech .hint { display: block; margin-top: 2px; font-size: 11px; color: var(--deep); }
+.speech .tail { position: absolute; width: 16px; height: 16px; background: var(--paper-bottom); rotate: 45deg; left: calc(50% - 8px); bottom: -6px; border-radius: 0 0 4px 0; box-shadow: 2px 2px 3px color-mix(in srgb, var(--ink) 12%, transparent); }
+.speech.below .tail { bottom: auto; top: -6px; background: var(--paper-top); border-radius: 4px 0 0 0; box-shadow: none; }
+.speech.left .tail, .speech.right .tail { display: none; }
+.speech .icon { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; opacity: 0; }
+.speech .icon svg { width: 11px; height: 11px; }
+.speech .card:hover .icon, .speech .icon:focus-visible { opacity: 1; }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+.panel { position: fixed; inset: 20px; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: linear-gradient(var(--paper-top), var(--paper) 50%, var(--paper-bottom)); box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent); }
+.panel.entering { animation: pop .22s ease-out; }
+header { display: flex; align-items: center; gap: 9px; padding: 11px 12px 10px; background: linear-gradient(color-mix(in srgb, var(--accent) 22%, var(--cream)), color-mix(in srgb, var(--accent) 10%, var(--cream))); border-bottom: 1px solid var(--hairline); }
+header .who { flex: 1; min-width: 0; line-height: 1.3; }
+header b { display: block; font-size: 14px; }
+header small { display: block; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.avatar { display: inline-block; flex: none; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--raised), 0 0 0 2.5px var(--wash); }
+
+#messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 7px; }
+.time, .note { align-self: center; font-size: 11px; color: var(--faint); }
+.note { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 11px; padding: 3px 11px; max-width: 92%; }
+.row { display: flex; align-items: flex-end; gap: 3px; }
+.row.user { justify-content: flex-end; padding-left: 44px; }
+.row.pet { padding-right: 16px; }
+.words { padding: 7px 11px; border-radius: 14px 14px 14px 5px; background: var(--raised); box-shadow: 0 0 0 .75px color-mix(in srgb, var(--ink) 8%, transparent), 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.row.user .words { border-radius: 14px 14px 5px 14px; background: linear-gradient(var(--mine-top), var(--mine-bottom)); }
+.words a { color: var(--deep); cursor: pointer; }
+.row .icon { width: 22px; height: 22px; opacity: 0; }
+.row .icon svg { width: 13px; height: 13px; }
+.row:hover .icon, .row .icon:focus-visible { opacity: 1; }
+.dots { display: inline-flex; gap: 4px; padding: 11px 13px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--deep); animation: blink 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 60%, 100% { opacity: .25; } 30% { opacity: .9; } }
+.notice { position: relative; background: color-mix(in srgb, var(--accent) 16%, var(--cream)); border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); border-radius: 12px; padding: 9px 32px 10px 12px; font-size: 12px; overflow-wrap: anywhere; user-select: text; }
+.notice .icon { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; } .notice .icon svg { width: 13px; }
+.notice div { display: flex; gap: 8px; margin-top: 8px; }
+.notice .primary { padding: 4px 13px; font-size: 12px; }
+
+.welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; font-weight: 600; }
+.welcome p { margin: 4px 0; } .welcome small { font-weight: 400; color: var(--faint); font-size: 11px; }
+
+footer { padding: 6px 12px 13px; }
+.box { display: flex; align-items: flex-end; gap: 6px; background: var(--raised); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 19px; padding: 5px 5px 5px 14px; }
+.box:focus-within { border-color: var(--deep); }
+.box textarea { flex: 1; border: 0; background: none; outline: none; resize: none; height: 24px; max-height: 96px; padding: 3px 0; line-height: 18px; user-select: text; }
+.box textarea::placeholder { color: var(--faint); }
+.box .primary { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.box .primary svg { width: 16px; height: 16px; stroke-width: 2.3; }
+
+.diary { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 13px 13px 8px; }
+.page { position: relative; flex: 1; min-height: 0; overflow-y: auto; background: var(--raised) radial-gradient(circle, color-mix(in srgb, var(--accent) 26%, transparent) .7px, transparent .8px) 0 0 / 16px 16px; border-radius: 4px 12px 12px 4px; box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 18%, transparent), 3px 3px 0 -1px var(--raised), 3px 3px 1px color-mix(in srgb, var(--ink) 16%, transparent); padding: 18px 24px 18px 32px; user-select: text; }
+.page::before { content: ""; position: absolute; left: 11px; top: 18px; bottom: 18px; border-left: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.page h2 { font-size: 13px; color: var(--deep); margin-bottom: 7px; }
+.page p { font: 17px/1.75 "KaiTi", "Kaiti SC", serif; white-space: pre-wrap; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 18px; padding-top: 9px; font-size: 12px; color: var(--faint); }

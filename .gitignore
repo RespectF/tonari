@@ -3,6 +3,7 @@
 .swiftpm/
 DerivedData/
 dist/
+node_modules/
 xcuserdata/
 *.xcuserstate
 

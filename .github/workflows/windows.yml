@@ -1,0 +1,77 @@
+# 在真正的 Windows 上测试、打安装包，再装上试跑一遍。安装包和截图在这次运行的 Artifacts 里。
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['windows/**', 'app/Assets/Characters/**', '.github/workflows/windows.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - name: 安装依赖
+        run: npm ci
+      - name: 测试
+        run: npm test
+      - name: 打安装包
+        run: |
+          npm run dist
+          Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 | Format-Table Hash, @{ n = 'File'; e = { Split-Path $_.Path -Leaf } } -AutoSize
+      - name: 安装
+        run: |
+          $setup = Get-ChildItem dist -Filter '*-windows-setup.exe'
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Linzhuo.exe | Select-Object -First 1
+          if (-not $exe) { throw '装完找不到 Linzhuo.exe' }
+          "装在 $($exe.FullName)"
+          "LINZHUO_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          "LINZHUO_PLUGIN=$($exe.DirectoryName)\resources\Plugin" >> $env:GITHUB_ENV
+          Get-ChildItem ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | ForEach-Object FullName
+      - name: 装上 Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: 试跑
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          npm run e2e
+        env:
+          HAS_CLAUDE: '1'
+      - name: 用真的 Claude Code 验证插件
+        if: ${{ !cancelled() && env.LINZHUO_PLUGIN != '' }}
+        run: node test/e2e/claude.js
+      - name: 卸载
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: |
+          $folder = Split-Path $env:LINZHUO_EXE
+          $remover = Get-ChildItem $folder -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $remover.FullName -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 40 -and (Test-Path $env:LINZHUO_EXE); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Test-Path $env:LINZHUO_EXE) { throw '卸载后程序还在' }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: windows
+          path: |
+            windows/dist/*-windows-setup.exe
+            windows/dist/shots/
+          if-no-files-found: warn

@@ -1,0 +1,13 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+const SENDS = ['pet:ready', 'pet:solid', 'pet:down', 'pet:up', 'pet:petted', 'pet:hover', 'pet:menu', 'bubble:ready', 'bubble:measured', 'bubble:hold', 'bubble:tap', 'bubble:close', 'chat:send', 'chat:stop',
+  'chat:retry', 'chat:dismiss', 'chat:more', 'chat:open', 'diary:open', 'diary:folder', 'settings:open', 'festival:over', 'link:open', 'text:copy']
+const CALLS = ['settings:get', 'settings:update', 'settings:save-character', 'settings:reset-character', 'settings:try', 'settings:key', 'settings:forget-key', 'settings:models', 'settings:me', 'settings:memory']
+const EVENTS = ['pet:art', 'pet:look', 'bubble:view', 'bubble:anchor', 'festival:play', 'settings:changed']
+
+/** 页面只能用这几个名字，碰不到系统 */
+contextBridge.exposeInMainWorld('desk', {
+  send: (name, value) => { if (SENDS.includes(name)) ipcRenderer.send(name, value) },
+  call: (name, value) => (CALLS.includes(name) ? ipcRenderer.invoke(name, value) : Promise.reject(new Error('没有这个功能'))),
+  on: (name, handler) => { if (EVENTS.includes(name)) ipcRenderer.on(name, (_event, value) => handler(value)) },
+})

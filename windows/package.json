@@ -1,0 +1,46 @@
+{
+  "name": "linzhuo",
+  "productName": "Linzhuo",
+  "version": "0.9.0",
+  "description": "桌宠「邻桌」Windows 版",
+  "author": "RespectF",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "e2e": "node test/e2e/run.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "local.desk-pet",
+    "productName": "Linzhuo",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "extraResources": [
+      { "from": "../app/Assets/Characters", "to": "Characters", "filter": ["**/*", "!**/.DS_Store"] },
+      { "from": "plugin", "to": "Plugin" },
+      { "from": "../LICENSE", "to": "LICENSE.txt" },
+      { "from": "../ARTWORK-LICENSE.md", "to": "ARTWORK-LICENSE.md" }
+    ],
+    "electronLanguages": ["zh-CN", "en-US"],
+    "win": { "icon": "build/icon.png", "target": "nsis" },
+    "nsis": {
+      "artifactName": "Linzhuo-${version}-windows-setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": ["zh_CN"],
+      "language": "2052",
+      "shortcutName": "邻桌",
+      "uninstallDisplayName": "邻桌"
+    }
+  }
+}

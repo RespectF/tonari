@@ -1,0 +1,13 @@
+{
+  "name": "opc-local",
+  "owner": {
+    "name": "local"
+  },
+  "plugins": [
+    {
+      "name": "desk-pet",
+      "source": "./",
+      "description": "邻桌：住在桌面边上的 AI 伙伴，Claude Code 跑完或等你确认时提醒你"
+    }
+  ]
+}

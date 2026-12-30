@@ -1,5 +1,5 @@
 # 把编译好的程序装进一个 App。自己编译（pet.sh）和打下载包（release.sh）共用。
-APP_VERSION=0.8.3
+APP_VERSION=0.9.0
 
 # assemble_app <App 路径> <可执行文件> <立绘目录>
 assemble_app() {
@@ -16,6 +16,7 @@ assemble_app() {
   <key>CFBundleName</key><string>邻桌</string>
   <key>CFBundleDisplayName</key><string>邻桌</string>
   <key>CFBundleExecutable</key><string>DeskPet</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>

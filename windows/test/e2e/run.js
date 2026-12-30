@@ -1,0 +1,218 @@
+// 对着打包好的程序走一遍主要功能：LINZHUO_EXE=<Linzhuo.exe> node test/e2e/run.js
+// 会真的移动鼠标，别在自己正用着的电脑上跑。数据写在临时目录，模型是本机的假接口。
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { _electron } from 'playwright-core'
+import { fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
+
+const executablePath = process.env.LINZHUO_EXE
+if (!executablePath) throw new Error('先用 LINZHUO_EXE 指明程序位置')
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'linzhuo-e2e-'))
+const KEY = 'sk-test-not-a-real-key'
+const REPLY = '嗯……先别急，把最后要什么写下来，剩下的明天再说。'
+const server = await fakeServer(({ headers }) => (headers.authorization === `Bearer ${KEY}` ? { stream: openAIStream(REPLY), slow: true } : { status: 401, stream: '{}' }))
+const { step, finish } = runner()
+const launch = () => _electron.launch({ executablePath, env: { ...process.env, LINZHUO_E2E: '1', DESKPET_HOME: home }, timeout: 60_000 })
+const readConfig = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'))
+
+let app = await launch()
+const main = (work, value) => app.evaluate((_electron, [source, input]) => (0, eval)(source)(globalThis.linzhuo, input), [work.toString(), value])
+const page = (name) => until(`${name} 页面`, () => app.windows().find((window) => window.url().endsWith(`/ui/${name}.html`)))
+const pet = () => main(({ controller, windows }) => ({ ...controller.look, bounds: windows.pet.getBounds(), isVisible: windows.pet.isVisible(), bubble: controller.bubble, isBubbleVisible: windows.bubble.isVisible(), bubbleBounds: windows.bubble.getBounds(), edge: controller.dock.edge }))
+const area = () => app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+const body = async () => { const { bounds } = await pet(); return [bounds.x + bounds.width / 2, bounds.y + bounds.height * 0.6] }
+
+await step('第一次打开：她出现在桌面右下角，打招呼，弹出设置', async () => {
+  const settings = await page('settings')
+  await settings.getByRole('heading', { name: '角色和模型' }).waitFor()
+  const she = await until('她出现', async () => { const now = await pet(); return now.isVisible && now.isBubbleVisible && now })
+  const screen = await area()
+  assert.equal(she.bubble.mode, 'speech')
+  assert.equal(she.bounds.y + she.bounds.height, screen.y + screen.height)
+  assert.ok(she.bounds.x + she.bounds.width <= screen.x + screen.width)
+  await until('立绘画出来', async () => (await page('pet')).evaluate(() => document.getElementById('art').naturalWidth > 0))
+  await pause(600)
+  screenshot('01-第一次打开')
+  await settings.screenshot({ path: path.join(shots, '02-设置.png') })
+})
+
+await step('在设置里接自己的模型：读列表、试一句、保存，密钥不落明文', async () => {
+  const settings = await page('settings')
+  await settings.getByRole('button', { name: '自己的模型 API' }).click()
+  const line = (label) => settings.locator('.line', { has: settings.locator('.label', { hasText: label }) }).locator('input').first()
+  await line('接口地址').fill(`${server.base}/v1`)
+  await line('密钥').fill('wrong')
+  await line('模型').fill('fake-large')
+  await settings.getByRole('button', { name: '试一句' }).click()
+  await settings.getByText('密钥不对或没有权限').waitFor()
+  await line('密钥').fill(KEY)
+  await settings.getByRole('button', { name: '读取列表' }).click()
+  await settings.getByText('读到 2 个模型').waitFor()
+  await settings.getByRole('button', { name: '试一句' }).click()
+  await settings.getByText(`小克：${REPLY}`).waitFor({ timeout: 30_000 })
+  await settings.getByRole('button', { name: '保存' }).click()
+  await until('存进设置文件', () => readConfig().changes.claude?.brain.kind === 'api')
+  await settings.screenshot({ path: path.join(shots, '03-接好模型.png') })
+  for (const name of fs.readdirSync(home).filter((item) => /\.(json|log)$/.test(item))) assert.ok(!fs.readFileSync(path.join(home, name), 'utf8').includes(KEY), `${name} 里有明文密钥`)
+  await settings.close()
+})
+
+await step('鼠标点她打开聊天，发一句，流式收到完整回复', async () => {
+  const [x, y] = await body()
+  mouse(['glide', x, y, 300], ['wait', 300])
+  assert.equal(await (await page('pet')).evaluate(() => document.body.style.cursor), 'pointer')
+  mouse(['down'], ['wait', 60], ['up'])
+  await until('聊天窗打开', async () => { const now = await pet(); return now.bubble.mode === 'chat' && now.isBubbleVisible })
+  const chat = await page('bubble')
+  await chat.getByRole('button', { name: '讲个冷笑话' }).waitFor()
+  await chat.locator('#input').fill('这个需求改第三遍了，烦')
+  await chat.locator('#input').press('Enter')
+  await until('正在说', () => main(({ controller }) => controller.draft.length > 3))
+  screenshot('04-正在说')
+  await chat.locator('.row.pet .words', { hasText: REPLY }).waitFor({ timeout: 30_000 })
+  await until('回复说完', () => main(({ controller }) => !controller.isReplying))
+  screenshot('05-聊天')
+  await chat.screenshot({ path: path.join(shots, '06-聊天窗.png'), omitBackground: true })
+  const [{ content: system }, said] = server.seen.at(-1).body.messages
+  assert.match(system, /旧书店/)
+  assert.match(said.content, /改第三遍/)
+  mouse(['down'], ['wait', 60], ['up'])
+  await until('再点一下收起', async () => (await pet()).bubble.mode === 'hidden')
+})
+
+await step('她旁边透明的地方，鼠标能点到后面', async () => {
+  const { bounds } = await pet()
+  mouse(['glide', bounds.x + 4, bounds.y + bounds.height - 8, 200], ['wait', 200])
+  assert.notEqual(await (await page('pet')).evaluate(() => document.body.style.cursor), 'pointer')
+})
+
+await step('拖到右边缘会躲起来只露脑袋，点一下又出来', async () => {
+  const [x, y] = await body()
+  const screen = await area()
+  mouse(['glide', x, y, 200], ['wait', 200], ['down'], ['glide', x - 300, y - 120, 500], ['glide', screen.x + screen.width - 1, y - 120, 700], ['wait', 100], ['up'], ['glide', 300, 200, 300])
+  const she = await until('躲到右边', async () => { const now = await pet(); return now.docked && now })
+  assert.equal(she.edge, 'right')
+  assert.equal(she.bounds.x + she.bounds.width, screen.x + screen.width)
+  await pause(700)
+  screenshot('07-躲在边上')
+  assert.equal(readConfig().edge, 'right')
+  mouse(['glide', she.bounds.x + she.bounds.width * 0.6, she.bounds.y + she.bounds.height * 0.5, 300], ['wait', 200], ['down'], ['wait', 60], ['up'])
+  await until('点一下出来聊天', async () => { const now = await pet(); return !now.docked && now.bubble.mode === 'chat' })
+  await main(({ controller }) => controller.closeBubble())
+})
+
+await step('一直晃会晕、会生气，摸头哄好', async () => {
+  await main(({ controller }) => { controller.dragChanged(true); controller.dragChanged(false) })
+  const [x, y] = await body()
+  const swings = Array.from({ length: 12 }, (_, index) => ['glide', x - (index % 2 ? 60 : 320), y, 90])
+  mouse(['glide', x, y, 200], ['wait', 200], ['down'], ['glide', x - 200, y - 60, 200], ...swings, ['up'])
+  await until('晕了', async () => (await pet()).mood === 'dizzy')
+  screenshot('08-晃晕')
+  await until('生气了', async () => (await pet()).mood === 'angry', { timeout: 20_000 })
+  await pause(500)
+  screenshot('09-生气')
+  const isCalm = () => main(({ controller }) => controller.temper.shakenAt === null)
+  const [headX, headY] = await body()
+  const strokes = Array.from({ length: 60 }, (_, index) => ['glide', headX + (index % 2 ? 18 : -18), headY, 60])
+  for (let round = 0; round < 6 && !(await isCalm()); round += 1) { mouse(...strokes); await pause(1500) }
+  assert.ok(await isCalm(), '摸了几轮还没哄好')
+})
+
+await step('右键菜单能弹出来', async () => {
+  const [x, y] = await body()
+  mouse(['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 900])
+  screenshot('10-右键菜单')
+  mouse(['key', 27], ['wait', 300])
+})
+
+await step('换人、换衣服、换大小', async () => {
+  await main(({ controller }) => { controller.switchTo('deepseek'); controller.update({ outfit: 'winter', height: 320 }) })
+  await until('换好', async () => (await page('pet')).evaluate(() => decodeURI(document.getElementById('art').src).includes('/deepseek/outfits/winter/')))
+  assert.equal((await pet()).bounds.height, Math.round(320 * 1.12))
+  await pause(500)
+  screenshot('11-小鲸冬装')
+  await main(({ controller }) => { controller.switchTo('claude'); controller.update({ outfit: 'auto', height: 240 }) })
+})
+
+await step('Claude Code 在等你时，她会说一声', async () => {
+  const script = path.join(path.dirname(executablePath), 'resources', 'Plugin', 'scripts', 'report.ps1')
+  const report = (action, more = {}) => execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, action], { input: JSON.stringify({ session_id: 'e2e', cwd: 'C:\\work\\官网', ...more }), env: { ...process.env, DESKPET_HOME: home } })
+  await main(({ controller }) => controller.closeBubble())
+  report('prompt')
+  await until('知道在干活', async () => (await pet()).mood === 'working')
+  report('waiting', { tool_name: 'Bash' })
+  const she = await until('冒泡提醒', async () => { const now = await pet(); return now.bubble.mode === 'speech' && now.bubble.text.includes('官网') && now })
+  assert.equal(she.mood, 'waiting')
+  await pause(500)
+  screenshot('12-等你确认')
+  report('done')
+  await until('跑完庆祝', async () => (await pet()).mood === 'celebrating')
+  report('ended')
+})
+
+await step('翻日记、过节特效、长期记忆', async () => {
+  const folder = path.join(home, 'people', 'claude', 'diary')
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, '2026-12-29.md'), '今天你又跟那个需求较劲，改到第三遍的时候我都想替你把键盘合上。\n\n茶又凉了。\n')
+  await main(({ controller }) => controller.openDiary())
+  const diary = await page('bubble')
+  await diary.getByText('12 月 29 日 周二').waitFor()
+  await pause(500)
+  await diary.screenshot({ path: path.join(shots, '13-日记.png'), omitBackground: true })
+  await main(({ controller }) => { controller.closeBubble(); controller.celebrate('newYear') })
+  await pause(1800)
+  screenshot('14-新年')
+  await main(({ settings }) => settings.show())
+  const settings = await page('settings')
+  await settings.getByRole('button', { name: '长期记忆' }).click()
+  await settings.getByPlaceholder('加一条').fill('对方不吃香菜')
+  await settings.getByRole('button', { name: '加上' }).click()
+  await until('记下来', () => main(({ controller }) => controller.memory.book.notes.length === 1))
+  await settings.getByRole('button', { name: '日常' }).click()
+  await settings.screenshot({ path: path.join(shots, '15-日常.png') })
+})
+
+await step('开机自动出现的开关会写进系统启动项，关掉就清掉', async () => {
+  const entries = () => spawnSync('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'], { encoding: 'utf8' }).stdout
+  const settings = await page('settings')
+  const toggle = settings.getByRole('checkbox', { name: /开机自动出现/ })
+  await toggle.click()
+  await until('写进启动项', () => entries().includes('Linzhuo.exe'))
+  await toggle.click()
+  await until('清掉启动项', () => !entries().includes('Linzhuo.exe'))
+})
+
+await step('Claude Code 没登录时，说清楚怎么办', async () => {
+  await main(({ controller }) => { controller.reshape('claude', null); controller.openChat() })
+  const chat = await page('bubble')
+  await chat.locator('#input').fill('在吗')
+  await chat.locator('#input').press('Enter')
+  const notice = chat.locator('.notice')
+  await notice.waitFor({ timeout: 60_000 })
+  console.log(`      提示是：${(await notice.first().innerText()).trim()}`)
+  assert.match(await notice.first().innerText(), process.env.HAS_CLAUDE === '1' ? /还没登录/ : /没找到 claude\.exe/)
+  screenshot('16-没登录')
+})
+
+await step('再开一次不会多出一个；退出后重开，位置和聊天都在', async () => {
+  const second = spawnSync(executablePath, [], { env: { ...process.env, DESKPET_HOME: home }, timeout: 20_000 })
+  assert.equal(second.error, undefined)
+  const before = await main(({ controller, windows }) => ({ home: windows.home, count: controller.history.length }))
+  assert.ok(before.count >= 2)
+  await app.close()
+  app = await launch()
+  const after = await until('重新出现', () => main(({ controller, windows }) => windows.home && { home: windows.home, count: controller.history.length }))
+  assert.deepEqual(after, before)
+})
+
+await step('日志里没有报错', async () => {
+  const file = path.join(home, 'linzhuo.log')
+  assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', '')
+})
+
+await app.close().catch(() => {})
+server.close()
+finish()

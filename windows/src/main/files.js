@@ -1,0 +1,61 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+/** 桌宠在本机的全部文件都在这一个目录里；插件脚本 `report.ps1` 用的是同一个位置。 */
+export function makePaths(root) {
+  const at = (...parts) => path.join(root, ...parts)
+  return {
+    root, config: at('config.json'), keys: at('keys.json'), memory: at('memory.json'), dayLog: at('day-log.json'), sessions: at('sessions'), log: at('linzhuo.log'),
+    chatHome: at('chat-home'), chatPlugins: at('chat-plugins'), history: (id) => at('people', id, 'chat-history.json'), diary: (id) => at('people', id, 'diary'),
+  }
+}
+
+export function prepare(paths) {
+  for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins]) fs.mkdirSync(folder, { recursive: true })
+}
+
+/** 没有这个文件返回 undefined；读坏了改名留底，免得下次保存把它冲掉 */
+export function readJSON(file, log = () => {}) {
+  if (!fs.existsSync(file)) return undefined
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    const backup = file.replace(/\.json$/, `.broken-${Date.now()}.json`)
+    log(`${path.basename(file)} 读不出来（${error.message}），原文件改名为 ${path.basename(backup)}`)
+    try { fs.renameSync(file, backup) } catch { /* 改名失败就留在原处 */ }
+    return undefined
+  }
+}
+
+/** 先写临时文件再替换，写到一半断电也不会坏 */
+export function writeJSON(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(value, null, 1), { mode: 0o600 })
+  fs.renameSync(temp, file)
+}
+
+const MAX_LOG = 256 * 1024
+
+export function makeLog(file) {
+  return (text) => {
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > MAX_LOG) fs.renameSync(file, `${file}.old`)
+      fs.appendFileSync(file, `${new Date().toISOString()} ${text}\n`)
+    } catch { /* 日志写不进去不影响使用 */ }
+  }
+}
+
+const DIARY_NAME = /^\d{4}-\d{2}-\d{2}\.md$/
+
+/** 从旧到新 */
+export function readDiary(folder) {
+  if (!fs.existsSync(folder)) return []
+  return fs.readdirSync(folder).filter((name) => DIARY_NAME.test(name)).sort()
+    .map((name) => ({ day: name.slice(0, 10), text: fs.readFileSync(path.join(folder, name), 'utf8').trim() })).filter((entry) => entry.text)
+}
+
+export function saveDiary(folder, entry) {
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, `${entry.day}.md`), `${entry.text}\n`)
+}
