@@ -17,6 +17,9 @@ export function diaryDay(date) {
   return `${shifted.getFullYear()}-${two(shifted.getMonth() + 1)}-${two(shifted.getDate())}`
 }
 
+/** 这篇写的是不是刚过完的这一天；过了凌晨 1 点再看，就是昨天的了 */
+export const isTodays = (day, now) => day === diaryDay(new Date(now.getTime() - 3 * 3_600_000))
+
 const emptyLog = (day) => ({ day, activeSeconds: 0, lateSeconds: 0, tasks: [], dizzy: {}, forgiven: {}, breaks: 0 })
 const bump = (counts, who) => ({ ...counts, [who]: (counts[who] ?? 0) + 1 })
 

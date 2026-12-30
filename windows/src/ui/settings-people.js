@@ -9,13 +9,26 @@ function segments(choices, value, onpick) {
 
 function brainFields(form, providers, rerender, tell) {
   const text = (key, props) => { const input = el('input', { type: 'text', value: form.brain[key], oninput: () => { form.brain[key] = input.value }, ...props }); return input }
-  const kind = field('接入', segments([['Claude Code', 'claude-code'], ['自己的模型 API', 'api']], form.brain.kind, (id) => { form.brain.kind = id; if (id === 'claude-code') form.brain.model = 'sonnet'; rerender() }))
+  const kind = field('接入', segments([['Claude Code', 'claude-code'], ['自己的模型 API', 'api']], form.brain.kind, (id) => { if (id !== form.brain.kind) Object.assign(form.brain, { kind: id, model: id === 'claude-code' ? 'sonnet' : '' }); rerender() }))
   if (form.brain.kind === 'claude-code') {
     return [group('用什么模型说话', kind, field('模型', text('model', { placeholder: 'sonnet' })), field('程序位置', text('path', { placeholder: '自动寻找 claude.exe' }))), [el('p', { class: 'foot' }, '用本机已登录的 Claude Code，走你的订阅额度，不需要密钥。')]].flat()
   }
-  const presets = el('select', { 'aria-label': '常用接口', onchange: () => { if (presets.value) { form.brain.baseURL = presets.value; form.brain.model = ''; form.key = ''; rerender() } } }, el('option', { value: '' }, '常用'), ...providers.map(([name, url]) => el('option', { value: url }, name)))
-  const key = el('input', { type: 'password', value: form.key, autocomplete: 'off', placeholder: form.hasKey ? '已保存，留空就继续用它' : '粘贴你的 API key', oninput: () => { form.key = key.value } })
-  const forget = form.hasKey && el('button', { class: 'soft', onclick: async () => { await call('settings:forget-key', form.brain.baseURL); form.hasKey = false; rerender() } }, '删除')
+  const presets = el('select', { 'aria-label': '常用接口', onchange: async () => {
+    if (!presets.value) return
+    Object.assign(form.brain, { baseURL: presets.value, model: '' })
+    Object.assign(form, { key: '', hasKey: await call('settings:key', presets.value) })
+    rerender()
+  } }, el('option', { value: '' }, '常用'), ...providers.map(([name, url]) => el('option', { value: url }, name)))
+  const key = el('input', { type: 'password', value: form.key, autocomplete: 'off', oninput: () => { form.key = key.value } })
+  const forget = el('button', { class: 'soft', onclick: async () => { await call('settings:forget-key', form.brain.baseURL); showKey(false) } }, '删除')
+  const showKey = (hasKey) => {
+    form.hasKey = hasKey
+    forget.hidden = !hasKey
+    key.placeholder = hasKey ? '已保存，留空就继续用它' : '粘贴你的 API key'
+  }
+  showKey(form.hasKey)
+  // 密钥按地址分开存，换了地址就重新看有没有存过
+  const address = text('baseURL', { placeholder: 'https://api.deepseek.com/v1', onchange: async () => showKey(await call('settings:key', form.brain.baseURL)) })
   const model = text('model', { list: 'models', placeholder: '例如 deepseek-chat' })
   model.setAttribute('list', 'models')
   const list = el('datalist', { id: 'models' })
@@ -27,7 +40,7 @@ function brainFields(form, providers, rerender, tell) {
       tell(names.length ? `读到 ${names.length} 个模型，点模型框挑一个` : '这个接口没有给出模型列表，手动填一下')
     } catch (error) { tell(error.message, true) }
   } }, '读取列表')
-  return [...group('用什么模型说话', kind, field('接口地址', text('baseURL', { placeholder: 'https://api.deepseek.com/v1' }), presets), field('密钥', key, forget), field('模型', model, list, load)),
+  return [...group('用什么模型说话', kind, field('接口地址', address, presets), field('密钥', key, forget), field('模型', model, list, load)),
     el('p', { class: 'foot' }, '支持 OpenAI 兼容接口。密钥用你的 Windows 账户加密后存在本机，只发给上面这个地址，费用由服务商向你收取。')]
 }
 

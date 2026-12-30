@@ -27,13 +27,15 @@ export function readJSON(file, log = () => {}) {
   }
 }
 
-/** 先写临时文件再替换，写到一半断电也不会坏 */
-export function writeJSON(file, value) {
+/** 先写临时文件、确认落盘，再替换；写到一半断电也不会坏 */
+function writeText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const temp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(temp, JSON.stringify(value, null, 1), { mode: 0o600 })
+  fs.writeFileSync(temp, text, { mode: 0o600, flush: true })
   fs.renameSync(temp, file)
 }
+
+export const writeJSON = (file, value) => writeText(file, JSON.stringify(value, null, 1))
 
 const MAX_LOG = 256 * 1024
 
@@ -55,7 +57,4 @@ export function readDiary(folder) {
     .map((name) => ({ day: name.slice(0, 10), text: fs.readFileSync(path.join(folder, name), 'utf8').trim() })).filter((entry) => entry.text)
 }
 
-export function saveDiary(folder, entry) {
-  fs.mkdirSync(folder, { recursive: true })
-  fs.writeFileSync(path.join(folder, `${entry.day}.md`), `${entry.text}\n`)
-}
+export const saveDiary = (folder, entry) => writeText(path.join(folder, `${entry.day}.md`), `${entry.text}\n`)

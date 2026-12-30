@@ -26,12 +26,16 @@ export function bar(...buttons) {
 
 export const show = (body, footer = null) => page.replaceChildren(...[el('div', { class: 'body' }, ...body), footer].filter(Boolean))
 
-export async function refresh() {
+async function loadNav() {
   data = await call('settings:get')
   const active = data.people.find((person) => person.id === data.config.character)
   document.documentElement.style.setProperty('--accent', active.accent)
   nav.replaceChildren(el('div', { class: 'me' }, avatar({ id: active.id }, 36), el('div', {}, el('b', {}, active.name), el('small', {}, '现在在桌面上'))),
     ...TABS.map(([id, symbol, title]) => el('button', { ...(id === tab ? { 'aria-current': 'page' } : {}), onclick: () => { tab = id; refresh() } }, icon(symbol), title)), el('small', { class: 'version' }, `邻桌 ${data.version}`))
+}
+
+export async function refresh() {
+  await loadNav()
   TABS.find(([id]) => id === tab)[3](data)
 }
 
@@ -81,5 +85,6 @@ function renderWork({ command, heard }) {
     el('p', { class: 'foot' }, '把命令粘贴到 PowerShell 或命令提示符里运行，装好后新开的 Claude Code 会话生效。只往本机写项目文件夹名和状态，不记对话内容。'), el('p', { class: 'foot' }, 'Codex 和 DeepSeek Harness 的提醒目前只有 Mac 版能接。')])
 }
 
-window.desk.on('settings:changed', () => { if (tab !== 'people') refresh() })
+// 她换装、换人时会通知过来；有输入框的几页不重画，免得没保存的字丢掉
+window.desk.on('settings:changed', () => { if (['habits', 'work'].includes(tab)) refresh(); else loadNav() })
 refresh()

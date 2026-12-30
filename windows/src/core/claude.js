@@ -35,7 +35,9 @@ export function claudeCandidates({ configured, env }) {
     APPDATA && path.win32.join(APPDATA, 'npm', ...inPackage),
     LOCALAPPDATA && path.win32.join(LOCALAPPDATA, 'Programs', 'claude', 'claude.exe'),
   ].filter(Boolean)
-  return configured ? [configured] : [...new Set([...known, ...fromPath])]
+  // 资源管理器的「复制文件地址」会带上引号
+  const chosen = (configured ?? '').trim().replace(/^"(.*)"$/, '$1')
+  return chosen ? [chosen] : [...new Set([...known, ...fromPath])]
 }
 
 const PASSED = [

@@ -185,6 +185,18 @@ await step('开机自动出现的开关会写进系统启动项，关掉就清�
   await until('清掉启动项', () => !entries().includes('Linzhuo.exe'))
 })
 
+await step('闲着时不怎么占 CPU 和内存', async () => {
+  await (await page('settings')).close()
+  await main(({ controller }) => controller.closeBubble())
+  await pause(9000)
+  const measure = () => app.evaluate(({ app: electron }) => electron.getAppMetrics().reduce((sum, item) => ({ cpu: sum.cpu + item.cpu.percentCPUUsage, memory: sum.memory + item.memory.workingSetSize / 1024 }), { cpu: 0, memory: 0 }))
+  await measure()
+  await pause(5000)
+  const { cpu, memory } = await measure()
+  console.log(`      CPU ${cpu.toFixed(1)}%，内存 ${Math.round(memory)} MB`)
+  assert.ok(cpu < 12, `CPU 占了 ${cpu.toFixed(1)}%`)
+})
+
 await step('Claude Code 没登录时，说清楚怎么办', async () => {
   await main(({ controller }) => { controller.reshape('claude', null); controller.openChat() })
   const chat = await page('bubble')

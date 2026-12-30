@@ -7,26 +7,36 @@ const STALL_MS = 90_000
 export class Stopped extends Error {}
 
 /** 一直没有新内容就算卡住 */
-function stallTimer(onStall) {
-  let timer = setTimeout(onStall, STALL_MS)
-  return { touch() { clearTimeout(timer); timer = setTimeout(onStall, STALL_MS) }, clear() { clearTimeout(timer) } }
+function stallTimer(onStall, limit = STALL_MS) {
+  let timer = setTimeout(onStall, limit)
+  return { touch() { clearTimeout(timer); timer = setTimeout(onStall, limit) }, clear() { clearTimeout(timer) } }
+}
+
+/** 掐断时立刻报错。不能只靠 fetch 自己停：连接卡住时，读取可能一直等下去 */
+function orAborted(signal, work) {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new Error('已掐断'))
+    if (signal.aborted) stop()
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
 }
 
 /** OpenAI 兼容接口。一次对话一个实例，记着前面几轮。 */
 class ApiSession {
-  constructor({ brain, system, vault, fetch }) {
+  constructor({ brain, system, vault, fetch, stallMs }) {
     this.base = apiBase(brain.baseURL)
     this.key = vault.read(brain.baseURL)
     if (!this.key && !isLocal(this.base)) throw new Error('还没填这个接口的密钥，在设置里填一下')
     if (!brain.model.trim()) throw new Error('还没填模型名，在设置里填一下')
-    Object.assign(this, { model: brain.model.trim(), fetch, messages: [{ role: 'system', content: system }], abort: null })
+    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, messages: [{ role: 'system', content: system }], abort: null })
   }
 
   async send(text, onDelta = () => {}) {
     const abort = new AbortController()
     this.abort = abort
     let hasStalled = false
-    const timer = stallTimer(() => { hasStalled = true; abort.abort() })
+    const timer = stallTimer(() => { hasStalled = true; abort.abort() }, this.stallMs)
     const messages = [...this.messages, { role: 'user', content: text }]
     try {
       const reply = await this.#stream(messages, abort.signal, timer, onDelta)
@@ -43,22 +53,28 @@ class ApiSession {
   }
 
   async #stream(messages, signal, timer, onDelta) {
-    const response = await this.fetch(endpoint(this.base, 'chat/completions'), {
+    const response = await orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
       method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true }),
       headers: { 'content-type': 'application/json', ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
-    })
-    if (!response.ok) throw new Error(describeStatus(response.status, await response.text().catch(() => '')))
-    const read = lineReader()
+    }))
+    if (!response.ok) throw new Error(describeStatus(response.status, await orAborted(signal, response.text().catch(() => ''))))
+    const reader = response.body.getReader()
+    try { return await this.#read(reader, signal, timer, onDelta) } finally { reader.cancel().catch(() => {}) }
+  }
+
+  async #read(reader, signal, timer, onDelta) {
+    const lines = lineReader()
     let reply = ''
-    for await (const chunk of response.body) {
+    for (;;) {
+      const { done, value } = await orAborted(signal, reader.read())
+      if (done) return reply
       timer.touch()
-      for (const event of read(chunk).map(parseSSE)) {
+      for (const event of lines(value).map(parseSSE)) {
         if (event?.error) throw new Error(event.error)
         if (event?.done) return reply
         if (event?.delta) { reply += event.delta; onDelta(reply) }
       }
     }
-    return reply
   }
 
   close() { this.abort?.abort() }

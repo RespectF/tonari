@@ -1,4 +1,4 @@
-import { WRITING_HOUR, acceptDiary, diaryDay, diaryMaterial, diarySystem, dueLog, isWorthWriting, recordEvent } from '../core/diary.js'
+import { WRITING_HOUR, acceptDiary, diaryMaterial, diarySystem, dueLog, isTodays, isWorthWriting, recordEvent } from '../core/diary.js'
 import { EMPTY_BOOK, MEMORY_SYSTEM, WORTH_TIDYING, applyTidying, describeChanges, freshLines, markTidied, memoryMaterial } from '../core/memory.js'
 import { readDiary, readJSON, saveDiary, writeJSON } from './files.js'
 
@@ -8,7 +8,7 @@ const QUIET_MS = 180_000
 /** 每晚 22 点写一篇，关机错过的下次补上。 */
 export class DiaryKeeper {
   constructor({ paths, ask, log }) {
-    Object.assign(this, { paths, ask, log, isWriting: false, retryAt: 0, unread: null, unsaved: 0 })
+    Object.assign(this, { paths, ask, log, isWriting: false, retryAt: 0, unread: null, unsaved: 0, rounds: 0 })
     const saved = readJSON(paths.dayLog, log)
     this.logs = Array.isArray(saved) ? saved : []
   }
@@ -27,6 +27,13 @@ export class DiaryKeeper {
     try { writeJSON(this.paths.dayLog, this.logs) } catch (error) { this.log(`当天记录没存上：${error.message}`) }
   }
 
+  /** 不写日记了：攒着的当天记录清掉，正在写的那篇作废 */
+  forget() {
+    this.rounds += 1
+    this.logs = []
+    this.save()
+  }
+
   /** 该写就写；写好了返回 true */
   async tryWriting({ now, idleSeconds, character, sheet, me, brain, history }) {
     if (this.isWriting || now.getTime() < this.retryAt || idleSeconds < 20) return false
@@ -38,12 +45,14 @@ export class DiaryKeeper {
       return false
     }
     this.isWriting = true
+    const { rounds } = this
     try {
       const text = acceptDiary(await this.ask({ brain, system: diarySystem(sheet, me) }, diaryMaterial({ log, character, history, earlier })))
+      if (rounds !== this.rounds) return false
       if (!text) throw new Error('写出来的长度不对')
       saveDiary(this.paths.diary(character), { day: log.day, text })
       this.#drop(log.day)
-      this.unread = { character, day: log.day, isAnnounced: false, isToday: log.day === diaryDay(new Date(now.getTime() - 3 * 3_600_000)) }
+      this.unread = { character, day: log.day, isAnnounced: false, isToday: isTodays(log.day, now) }
       return true
     } catch (error) {
       this.retryAt = Date.now() + RETRY_MS
@@ -67,6 +76,9 @@ export class MemoryKeeper {
     const saved = readJSON(paths.memory, log)
     this.book = Array.isArray(saved?.notes) ? { ...EMPTY_BOOK, ...saved } : EMPTY_BOOK
   }
+
+  /** 正在整理的那次作废 */
+  cancel() { this.edits += 1 }
 
   /** 你亲手改的 */
   edit(change) {

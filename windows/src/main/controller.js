@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { CHARACTER_IDS, sheetWith, tidyConfig } from '../core/config.js'
 import { diaryTitle } from '../core/days.js'
+import { isTodays } from '../core/diary.js'
 import { OUT, cameOut, isDocked, observe, tuckedAt } from '../core/dock.js'
 import { FESTIVALS, dueFestival, festivalOn, greetedMark, isCheerful } from '../core/festival.js'
 import { ANNOUNCE_AFTER_SECONDS, duration, pickLine, readingMs } from '../core/lines.js'
@@ -36,8 +37,10 @@ export class PetController extends EventEmitter {
     const ask = (options, text) => askOnce({ ...options, vault, fetch, paths }, text)
     this.diary = new DiaryKeeper({ paths, ask, log })
     this.memory = new MemoryKeeper({ paths, ask, log })
+    const { unread } = this.config
+    this.diary.unread = unread && { ...unread, isAnnounced: false, isToday: isTodays(unread.day, new Date()) }
     Object.assign(this, {
-      tick: 0, idle: 0, bubble: HIDDEN, draft: '', isReplying: false, notice: null, failed: null, session: null, turns: 0, lastTalk: 0,
+      tick: 0, idle: 0, bubble: HIDDEN, draft: '', isReplying: false, notice: null, failed: null, session: null, isOutdated: false, turns: 0, lastTalk: 0,
       dock: OUT, docked: false, temper: CALM, wasDizzy: false, isDragged: false, isHovered: false, isHeld: false, reminders: RESTED,
       until: { petted: 0, celebrating: 0, caring: 0, speech: 0, greeting: 0 }, summary: summarize([], 0), statuses: [], tracked: null, outfit: null, look: null,
     })
@@ -72,7 +75,10 @@ export class PetController extends EventEmitter {
     this.#saveConfig(changes)
     if ('outfit' in changes) this.#changeClothes(new Date())
     if ('height' in changes) this.emit('look', this.look)
-    if ('me' in changes) this.#closeSession()
+    if ('me' in changes) this.#renewSession()
+    // 关掉的意思是别再记了：攒着的材料清掉，正在写的、正在整理的作废
+    if (changes.diary === false) this.diary.forget()
+    if (changes.memory === false) this.memory.cancel()
     this.#notify()
   }
 
@@ -99,7 +105,7 @@ export class PetController extends EventEmitter {
     const { [character]: _old, ...others } = this.config.changes
     this.#saveConfig({ changes: changes ? { ...others, [character]: changes } : others })
     if (character === this.config.character) {
-      this.#closeSession()
+      this.#renewSession()
       this.emit('people')
     }
     this.#notify()
@@ -107,7 +113,7 @@ export class PetController extends EventEmitter {
 
   editMemory(change) {
     this.memory.edit(change)
-    this.#closeSession()
+    this.#renewSession()
     this.#notify()
   }
 
@@ -196,15 +202,22 @@ export class PetController extends EventEmitter {
     const { character, me } = this.config
     const { sheet, history } = this
     if (this.config.diary) {
-      this.diary.tryWriting({ now, idleSeconds: this.idle, character, sheet, me, brain: sheet.brain, history }).then((isDone) => { if (isDone) { this.#closeSession(); this.#notify() } })
+      this.diary.tryWriting({ now, idleSeconds: this.idle, character, sheet, me, brain: sheet.brain, history }).then((isDone) => { if (isDone) this.#diaryWritten() })
     }
     if (!this.config.memory || this.isReplying) return
     this.memory.tryTidying({ now, character, history, me, brain: sheet.brain }).then((news) => {
       if (!news) return
-      this.#closeSession()
+      this.#renewSession()
       if (character === this.config.character) this.#remember({ role: 'pet', text: `📒 整理了小本子：${news}。在设置里能看能改`, isNote: true })
       this.#notify()
     })
+  }
+
+  #diaryWritten() {
+    const { character, day } = this.diary.unread
+    this.#saveConfig({ unread: { character, day } })
+    this.#renewSession()
+    this.#notify()
   }
 
   #refreshWork(now) {
@@ -267,7 +280,10 @@ export class PetController extends EventEmitter {
 
   openDiary() {
     this.#comeOut()
-    if (this.diary.unread?.character === this.config.character) this.diary.unread = null
+    if (this.diary.unread?.character === this.config.character) {
+      this.diary.unread = null
+      this.#saveConfig({ unread: null })
+    }
     this.#setBubble({ mode: 'diary' })
   }
 
@@ -349,18 +365,24 @@ export class PetController extends EventEmitter {
 
   #closeSession() {
     const old = this.session
-    Object.assign(this, { session: null, turns: 0 })
+    Object.assign(this, { session: null, isOutdated: false, turns: 0 })
     old?.close()
   }
 
+  /** 她该知道的事变了，下一句换个新对话；正在说的这句先让她说完 */
+  #renewSession() {
+    if (this.isReplying) this.isOutdated = true; else this.#closeSession()
+  }
+
   #ready() {
-    if (this.session?.isAlive && this.turns < TURNS_PER_SESSION) return this.session
+    if (this.session?.isAlive && !this.isOutdated && this.turns < TURNS_PER_SESSION) return this.session
     this.#closeSession()
     const { sheet, config } = this
     const memories = config.memory ? noteLines(this.memory.book) : []
     const diary = this.diary.entries(config.character).at(-1) ?? null
     const system = systemPrompt({ sheet, me: config.me, memories, diary, history: this.history })
     this.session = openSession({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths })
+    this.lastTalk = Date.now()
     return this.session
   }
 

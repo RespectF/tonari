@@ -6,7 +6,7 @@ export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
 
 export const DEFAULTS = Object.freeze({
   character: 'claude', changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true,
-  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null,
+  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null,
 })
 
 /** 设置文件可能被手改过：类型不对的项用默认值 */
@@ -24,6 +24,7 @@ export function tidyConfig(raw) {
     origin: Number.isFinite(source.origin?.x) && Number.isFinite(source.origin?.y) ? { x: Math.round(source.origin.x), y: Math.round(source.origin.y) } : null,
     edge: ['left', 'right'].includes(source.edge) ? source.edge : null,
     greeted: typeof source.greeted === 'string' ? source.greeted : null,
+    unread: CHARACTER_IDS.includes(source.unread?.character) && /^\d{4}-\d{2}-\d{2}$/.test(source.unread.day) ? { character: source.unread.character, day: source.unread.day } : null,
     ...Object.fromEntries(['quiet', 'memory', 'diary', 'festivals', 'autoHide', 'openAtLogin'].map((key) => [key, flag(key)])),
   }
 }
