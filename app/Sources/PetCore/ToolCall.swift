@@ -1,0 +1,161 @@
+import Foundation
+
+public struct ToolError: LocalizedError, Equatable, Sendable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+/// 确认卡片的内容，必须和实际执行的一字不差。
+public struct ToolQuestion: Equatable, Sendable {
+    static let longDetail = 120
+
+    public let title: String
+    public let detail: String
+
+    public init(title: String, detail: String) {
+        self.title = title
+        self.detail = detail
+    }
+
+    /// 一眼看不完时要告诉用户还有多少
+    public var lengthNote: String? { detail.count > Self.longDetail ? "共 \(detail.count) 字，往下滚动看完整内容" : nil }
+}
+
+/// 桌宠能做的全部事情。没有列在这里的一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
+public enum ToolCall: Equatable, Sendable {
+    case openApp(name: String)
+    case findFiles(name: String)
+    case setTimer(minutes: Double, text: String)
+    case listTimers
+    case cancelTimer(id: Int)
+    case remember(text: String)
+    case forget(id: Int)
+    case followUp(about: String, day: String, hour: Int)
+    case dropFollowUp(id: Int)
+    case setVolume(percent: Int)
+    case listShortcuts
+    // 以下会先弹卡片问用户
+    case openWebsite(URL)
+    case openFile(path: String)
+    case addNote(title: String, content: String)
+    case addTodo(title: String, minutesFromNow: Double?)
+    case runShortcut(name: String)
+
+    static let maxTextLength = 4000
+    static let maxShortText = 100
+    static let maxAddressLength = 300
+    static let maxTimerMinutes: Double = 7 * 24 * 60
+
+    /// 需要用户点头的操作返回要问的话；其余返回 nil。
+    public var question: ToolQuestion? {
+        switch self {
+        case .openApp, .findFiles, .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp, .setVolume, .listShortcuts: nil
+        case let .openWebsite(url): ToolQuestion(title: "打开网页 \(url.host() ?? "")", detail: url.absoluteString)
+        case let .openFile(path): ToolQuestion(title: "打开文件 \((path as NSString).lastPathComponent)", detail: (path as NSString).abbreviatingWithTildeInPath)
+        case let .addNote(title, content): ToolQuestion(title: "写进备忘录：\(title)", detail: content)
+        case let .addTodo(title, minutes): ToolQuestion(title: "加一条待办", detail: title + (minutes.map { "\n\(Self.spoken(minutes: $0))后提醒" } ?? ""))
+        case let .runShortcut(name): ToolQuestion(title: "运行快捷指令", detail: name)
+        }
+    }
+
+    public var activity: String {
+        switch self {
+        case let .openApp(name): "正在打开「\(name)」…"
+        case let .findFiles(name): "正在找「\(name)」…"
+        case .setTimer, .listTimers, .cancelTimer: "正在看提醒…"
+        case .remember, .forget, .followUp, .dropFollowUp: "正在翻小本子…"
+        case .setVolume: "正在调音量…"
+        case .listShortcuts: "正在看快捷指令…"
+        case .openWebsite: "正在打开网页…"
+        case .openFile: "正在打开文件…"
+        case .addNote: "正在写备忘录…"
+        case .addTodo: "正在加待办…"
+        case let .runShortcut(name): "正在运行「\(name)」…"
+        }
+    }
+
+    public static func spoken(minutes: Double) -> String {
+        if minutes < 1 { return "\(Int((minutes * 60).rounded())) 秒" }
+        if minutes < 60 { return "\(Int(minutes.rounded())) 分钟" }
+        let (hours, rest) = (Int(minutes) / 60, Int(minutes) % 60)
+        return rest == 0 ? "\(hours) 小时" : "\(hours) 小时 \(rest) 分钟"
+    }
+}
+
+// MARK: 解析模型给的参数
+
+extension ToolCall {
+    public init(name: String, arguments: [String: Any]) throws {
+        let input = Arguments(values: arguments)
+        switch name {
+        case "open_app": self = .openApp(name: try input.text("name"))
+        case "find_files": self = .findFiles(name: try input.text("name"))
+        case "set_timer":
+            self = .setTimer(minutes: try input.number("minutes", in: 0.1...Self.maxTimerMinutes), text: try input.text("text", limit: Self.maxShortText))
+        case "list_timers": self = .listTimers
+        case "remember": self = .remember(text: try input.text("text", limit: MemoryBook.maxLength))
+        case "forget": self = .forget(id: Int(try input.number("id", in: 1...100_000)))
+        case "follow_up":
+            self = .followUp(about: try input.line("about", limit: FollowUpBook.maxLength), day: try input.text("day", limit: 10), hour: Int(try input.number("hour", in: 0...23)))
+        case "drop_follow_up": self = .dropFollowUp(id: Int(try input.number("id", in: 1...100_000)))
+        case "cancel_timer": self = .cancelTimer(id: Int(try input.number("id", in: 1...1_000_000)))
+        case "set_volume": self = .setVolume(percent: Int(try input.number("percent", in: 0...100)))
+        case "list_shortcuts": self = .listShortcuts
+        case "open_website": self = .openWebsite(try Self.webAddress(input.text("url", limit: Self.maxAddressLength)))
+        case "open_file": self = .openFile(path: try input.text("path"))
+        case "add_note": self = .addNote(title: try input.text("title", limit: Self.maxShortText), content: try input.text("content"))
+        case "add_todo":
+            let minutes = arguments["minutes_from_now"] == nil ? nil : try input.number("minutes_from_now", in: 0.1...(366 * 24 * 60))
+            self = .addTodo(title: try input.text("title", limit: Self.maxShortText), minutesFromNow: minutes)
+        case "run_shortcut": self = .runShortcut(name: try input.text("name"))
+        default: throw ToolError("没有「\(name)」这个工具")
+        }
+    }
+
+    /// 只放行普通网址，挡掉 file:、javascript: 和会唤起其他 App 的自定义协议。
+    static func webAddress(_ text: String) throws -> URL {
+        let full = text.contains("://") ? text : "https://\(text)"
+        guard let url = URL(string: full), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = url.host(), host.contains(".") || host == "localhost", url.user() == nil
+        else { throw ToolError("网址不对，只能打开 http 或 https 开头的网页") }
+        return url
+    }
+
+    /// 换行、制表，以及拼表情要用的连接符
+    private static let harmless: Set<Unicode.Scalar> = ["\n", "\t", "\u{200D}"]
+    /// 显示成空白的韩文占位符
+    private static let blankLetters: Set<Unicode.Scalar> = ["\u{115F}", "\u{1160}", "\u{3164}", "\u{FFA0}"]
+    private static let hiddenKinds: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned, .surrogate]
+
+    /// 去掉看不见的字符，免得有人把话藏在里面，你看到的和实际内容不一样
+    public static func visible(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars.filter { scalar in
+            harmless.contains(scalar) || !(hiddenKinds.contains(scalar.properties.generalCategory) || blankLetters.contains(scalar)
+                || (0xE0100...0xE01EF).contains(scalar.value))
+        }))
+    }
+
+    private struct Arguments {
+        let values: [String: Any]
+
+        func text(_ key: String, limit: Int = ToolCall.maxTextLength) throws -> String {
+            let text = ToolCall.visible(values[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw ToolError("缺少参数 \(key)") }
+            guard text.unicodeScalars.count <= limit else { throw ToolError("参数 \(key) 太长，最多 \(limit) 字") }
+            return text
+        }
+
+        /// 只要一行，换行变成空格
+        func line(_ key: String, limit: Int) throws -> String {
+            try text(key, limit: limit).components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
+        }
+
+        func number(_ key: String, in range: ClosedRange<Double>) throws -> Double {
+            guard let number = (values[key] as? NSNumber)?.doubleValue ?? (values[key] as? String).flatMap(Double.init)
+            else { throw ToolError("缺少参数 \(key)") }
+            guard range.contains(number) else { throw ToolError("参数 \(key) 要在 \(range.lowerBound) 到 \(range.upperBound) 之间") }
+            return number
+        }
+    }
+}

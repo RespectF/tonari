@@ -1,0 +1,219 @@
+import PetCore
+import SwiftUI
+
+/// 气泡窗口里的内容。显示哪种由外面定，收起时才能带着内容慢慢淡出。
+struct BubbleRoot: View {
+    static let windowSize = CGSize(width: 372, height: 500)
+
+    let mode: BubbleMode
+    let controller: PetController
+    var anchor = BubbleAnchor()
+
+    var body: some View {
+        switch mode {
+        case .hidden: EmptyView()
+        case let .speech(note): SpeechView(note: note, anchor: anchor, controller: controller)
+        case .diary: DiaryView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
+        case .chat: ChatView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
+        }
+    }
+}
+
+/// 聊天窗和日记本共用的标题栏
+struct BubbleHeader<Buttons: View>: View {
+    let avatar: CGImage?
+    let title: String
+    let subtitle: String
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Avatar(image: avatar, side: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Theme.font(14, .bold)).foregroundStyle(Theme.ink)
+                Text(subtitle)
+                    .font(Theme.font(11))
+                    .foregroundStyle(Theme.faint)
+                    .truncationMode(.tail)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.2), value: subtitle)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            HStack(spacing: 2) { buttons }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.vertical, 10)
+        .background(LinearGradient(colors: [Theme.wash.opacity(0.75), Theme.wash.opacity(0.12)], startPoint: .top, endPoint: .bottom))
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 0.75) }
+    }
+}
+
+struct ChatView: View {
+    @Bindable var controller: PetController
+    @FocusState private var isInputFocused: Bool
+    @State private var isDropping = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            messages
+            composer
+        }
+        .overlay { if isDropping { dropHint } }
+        .floatingPaper(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onAppear { isInputFocused = true }
+        .dropDestination(for: URL.self) { urls, _ in
+            controller.take(urls.filter(\.isFileURL).map(DroppedItem.file))
+            return true
+        } isTargeted: { isDropping = $0 }
+        .onExitCommand { controller.closeBubble() }
+    }
+
+    private var header: some View {
+        BubbleHeader(avatar: controller.avatar, title: controller.sheet.name, subtitle: controller.statusLine) {
+            IconButton(symbol: "book.closed", label: controller.diary.hasUnread ? "看她的日记，有新的一篇" : "看她的日记") { controller.openDiary() }
+                .overlay(alignment: .topTrailing) {
+                    if controller.diary.hasUnread { Circle().fill(Theme.danger).frame(width: 6, height: 6).padding(4).allowsHitTesting(false) }
+                }
+            Menu {
+                Button("角色、模型和记忆…", systemImage: "slider.horizontal.3") { controller.onOpenSettings?() }
+                Button("清空聊天记录…", systemImage: "trash", role: .destructive) { ClearHistoryPrompt.run(controller) }.disabled(controller.history.messages.isEmpty)
+            } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.button)
+                .buttonStyle(IconButtonStyle())
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("更多")
+                .accessibilityLabel("更多")
+            IconButton(symbol: "xmark", label: "收起聊天") { controller.closeBubble() }
+        }
+    }
+
+    private var messages: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 7) {
+                if controller.history.messages.isEmpty, !controller.isReplying { EmptyChat(controller: controller) }
+                ForEach(ChatTimeline.rows(controller.history.messages.suffix(60), now: Date())) { row in
+                    switch row {
+                    case let .time(_, label): Text(label).font(Theme.font(10, .medium)).foregroundStyle(Theme.ink.opacity(0.62)).frame(maxWidth: .infinity).padding(.top, 5)
+                    case let .message(message): if message.isNote { NoteRow(text: message.text) } else { MessageRow(role: message.role, text: message.text) }
+                    }
+                }
+                if controller.isReplying, controller.ask == nil { replying }
+                if let ask = controller.ask { AskCard(ask: ask, controller: controller) }
+                if let notice = controller.notice { NoticeCard(notice: notice, controller: controller) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .slimScroller()
+        }
+        .defaultScrollAnchor(.bottom)
+        .defaultScrollAnchor(.top, for: .alignment)
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.02), .init(color: .black, location: 0.97), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+    }
+
+    @ViewBuilder private var replying: some View {
+        if let activity = controller.activity {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(activity).font(Theme.font(11, .medium)).foregroundStyle(Theme.faint)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .sunken(12)
+        } else if controller.draft.isEmpty {
+            ThinkingDots().chatBubble(.pet)
+        } else {
+            MessageRow(role: .pet, text: controller.draft, isFinished: false)
+        }
+    }
+
+    // MARK: 输入
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let peek = controller.desk.peek { PeekPreview(peek: peek, controller: controller) }
+            inputRow
+        }
+        .padding(5)
+        .raisedCard(19, style: .circular, stroke: isInputFocused ? Theme.accent.opacity(0.65) : Theme.ink.opacity(0.14))
+        .animation(.easeOut(duration: 0.15), value: isInputFocused)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+        .padding(.top, 2)
+    }
+
+    private var inputRow: some View {
+        HStack(alignment: .bottom, spacing: 5) {
+            HStack(spacing: 0) {
+                IconButton(symbol: "eye", label: "看一眼：给\(controller.sheet.name)看当前窗口，发送前你能先预览", side: 28) { controller.takePeek(.window) }
+                IconButton(symbol: "paperclip", label: "给\(controller.sheet.name)看文件，也可以直接拖到她身上", side: 28) { controller.chooseFile() }
+            }
+            .disabled(controller.desk.isBusy || controller.isReplying)
+            TextField("", text: $controller.typed, prompt: Text(prompt).foregroundStyle(Theme.ink.opacity(0.55)), axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(Theme.font(13))
+                .foregroundStyle(Theme.ink)
+                .tint(Theme.accent)
+                .lineLimit(1...5)
+                .focused($isInputFocused)
+                .onSubmit(submit)
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.contains(.shift) else { return .ignored }
+                    NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                    return .handled
+                }
+                .padding(.vertical, 6)
+            sendButton
+        }
+    }
+
+    private var prompt: String { controller.desk.peek == nil ? "跟\(controller.sheet.name)说点什么" : "想问什么？直接发也行" }
+
+    /// 她说话的时候变成停止
+    private var sendButton: some View {
+        Button { if controller.isReplying { controller.stopReply() } else { submit() } } label: {
+            Image(systemName: controller.isReplying ? "stop.fill" : "arrow.up")
+                .font(.system(size: controller.isReplying ? 10 : 13, weight: .heavy))
+                .foregroundStyle(isLit ? .white : Theme.ink.opacity(0.45))
+                .frame(width: 28, height: 28)
+                .background { if isLit { Circle().fill(Theme.primary) } else { Circle().fill(Theme.ink.opacity(0.08)) } }
+                .shadow(color: Theme.ink.opacity(isLit ? 0.25 : 0), radius: 2, y: 1)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isLit)
+        .help(controller.isReplying ? "别说了" : "发送（回车），换行按 Shift + 回车")
+        .accessibilityLabel(controller.isReplying ? "停止回复" : "发送")
+    }
+
+    private var isLit: Bool { controller.isReplying || canSend }
+
+    private var canSend: Bool {
+        !controller.isReplying && !controller.desk.isBusy && (controller.desk.peek != nil || !controller.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func submit() {
+        guard canSend else { return }
+        let words = controller.typed
+        controller.typed = ""
+        controller.send(words)
+        isInputFocused = true
+    }
+
+    private var dropHint: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 26))
+            Text("松手，给\(controller.sheet.name)看看").font(Theme.font(14, .semibold))
+        }
+        .foregroundStyle(Theme.deep)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.paper.opacity(0.9))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])).padding(10))
+        .allowsHitTesting(false)
+    }
+}

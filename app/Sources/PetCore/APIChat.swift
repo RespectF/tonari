@@ -1,0 +1,137 @@
+import Foundation
+
+/// OpenAI 兼容的聊天接口（DeepSeek、Kimi、通义、OpenRouter、Ollama 等都支持）：地址校验、请求体和流式回复的解析。
+public enum APIChat {
+    public struct Failure: LocalizedError, Equatable {
+        public let message: String
+        public init(_ message: String) { self.message = message }
+        public var errorDescription: String? { message }
+    }
+
+    /// 常见服务商，填地址时一键带出。
+    public static let providers: [(name: String, baseURL: String)] = [
+        ("DeepSeek", "https://api.deepseek.com/v1"),
+        ("OpenAI", "https://api.openai.com/v1"),
+        ("Kimi", "https://api.moonshot.cn/v1"),
+        ("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        ("OpenRouter", "https://openrouter.ai/api/v1"),
+        ("本机 Ollama", "http://localhost:11434/v1"),
+    ]
+
+    private static let localHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
+
+    /// 密钥会发往这个地址，所以只收 https；http 只允许本机。
+    public static func base(_ text: String) throws -> URL {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        for ending in ["/chat/completions", "/"] where trimmed.hasSuffix(ending) { trimmed.removeLast(ending.count) }
+        guard let parts = URLComponents(string: trimmed), let host = parts.host, !host.isEmpty, let url = parts.url else { throw Failure("接口地址不对，应该像 https://api.deepseek.com/v1") }
+        guard parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { throw Failure("接口地址里不要带账号、密钥或参数") }
+        guard parts.scheme == "https" || (parts.scheme == "http" && isLocal(url)) else { throw Failure("接口地址要用 https 开头，只有本机的服务可以用 http") }
+        return url
+    }
+
+    public static func isLocal(_ url: URL) -> Bool { url.host().map { localHosts.contains($0.trimmingCharacters(in: ["[", "]"])) } ?? false }
+
+    /// 密钥按“协议 + 域名 + 端口”存，换了地址就取不到旧密钥，不会发错地方。
+    public static func origin(of url: URL) -> String {
+        "\(url.scheme ?? "")://\(url.host()?.lowercased() ?? "")" + (url.port.map { ":\($0)" } ?? "")
+    }
+
+    public static func body(model: String, messages: [[String: Any]], tools: Bool) throws -> Data {
+        var root: [String: Any] = ["model": model, "messages": messages, "stream": true]
+        if tools { root["tools"] = ToolCatalog.functions }
+        return try JSONSerialization.data(withJSONObject: root)
+    }
+
+    public static func userMessage(_ text: String, jpeg: Data?) -> [String: Any] {
+        guard let jpeg else { return ["role": "user", "content": text] }
+        let image: [String: Any] = ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"]]
+        return ["role": "user", "content": [image, ["type": "text", "text": text]]]
+    }
+
+    /// 出错时对方返回的说明，截短了给用户看。
+    public static func reason(status: Int, body: Data) -> String {
+        let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        let detail = (root?["error"] as? [String: Any])?["message"] as? String ?? root?["message"] as? String ?? root?["error"] as? String ?? ""
+        let hint = switch status {
+        case 401, 403: "密钥不对或没有权限"
+        case 402: "账户余额不足"
+        case 404: "地址或模型名不对"
+        case 429: "请求太频繁，或额度用完了"
+        case 500...: "对方服务出错了"
+        default: "对方没接受这次请求"
+        }
+        return "\(hint)（\(status)）" + (detail.isEmpty ? "" : "：\(detail.prefix(200))")
+    }
+
+    /// 有的服务会把密钥原样写进报错里，显示和记日志前先遮住。
+    public static func hiding(_ key: String?, in text: String) -> String {
+        guard let key, key.count >= 8 else { return text }
+        return text.replacingOccurrences(of: key, with: "[密钥]")
+    }
+
+    public static func models(from body: Data) -> [String] {
+        let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        return ((root?["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.sorted()
+    }
+}
+
+/// 一次回复的流式数据，逐行喂进来攒成完整内容。
+public struct APIReply: Equatable, Sendable {
+    public struct ToolRequest: Equatable, Sendable {
+        public var id = ""
+        public var name = ""
+        public var arguments = ""
+
+        /// 模型偶尔会给空串或坏 JSON，按没有参数处理，由后面的校验报错。
+        public var values: [String: Any] {
+            (try? JSONSerialization.jsonObject(with: Data(arguments.utf8)) as? [String: Any]) ?? [:]
+        }
+    }
+
+    static let maxToolRequests = 8
+
+    public private(set) var text = ""
+    public private(set) var toolRequests: [ToolRequest] = []
+    public private(set) var failure: String?
+
+    public init() {}
+
+    /// 返回新的累计结果，以及这一行带来的新文字。
+    public func reading(_ line: String) -> (reply: APIReply, delta: String?) {
+        guard line.hasPrefix("data:"),
+              let root = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any] else { return (self, nil) }
+        var next = self
+        if let error = root["error"] {
+            next.failure = (error as? [String: Any])?["message"] as? String ?? "\(error)"
+            return (next, nil)
+        }
+        guard let choice = (root["choices"] as? [[String: Any]])?.first, let delta = choice["delta"] as? [String: Any] else { return (self, nil) }
+        for part in delta["tool_calls"] as? [[String: Any]] ?? [] { next.add(part) }
+        let piece = delta["content"] as? String ?? ""
+        next.text += piece
+        return (next, piece.isEmpty ? nil : piece)
+    }
+
+    private mutating func add(_ part: [String: Any]) {
+        let index = part["index"] as? Int ?? max(0, toolRequests.count - 1)
+        guard (0..<Self.maxToolRequests).contains(index) else { return }
+        while toolRequests.count <= index { toolRequests.append(ToolRequest()) }
+        let function = part["function"] as? [String: Any] ?? [:]
+        if let id = part["id"] as? String, !id.isEmpty { toolRequests[index].id = id }
+        if let name = function["name"] as? String { toolRequests[index].name += name }
+        if let arguments = function["arguments"] as? String { toolRequests[index].arguments += arguments }
+    }
+
+    /// 带工具请求的这一轮要原样放回对话里，对方才认得后面的结果。
+    public var message: [String: Any] {
+        guard !toolRequests.isEmpty else { return ["role": "assistant", "content": text] }
+        return ["role": "assistant", "content": text, "tool_calls": toolRequests.map { request in
+            ["id": request.id, "type": "function", "function": ["name": request.name, "arguments": request.arguments.isEmpty ? "{}" : request.arguments]] as [String: Any]
+        }]
+    }
+
+    public static func toolResult(_ text: String, for request: ToolRequest) -> [String: Any] {
+        ["role": "tool", "tool_call_id": request.id, "content": text]
+    }
+}

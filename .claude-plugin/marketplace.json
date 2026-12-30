@@ -1,0 +1,7 @@
+{
+  "name": "opc-local",
+  "owner": { "name": "local" },
+  "plugins": [
+    { "name": "desk-pet", "source": "./", "description": "邻桌：住在桌面边上的 AI 伙伴，陪聊并提醒编程助手的工作状态" }
+  ]
+}

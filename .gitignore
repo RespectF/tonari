@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# 密钥和本机设置，永远不提交
+.env
+.env.*
+*.pem
+*.p12
+*_key
+.claude/settings.local.json

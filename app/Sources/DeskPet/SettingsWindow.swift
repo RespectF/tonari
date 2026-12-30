@@ -1,0 +1,66 @@
+import AppKit
+import SwiftUI
+
+/// 普通的设置窗口；关掉只是藏起来。
+@MainActor
+final class SettingsWindow: NSObject, NSWindowDelegate {
+    private let controller: PetController
+    private var window: NSWindow?
+    private var model: SettingsModel?
+
+    init(controller: PetController) { self.controller = controller }
+
+    func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        // 每次重新打开都从当前设置开始
+        if !window.isVisible, !window.isMiniaturized {
+            let model = SettingsModel(controller: controller)
+            self.model = model
+            let hosting = NSHostingView(rootView: SettingsView(model: model))
+            // 内容一直铺到标题栏下面，别让系统再加一截高度
+            hosting.safeAreaRegions = []
+            hosting.sizingOptions = []
+            window.contentView = hosting
+            window.setContentSize(SettingsView.windowSize)
+        }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.windowSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = "邻桌"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.delegate = self
+        window.center()
+        return window
+    }
+
+    /// 改了没保存就关，先问一声。只存改动，不会把正在看的那位换上桌。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // 正在打字的那一格先收下
+        sender.makeFirstResponder(nil)
+        guard let model, model.hasEdits else { return true }
+        let alert = NSAlert()
+        let edited = (model.hasProfileEdits ? ["关于我"] : []) + model.editedNames
+        alert.messageText = "「\(edited.joined(separator: "」「"))」的改动还没保存"
+        alert.addButton(withTitle: "保存")
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "不保存")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return model.saveEverything()
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
+
+    /// 藏起来的窗口也要把内容放掉，不然里面定时刷新的还在跑。
+    func windowWillClose(_ notification: Notification) {
+        window?.contentView = nil
+        model = nil
+    }
+}
