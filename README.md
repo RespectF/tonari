@@ -182,4 +182,4 @@ rm -rf ~/Library/Application\ Support/DeskPet
 ## 授权
 
 - **图片**：[CC BY-NC-SA 4.0](ARTWORK-LICENSE.md)，需署名、不可商用、改动后用同样的方式授权。
-- **代码**：暂未选择开源许可证，著作权归作者所有。
+- **代码**：[MIT](LICENSE)，可以随意使用、修改和商用，保留版权声明就行。只管代码，不包括上面的图片；商用时要把图片换掉。
