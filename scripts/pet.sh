@@ -4,12 +4,17 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/common.sh"
 source_dir="$here/../app"
+# 下载版自带的插件里没有源码：只管叫出来和收回去，不编译
+has_source() { [ -d "$source_dir/Sources" ]; }
+if has_source; then . "$here/bundle.sh"; fi
 stamp="$PET_HOME/build-stamp"
 log="$PET_HOME/build.log"
 quit_flag="$PET_HOME/quit-by-user"
 lock="$PET_HOME/build.lock"
 
 running_pid() { pgrep -xf "$PET_BIN" | head -1 || true; }
+# 不管是自己编译的还是下载的，只要有一只在桌面上就算
+any_pid() { pgrep -f '/Contents/MacOS/DeskPet$' | head -1 || true; }
 
 source_hash() {
   (cd "$source_dir" && find Package.swift Sources Assets -type f ! -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 shasum | shasum | cut -d' ' -f1)
@@ -53,26 +58,7 @@ build() {
     || { echo "编译失败，日志在 $log" >&2; tail -5 "$log" >&2; return 1; }
 
   local staging="$PET_HOME/DeskPet.app.new"
-  rm -rf "$staging"
-  mkdir -p "$staging/Contents/MacOS" "$staging/Contents/Resources"
-  cp -R "$source_dir/Assets/" "$staging/Contents/Resources/"
-  cp "$scratch/release/DeskPet" "$staging/Contents/MacOS/DeskPet"
-  cat >"$staging/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>local.desk-pet</string>
-  <key>CFBundleName</key><string>邻桌</string>
-  <key>CFBundleDisplayName</key><string>邻桌</string>
-  <key>CFBundleExecutable</key><string>DeskPet</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.8.2</string>
-  <key>LSMinimumSystemVersion</key><string>15.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>你让她写备忘录、加待办时会用到，每次都会先问你。</string>
-</dict></plist>
-PLIST
+  assemble_app "$staging" "$scratch/release/DeskPet" "$source_dir/Assets"
   # 设置里“复制安装命令”要知道脚本在哪
   plutil -insert LinzhuoSource -string "$(cd "$here/.." && pwd)" "$staging/Contents/Info.plist"
   sign "$staging"
@@ -107,6 +93,28 @@ start() {
   echo "桌宠出来了"
 }
 
+# 下载版：App 由用户放在「应用程序」里，按程序标识去找
+packaged() {
+  local pid
+  pid="$(any_pid)"
+  case "$1" in
+    start)
+      rm -f "$quit_flag"
+      if [ -n "$pid" ]; then echo "桌宠已经在桌面上了"; return 0; fi
+      open -g -b local.desk-pet 2>/dev/null || { echo "没找到「邻桌」，把它放进「应用程序」再试" >&2; return 1; }
+      echo "桌宠出来了" ;;
+    stop) mkdir -p "$PET_HOME"; touch "$quit_flag"; [ -z "$pid" ] || kill -TERM "$pid"; echo "桌宠回窝了" ;;
+    status) [ -n "$pid" ] && echo "在桌面上（进程 $pid）" || echo "没在运行"; echo "数据目录：$PET_HOME" ;;
+    rebuild) echo "下载版不用编译，更新时到 https://github.com/RespectF/tonari/releases 下载新的" ;;
+    autostart)
+      [ "$(uname)" = Darwin ] && [ -z "${DESKPET_CHILD:-}" ] && [ ! -e "$quit_flag" ] && [ -z "$pid" ] || return 0
+      open -g -b local.desk-pet >/dev/null 2>&1 || true ;;
+    *) echo "用法：pet.sh start | stop | status" >&2; return 2 ;;
+  esac
+}
+
+if ! has_source; then packaged "${1:-start}"; exit; fi
+
 case "${1:-start}" in
   start) start ;;
   stop) mkdir -p "$PET_HOME"; touch "$quit_flag"; stop; echo "桌宠回窝了" ;;
@@ -121,7 +129,7 @@ case "${1:-start}" in
     # SessionStart 时调用：不输出、不阻塞会话；用户主动退出过就不打扰
     [ "$(uname)" = Darwin ] && [ -z "${DESKPET_CHILD:-}" ] || exit 0
     mkdir -p "$PET_HOME"
-    [ ! -e "$quit_flag" ] && [ -z "$(running_pid)" ] || exit 0
+    [ ! -e "$quit_flag" ] && [ -z "$(any_pid)" ] || exit 0
     # 已有程序就直接用，不比对源码：插件缓存里的源码可能比手动编译的旧。更新后手动 start 一次即可
     if [ -x "$PET_BIN" ]; then
       open -g "$PET_APP" >/dev/null 2>&1 || true

@@ -1,6 +1,16 @@
-# 邻桌
+# 邻桌 · 住在桌面边上的 AI 桌宠
 
-住在 Mac 桌面边上的 AI 伙伴：陪你闲聊、帮你做点小事，也替你盯着编程助手干活。英文名 Linzhuo；仓库名 `tonari` 是日语「隣」的读音，就是邻桌的「邻」。
+**Claude 娘、GPT 娘、DeepSeek 娘，挑一个坐你旁边。** 陪你闲聊、写日记、换装过节，也替你盯着 Claude Code、Codex 和 DeepSeek Harness 干活，跑完了就叫你。
+
+[**下载 Mac 版**](https://github.com/RespectF/tonari/releases/latest) · [怎么玩](#怎么玩) · [安装](#安装) · [换成自己的角色和模型](#换人换形象换模型)
+
+![邻桌演示：编程助手跑完任务她来报喜，点一下聊天，没事躲在屏幕边，跨年换礼服放烟花](docs/images/demo.webp)
+
+> **tonari** is a desktop pet for macOS: three anime AI companions that chat with you, keep a diary, dress for the season, and tell you when Claude Code, Codex or DeepSeek Harness finishes or needs you. The interface is in Chinese.
+
+![小克（Claude 娘）、小缇（GPT 娘）、小鲸（DeepSeek 娘）](docs/images/characters.webp)
+
+英文名 Linzhuo；仓库名 `tonari` 是日语「隣」的读音，就是邻桌的「邻」。
 
 自带三个角色，也可以换成你自己的图、接你自己的模型。立绘用 DeeVid 生成，参照了社区里流行的 AI 拟人设定（橙发花饰、白龙娘、鲸鱼娘女仆），与 Anthropic、OpenAI、DeepSeek 官方无关。图片不可商用，原作者署名见 [ARTWORK-LICENSE.md](ARTWORK-LICENSE.md)。
 
@@ -11,6 +21,8 @@
 | 小鲸 | 话不多、想得很深的夜猫子 | DeepSeek 官方 API，要填自己的密钥 | DeepSeek Harness |
 
 小鲸聊天没有走 Harness：它的对外接口默认带命令行且不用确认，还会上传会话日志，也不能逐字显示，不适合闲聊。她只用 Harness 的工作状态。
+
+![动手前先问你、拖文件给她看、每晚写日记](docs/images/panels.webp)
 
 ## 怎么玩
 
@@ -39,6 +51,8 @@
 
 **换装**：默认自动换。节日穿节日那套，其他日子晚上 10 点到早上 8 点穿睡衣，白天按季节穿春夏秋冬装。右键 →「换装」能固定某一套，或一直穿平时那身。躲在屏幕边上时只露脑袋，看不出换了衣服。
 
+![三个角色各有九套衣服：四季、睡衣、跨年、新春、汉服、圣诞](docs/images/outfits.webp)
+
 | 衣服 | 什么时候穿 |
 | --- | --- |
 | 跨年礼服 | 12 月 31 日、元旦 |
@@ -66,7 +80,21 @@
 
 ## 安装
 
-要求 macOS 15 以上，装有 Xcode 或命令行工具。
+要求 macOS 15 以上，苹果芯片和 Intel 都行（Intel 没有实机测过）。
+
+### 直接下载（不用编译）
+
+1. 到[发布页](https://github.com/RespectF/tonari/releases/latest)下载 `Linzhuo-版本号-mac.zip`，双击解压。
+2. 把「邻桌」拖进「应用程序」，再双击打开。
+3. 第一次会被系统拦下，因为没有做苹果的付费认证。打开「系统设置 → 隐私与安全性」，往下找到「邻桌」，点「仍要打开」。只需要这一次。
+
+更新时下载新的，先右键她选「退出邻桌」，再覆盖旧的。聊天记录和设置都在，不会丢。
+
+接编程助手：右键她 →「设置 → 工作提醒」，点「复制安装命令」，粘贴到终端运行。接完没反应，先看下面的说明。
+
+### 自己编译
+
+需要 Xcode 或命令行工具。
 
 ```bash
 git clone https://github.com/RespectF/tonari.git
@@ -84,7 +112,7 @@ cd tonari
 
 下载后的文件夹别删也别挪，编程助手的状态提醒要用到里面的脚本。
 
-让她知道编程助手的状态，用哪个接哪个，可以都接：
+让她知道编程助手的状态，用哪个接哪个，可以都接（下载版用设置里复制的命令，效果一样）：
 
 ```bash
 ./scripts/connect.sh claude
@@ -138,7 +166,7 @@ Claude Code 里可以用 `/desk-pet:pet start|stop|status|rebuild` 控制。右�
 
 聊天不需要访问「下载」「桌面」「文稿」，系统要是为这个弹窗，点「不允许」也不影响聊天。
 
-默认用临时签名，每次重新编译系统都当成新程序，这两项要再授权一次，读取密钥时也会再问一次钥匙串。跑一次下面的命令，在本机建一个固定签名，以后更新授权就不会作废：
+下载版已经带固定签名，更新后授权还在。自己编译的默认用临时签名，每次重新编译系统都当成新程序，这两项要再授权一次，读取密钥时也会再问一次钥匙串。跑一次下面的命令，在本机建一个固定签名，以后更新授权就不会作废：
 
 ```bash
 ./scripts/sign-setup.sh
@@ -166,9 +194,11 @@ swift test --package-path app
 ./scripts/test-report.sh
 ```
 
-改完代码运行 `./scripts/pet.sh start` 会自动重新编译并重启。角色设定在 `app/Assets/Characters/<名字>/character.json`。
+改完代码运行 `./scripts/pet.sh start` 会自动重新编译并重启。打下载包用 `./scripts/release.sh`，版本号写在 `scripts/bundle.sh` 和 `.claude-plugin/plugin.json`。角色设定在 `app/Assets/Characters/<名字>/character.json`。
 
 ## 卸载
+
+下载版先右键退出，再把「邻桌」拖进废纸篓，然后从第二行开始运行。
 
 ```bash
 ./scripts/pet.sh stop

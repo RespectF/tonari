@@ -9,6 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard !isAlreadyRunning else {
+            let alert = NSAlert()
+            alert.messageText = "她已经在桌面上了"
+            alert.informativeText = "电脑里有两份「邻桌」，另一份正开着。想用这一份，先右键点她选「退出邻桌」，再打开。"
+            NSApp.activate()
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         do {
             let paths = PetPaths.standard
             try paths.prepare()
@@ -31,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSAlert(error: error).runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    /// 自己编译的和下载的可以同时装着，但两个一起跑会抢同一份数据
+    private var isAlreadyRunning: Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { $0 != .current && !$0.isTerminated }
     }
 
     func applicationWillTerminate(_ notification: Notification) { controller?.stop() }
