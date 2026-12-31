@@ -1,4 +1,6 @@
-import { OUTFIT_SUBSTITUTES, PEEKS, POSES } from '../core/pose.js'
+import { HALF } from '../core/art.js'
+import { PEEKS } from '../core/pose.js'
+import { acceptDrops } from './drop.js'
 
 const [figure, art, badge] = ['figure', 'art', 'badge'].map((id) => document.getElementById(id))
 const BADGES = { waiting: '❗', thinking: '💭', petted: '💗', sleeping: '💤', celebrating: '✨', angry: '💢' }
@@ -21,17 +23,25 @@ const loadImage = (source) => new Promise((resolve) => {
   image.src = source
 })
 
-/** 穿着某套衣服时，没画的动作用同一套里相近的；探头只看得见脑袋和手，都用平时的图 */
-async function dress({ id, outfit }) {
+/** 没画探头时，用站姿的左半边 */
+function half(image) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.naturalWidth * HALF)
+  canvas.height = image.naturalHeight
+  canvas.getContext('2d').drawImage(image, 0, 0)
+  return loadImage(canvas.toDataURL())
+}
+
+/** `sources` 是每个姿势的图片地址，几个姿势可能共用一张 */
+async function dress(sources) {
   loading += 1
   const turn = loading
-  const usual = (pose) => loadImage(`/characters/${id}/${pose}.png`)
-  const worn = (pose) => loadImage(`/characters/${id}/outfits/${outfit}/${pose}.webp`)
-  const drawn = outfit ? ['stand', 'blink', 'talk', 'type', 'cheer', 'shy', 'sleep', 'angry'] : POSES
-  const entries = await Promise.all([...drawn.map(async (pose) => [pose, await (outfit ? worn(pose) : usual(pose))]), ...PEEKS.map(async (pose) => [pose, await usual(pose)])])
+  const files = [...new Set(Object.values(sources).filter(Boolean))]
+  const loaded = new Map(await Promise.all(files.map(async (source) => [source, await loadImage(source)])))
+  const stand = loaded.get(sources.stand)
+  const peek = PEEKS.every((pose) => sources[pose]) || !stand ? stand : await half(stand)
   if (turn !== loading) return
-  const found = Object.fromEntries(entries)
-  images = Object.fromEntries([...POSES, ...PEEKS].map((pose) => [pose, found[pose] ?? found[OUTFIT_SUBSTITUTES[pose]] ?? found.stand]))
+  images = Object.fromEntries(Object.entries(sources).map(([pose, source]) => [pose, loaded.get(source) ?? (PEEKS.includes(pose) ? peek : stand)]))
   if (look) draw()
 }
 
@@ -120,6 +130,9 @@ function release() {
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) window.addEventListener(name, release)
 window.addEventListener('contextmenu', (event) => { event.preventDefault(); window.desk.send('pet:menu') })
+
+// 拖着文件经过她时，松开鼠标前也算碰到她
+acceptDrops(document.documentElement, { onLeave: () => setSolid(false) })
 
 window.desk.on('pet:art', dress)
 window.desk.on('pet:look', show)

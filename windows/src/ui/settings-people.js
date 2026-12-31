@@ -1,4 +1,4 @@
-import { el } from './icons.js'
+import { el, icon } from './icons.js'
 import { bar, call, field, group, lead, refresh, show } from './settings.js'
 
 let selected = null
@@ -48,7 +48,7 @@ const formOf = (person) => ({ name: person.name, look: person.look, persona: per
 
 export function renderPeople(data) {
   const active = data.config.character
-  const person = data.people.find((item) => item.id === (selected ?? active))
+  const person = data.people.find((item) => item.id === selected) ?? data.people.find((item) => item.id === active)
   draw(data, person, formOf(person), active)
 }
 
@@ -66,7 +66,14 @@ function draw(data, person, form, active) {
   const area = (key, rows) => { const input = el('textarea', { rows, oninput: () => { form[key] = input.value } }); input.value = form[key]; return input }
   const name = el('input', { type: 'text', value: form.name, maxLength: 20, oninput: () => { form.name = name.value } })
   const cards = data.people.map((item) => el('button', { class: 'person', style: `--own:${item.accent}`, 'aria-pressed': item.id === person.id, onclick: () => { selected = item.id; refresh() } },
-    el('span', { class: 'stage' }, el('img', { src: `/characters/${item.id}/stand.png`, alt: '' })), el('b', {}, item.name), el('small', {}, item.tagline), item.id === active && el('span', { class: 'tag' }, '在桌上')))
-  show([...lead('角色和模型', '挑一个人坐你旁边，再给她选个会说话的脑子。改完点保存才生效。'), el('div', { class: 'people' }, ...cards),
+    el('span', { class: 'stage' }, el('img', { src: item.portrait, alt: '' })), el('b', {}, item.name), el('small', {}, item.tagline), item.id === active && el('span', { class: 'tag' }, '在桌上')))
+  const addCard = el('button', { class: 'person add', onclick: act(() => call('settings:add-figure'), async (id) => { if (id) { selected = id; await refresh() } else tell('') }) }, icon('plus'), el('b', {}, '用自己的图'), el('small', {}, '透明底 PNG，不上传'))
+  const remove = act(async () => {
+    if (!confirm(`删除「${person.name}」这个形象？图片和设定会移到回收站，聊天记录和日记留着。`)) return false
+    await call('settings:remove-figure', person.id)
+    return true
+  }, async (isRemoved) => { if (isRemoved) { selected = null; await refresh() } else tell('') })
+  const own = person.isOwn ? [el('p', { class: 'foot own' }, el('button', { class: 'soft', onclick: () => call('settings:open-figure', person.id) }, '打开图片文件夹'), el('button', { class: 'soft danger', onclick: remove }, '删除形象'), '想要更多动作，往文件夹里放同名的透明底 PNG，再点保存')] : []
+  show([...lead('角色和模型', '挑一个人坐你旁边，再给她选个会说话的脑子。改完点保存才生效。'), el('div', { class: 'people' }, ...cards, addCard), ...own,
     ...brainFields(form, data.providers, () => draw(data, person, form, active), (...say) => tell(...say)), ...group('她是谁', field('名字', name), field('外貌', area('look', 2)), field('性格', area('persona', 7)))], node)
 }

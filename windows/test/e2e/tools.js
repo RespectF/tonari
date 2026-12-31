@@ -72,3 +72,17 @@ export async function fakeServer(reply) {
 }
 
 export const openAIStream = (text) => [...text].map((word) => `data: ${JSON.stringify({ choices: [{ delta: { content: word } }] })}\n\n`).join('') + 'data: [DONE]\n\n'
+/** 让假模型请求一个工具 */
+export const openAIUse = (name, args) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: `call_${name}`, function: { name, arguments: JSON.stringify(args) } }] } }] })}\n\ndata: [DONE]\n\n`
+
+const sse = (events) => events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+function claudeMessage(block, delta, stop_reason) {
+  return sse([
+    { type: 'message_start', message: { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-sonnet-5-6', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: block }, { type: 'content_block_delta', index: 0, delta }, { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 1 } }, { type: 'message_stop' },
+  ])
+}
+/** 假 Claude 接口的两种回复：说一句话、请求一个工具 */
+export const claudeSays = (text) => claudeMessage({ type: 'text', text: '' }, { type: 'text_delta', text }, 'end_turn')
+export const claudeUses = (name, input) => claudeMessage({ type: 'tool_use', id: 'toolu_test', name, input: {} }, { type: 'input_json_delta', partial_json: JSON.stringify(input) }, 'tool_use')

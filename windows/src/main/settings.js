@@ -1,12 +1,13 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
-import { app, ipcMain, net } from 'electron'
+import { app, dialog, ipcMain, net, shell } from 'electron'
 import { PROVIDERS, apiBase, describeStatus, endpoint } from '../core/api.js'
-import { CHARACTER_IDS, SIZES, sheetWith, windowsBrain } from '../core/config.js'
+import { SIZES, SWITCHES, sheetWith, windowsBrain } from '../core/config.js'
+import { whenOf } from '../core/followup.js'
 import { addNote, clearNotes, removeNote, updateNote } from '../core/memory.js'
 import { OUTFITS } from '../core/outfit.js'
 import { cleanProfile, parseAge } from '../core/profile.js'
 
-const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'autoHide', 'openAtLogin']
 const CHOICES = { breakMinutes: (value) => [0, 25, 50, 90].includes(value), outfit: (value) => ['auto', 'usual', ...Object.keys(OUTFITS)].includes(value), height: (value) => SIZES.some(([, height]) => height === value) }
 const text = (value, limit) => String(value ?? '').trim().slice(0, limit)
 
@@ -27,19 +28,33 @@ async function listModels(vault, baseURL, typedKey) {
   return (Array.isArray(list) ? list : []).map((item) => String(item?.id ?? '')).filter(Boolean).sort().slice(0, 300)
 }
 
-export function registerSettings({ controller, vault, settings, pluginFolder }) {
+/** 把你挑的一张图变成新形象；没挑就返回 null。`parse` 在隔离的页面里裁掉空白 */
+async function addFigure({ controller, settings, parse }) {
+  const { filePaths: [file] } = await dialog.showOpenDialog(settings.window, { title: '选一张透明底的人物图', properties: ['openFile'], filters: [{ name: '透明底图片', extensions: ['png', 'webp'] }] })
+  if (!file) return null
+  if ((await fs.stat(file)).size > 50e6) throw new Error('这张图太大了，换一张 50 MB 以内的')
+  const { png, isOpaque, isEmpty } = await parse({ kind: 'figure', bytes: new Uint8Array(await fs.readFile(file)) }).catch(() => { throw new Error('这张图读不出来，换一张 PNG 试试') })
+  if (isOpaque) throw new Error('这张图不是透明底。先用抠图工具去掉背景，存成 PNG 再选')
+  if (isEmpty) throw new Error('这张图是空的，换一张试试')
+  const { brain } = controller.sheet
+  return controller.addPerson({ png: Buffer.from(png), name: path.parse(file).name.trim().slice(0, 20) || '新朋友', brain: { ...brain, path: '' } })
+}
+
+export function registerSettings({ controller, vault, settings, pluginFolder, parse }) {
   const connector = path.join(pluginFolder, 'scripts', 'connect.ps1')
-  const valid = (id) => { if (!CHARACTER_IDS.includes(id)) throw new Error('没有这个角色') }
+  const { people } = controller
+  const valid = (id) => { if (!people.has(id)) throw new Error('没有这个角色') }
   const keepKey = (brain, key) => { if (brain.kind === 'api' && text(key, 400)) vault.save(brain.baseURL, text(key, 400)) }
 
   const calls = {
     'settings:get': () => ({
-      version: app.getVersion(), config: controller.config, providers: PROVIDERS, sizes: SIZES, outfits: OUTFITS, notes: controller.memory.book.notes, heard: controller.heard,
+      version: app.getVersion(), config: controller.config, providers: PROVIDERS, sizes: SIZES, outfits: Object.fromEntries(people.closet(controller.config.character).map((id) => [id, OUTFITS[id]])),
+      notes: controller.memory.book.notes, heard: controller.heard, cares: controller.care.book.items.map((item) => ({ id: item.id, about: item.about, when: whenOf(item) })),
       command: `powershell -NoProfile -ExecutionPolicy Bypass -File "${connector}"`,
-      people: CHARACTER_IDS.map((id) => {
-        const sheet = sheetWith(controller.presets[id], controller.config.changes[id])
+      people: people.ids.map((id) => {
+        const sheet = sheetWith(people.presets[id], controller.config.changes[id])
         const { name, tagline, look, persona, accent, brain } = sheet
-        return { id, name, tagline, look, persona, accent, brain, isChanged: Boolean(controller.config.changes[id]), hasKey: brain.kind === 'api' && vault.has(brain.baseURL) }
+        return { id, name, tagline, look, persona, accent, brain, portrait: people.portrait(id), isOwn: people.isOwn(id), isChanged: Boolean(controller.config.changes[id]), hasKey: brain.kind === 'api' && vault.has(brain.baseURL) }
       }),
     }),
     'settings:update': (changes) => {
@@ -52,15 +67,19 @@ export function registerSettings({ controller, vault, settings, pluginFolder }) 
       const brain = windowsBrain(form.brain)
       if (brain.kind === 'api') apiBase(brain.baseURL)
       keepKey(brain, form.key)
-      controller.reshape(id, changesFrom(controller.presets[id], form))
+      controller.reshape(id, changesFrom(people.presets[id], form))
       if (isActive) controller.switchTo(id)
     },
     'settings:reset-character': (id) => { valid(id); controller.reshape(id, null) },
     'settings:try': ({ id, form }) => {
       valid(id)
       keepKey(windowsBrain(form.brain), form.key)
-      return controller.trial(id, changesFrom(controller.presets[id], form) ?? {})
+      return controller.trial(id, changesFrom(people.presets[id], form) ?? {})
     },
+    'settings:add-figure': () => addFigure({ controller, settings, parse }),
+    'settings:open-figure': (id) => { if (people.isOwn(id)) shell.openPath(people.folder(id)) },
+    'settings:remove-figure': (id) => controller.removePerson(id, (folder) => shell.trashItem(folder)),
+    'settings:stop-caring': (id) => controller.stopCaring(id),
     'settings:key': (baseURL) => { try { return vault.has(baseURL) } catch { return false } },
     'settings:forget-key': (baseURL) => vault.remove(baseURL),
     'settings:models': ({ baseURL, key }) => listModels(vault, baseURL, key),

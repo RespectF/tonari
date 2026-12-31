@@ -1,7 +1,7 @@
 {
   "name": "linzhuo",
   "productName": "Linzhuo",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "桌宠「邻桌」Windows 版",
   "author": "RespectF",
   "license": "MIT",
@@ -14,6 +14,9 @@
     "dist": "electron-builder --win nsis --x64 --publish never",
     "e2e": "node test/e2e/run.js"
   },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
   "devDependencies": {
     "electron": "45.8.3",
     "electron-builder": "26.18.0",
@@ -23,10 +26,14 @@
     "appId": "local.desk-pet",
     "productName": "Linzhuo",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**/*", "package.json"],
+    "files": [
+      "src/**/*", "package.json", "!node_modules/@napi-rs/**", "!node_modules/pdfjs-dist/{legacy,web,types,image_decoders}/**",
+      "!node_modules/pdfjs-dist/build/pdf{,.worker,.sandbox}.mjs", "!node_modules/pdfjs-dist/build/pdf.sandbox.min.mjs", "!node_modules/pdfjs-dist/**/*.map"
+    ],
     "extraResources": [
       { "from": "../app/Assets/Characters", "to": "Characters", "filter": ["**/*", "!**/.DS_Store"] },
       { "from": "plugin", "to": "Plugin" },
+      { "from": "tools", "to": "Tools" },
       { "from": "../LICENSE", "to": "LICENSE.txt" },
       { "from": "../ARTWORK-LICENSE.md", "to": "ARTWORK-LICENSE.md" }
     ],

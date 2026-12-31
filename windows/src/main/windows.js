@@ -7,7 +7,6 @@ import { STILL, isShaken, moveMeter } from '../core/temper.js'
 
 const [HEADROOM, DOCKED_HEIGHT, MARGIN, DRAG_THRESHOLD, FESTIVAL_SIDE] = [0.12, 0.56, 20, 4, 560]
 const CHAT = { width: 372, height: 500 }
-const [STAND_RATIO, PEEK_RATIO] = [600 / 775, 277 / 550]
 const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'preload.cjs')
 const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)))
 
@@ -54,8 +53,9 @@ export class PetWindows {
 
   get #height() { return this.controller.config.height }
   #size(docked) {
+    const { ratio, peekRatio } = this.controller.art
     const height = Math.round(this.#height * (docked ? DOCKED_HEIGHT : 1 + HEADROOM))
-    return { width: Math.round(docked ? height * PEEK_RATIO : this.#height * STAND_RATIO), height }
+    return { width: Math.round(docked ? height * peekRatio : this.#height * ratio), height }
   }
 
   #areaNear(point) { return screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea }
@@ -72,8 +72,7 @@ export class PetWindows {
   }
 
   sendArt() {
-    const { config, outfit } = this.controller
-    this.pet.webContents.send('pet:art', { id: config.character, outfit })
+    this.pet.webContents.send('pet:art', this.controller.art.images)
     this.refreshPet()
   }
 
@@ -177,7 +176,12 @@ export class PetWindows {
     this.#placeBubble()
     if (this.shownMode === mode && this.bubble.isVisible()) return
     this.shownMode = mode
-    if (isWindow) { this.bubble.show(); this.bubble.focus() } else this.bubble.showInactive()
+    if (isWindow && !this.controller.bubble.isQuiet) { this.bubble.show(); this.bubble.focus() } else this.bubble.showInactive()
+  }
+
+  /** 截图时不拍到她自己 */
+  hideFromCapture(isHidden) {
+    for (const window of [this.pet, this.bubble, this.festival]) if (window && !window.isDestroyed()) window.setContentProtection(isHidden)
   }
 
   #placeBubble() {

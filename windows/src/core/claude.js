@@ -1,12 +1,16 @@
 import path from 'node:path'
 
-/** 不加载用户配置，内置工具（命令行、读写文件等）全部关掉，只会聊天 */
-export const claudeArguments = (model, system) => [
-  '-p', '--safe-mode', '--setting-sources', '', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
+/** 不加载用户配置，内置工具（命令行、读写文件等）全部关掉。`toolServer` 是桌宠自己的工具通道，不给就只会聊天；--safe-mode 会连它一起屏蔽，所以给工具时不用 */
+export const claudeArguments = (model, system, toolServer = null) => [
+  '-p', ...(toolServer ? ['--mcp-config', JSON.stringify({ mcpServers: { desk: toolServer } }), '--allowedTools', 'mcp__desk'] : ['--safe-mode']), '--setting-sources', '', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
   '--model', model || 'sonnet', '--system-prompt', system, '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
 ]
 
-export const encodeUserLine = (text) => `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } })}\n`
+/** `jpeg` 是图片的 base64 */
+export function encodeUserLine(text, jpeg = null) {
+  const picture = jpeg ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } }] : []
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [...picture, { type: 'text', text }] } })}\n`
+}
 
 /** 一行输出：`{ began }`、`{ delta }`、`{ finished }`、`{ error }` 或 null */
 export function parseClaudeLine(line) {

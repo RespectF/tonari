@@ -28,7 +28,7 @@ export function lineReader() {
   }
 }
 
-/** 流式回复的一行：返回 `{ delta }`、`{ done: true }`、`{ error }` 或 null */
+/** 流式回复的一行：返回 `{ delta }`、`{ calls }`（零碎的工具请求）、`{ done: true }`、`{ error }` 或 null */
 export function parseSSE(line) {
   if (!line.startsWith('data:')) return null
   const body = line.slice(5).trim()
@@ -36,7 +36,8 @@ export function parseSSE(line) {
   try {
     const root = JSON.parse(body)
     if (root.error) return { error: root.error.message ?? '服务出错了' }
-    const delta = root.choices?.[0]?.delta?.content
+    const { content: delta, tool_calls: calls } = root.choices?.[0]?.delta ?? {}
+    if (Array.isArray(calls) && calls.length) return { calls, ...(delta ? { delta } : {}) }
     return delta ? { delta } : null
   } catch {
     return null
@@ -51,3 +52,30 @@ export function describeStatus(status, detail) {
   if (status >= 500) return '服务商那边出错了，过一会儿再试'
   return `接口返回 ${status}${detail ? `：${detail.slice(0, 120)}` : ''}`
 }
+
+const MAX_CALLS = 8
+
+/** 工具请求是一小段一小段来的，按 `index` 拼起来；返回新的一份 */
+export function joinCalls(calls, parts) {
+  return parts.reduce((all, part) => {
+    const index = Number.isInteger(part?.index) ? part.index : Math.max(0, all.length - 1)
+    if (index < 0 || index >= MAX_CALLS) return all
+    const grown = [...all, ...Array.from({ length: Math.max(0, index + 1 - all.length) }, () => ({ id: '', name: '', args: '' }))]
+    const add = (old, more) => old + (typeof more === 'string' ? more : '')
+    return grown.map((call, at) => (at === index ? { id: part.id || call.id, name: add(call.name, part.function?.name), args: add(call.args, part.function?.arguments) } : call))
+  }, calls)
+}
+
+/** 模型偶尔会给空串或坏 JSON，按没有参数处理，由后面的校验报错 */
+export function callValues({ args }) {
+  try { return JSON.parse(args) } catch { return {} }
+}
+
+/** 带工具请求的这一轮要原样放回对话里，对方才认得后面的结果 */
+export const replyMessage = (text, calls) => ({
+  role: 'assistant', content: text, ...(calls.length ? { tool_calls: calls.map(({ id, name, args }) => ({ id, type: 'function', function: { name, arguments: args || '{}' } })) } : {}),
+})
+export const toolResult = (call, text) => ({ role: 'tool', tool_call_id: call.id, content: text })
+
+/** `jpeg` 是图片的 base64 */
+export const userContent = (text, jpeg) => ({ role: 'user', content: jpeg ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg}` } }, { type: 'text', text }] : text })

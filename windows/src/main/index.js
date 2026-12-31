@@ -2,16 +2,25 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, shell } from 'electron'
+import { CHARACTER_IDS } from '../core/config.js'
 import { PetController } from './controller.js'
 import { makeLog, makePaths, prepare } from './files.js'
+import { Hands } from './hands.js'
 import { buildMenu } from './menu.js'
+import { Notebook } from './notebook.js'
+import { parseInPage, prepareParser } from './parser.js'
+import { Peeker } from './peeker.js'
+import { scriptRunner } from './powershell.js'
+import { fileReader } from './reader.js'
 import { registerSettings } from './settings.js'
+import { ToolPipe } from './toolpipe.js'
 import { KeyVault } from './vault.js'
 import { PetWindows, SettingsWindow } from './windows.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const uiFolder = path.join(here, '..')
 const resources = app.isPackaged ? process.resourcesPath : path.join(here, '..', '..')
+const toolFolder = app.isPackaged ? path.join(resources, 'Tools') : path.join(resources, 'tools')
 const assets = app.isPackaged ? path.join(resources, 'Characters') : path.join(resources, '..', 'app', 'Assets', 'Characters')
 const root = process.env.DESKPET_HOME || path.join(app.getPath('appData'), 'DeskPet')
 const paths = makePaths(root)
@@ -21,10 +30,11 @@ app.setAppUserModelId('local.desk-pet')
 app.setPath('userData', path.join(root, 'browser'))
 protocol.registerSchemesAsPrivileged([{ scheme: 'pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
-/** 页面只能读到界面文件和立绘这两个目录 */
+/** 页面只能读到界面文件、立绘和读 PDF 的库 */
 function serve(request) {
   const [, top, ...rest] = decodeURIComponent(new URL(request.url).pathname).split('/')
-  const base = { ui: path.join(uiFolder, 'ui'), core: path.join(uiFolder, 'core'), characters: assets }[top]
+  const art = CHARACTER_IDS.includes(rest[0]) ? assets : paths.characters
+  const base = { ui: path.join(uiFolder, 'ui'), core: path.join(uiFolder, 'core'), characters: art, vendor: path.join(app.getAppPath(), 'node_modules', 'pdfjs-dist') }[top]
   const file = base && path.join(base, ...rest)
   if (!file || !file.startsWith(base + path.sep) || !fs.existsSync(file)) return new Response('没有这个文件', { status: 404 })
   return net.fetch(pathToFileURL(file).href)
@@ -39,12 +49,21 @@ function listen(controller, windows, settings) {
     'bubble:tap': () => controller.tapSpeech(), 'bubble:close': () => controller.closeBubble(),
     'chat:send': (text) => controller.send(text), 'chat:stop': () => controller.stopReply(), 'chat:retry': () => controller.retry(), 'chat:dismiss': () => controller.dismissNotice(), 'chat:open': () => controller.openChat(),
     'chat:more': () => Menu.buildFromTemplate([{ label: '清空聊天记录…', click: () => confirmClearing(controller, windows) }, { label: '设置…', click: () => settings.show() }]).popup({ window: windows.bubble }),
+    'chat:answer': ({ isAllowed, id } = {}) => controller.answer(isAllowed, id),
+    'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
+    'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
+    'file:drop': ({ name, bytes } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes }) },
     'diary:open': () => controller.openDiary(),
     'diary:folder': () => { const folder = paths.diary(controller.config.character); fs.mkdirSync(folder, { recursive: true }); shell.openPath(folder) },
     'settings:open': () => settings.show(), 'festival:over': () => windows.festivalOver(),
     'link:open': (url) => { if (/^https?:\/\//i.test(String(url))) shell.openExternal(url) }, 'text:copy': (text) => clipboard.writeText(String(text ?? '')),
   }
   for (const [name, handler] of Object.entries(handlers)) ipcMain.on(name, (_event, value) => handler(value))
+}
+
+async function chooseFile(controller, windows) {
+  const { filePaths: [file] } = await dialog.showOpenDialog(windows.bubble, { title: `选一个给${controller.sheet.name}看的文件，发送前你能先预览`, properties: ['openFile'] })
+  if (file) controller.takeFile({ path: file })
 }
 
 async function confirmClearing(controller, windows) {
@@ -62,21 +81,33 @@ function makeTray(controller, settings) {
   return tray
 }
 
-function launch() {
+/** 去哪里找文件：你的个人文件夹，加上挪到别处的桌面、文档、下载这些 */
+const searchRoots = () => ['home', 'desktop', 'documents', 'downloads', 'pictures', 'videos', 'music'].map((name) => app.getPath(name))
+
+async function launch() {
   prepare(paths)
   protocol.handle('pet', serve)
+  prepareParser(serve)
   Menu.setApplicationMenu(null)
   const vault = new KeyVault(paths.keys, safeStorage)
-  const controller = new PetController({ paths, assets, vault, log, idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options) })
+  const script = scriptRunner(toolFolder)
+  const peeker = new Peeker({ script, hide: (isHidden) => windows.hideFromCapture(isHidden) })
+  const controller = new PetController({
+    paths, assets, vault, log, idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options),
+    hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
+    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command,
+  })
+  const pipe = new ToolPipe({ host: controller.host, relay: path.join(toolFolder, 'relay.cjs'), program: process.execPath, log })
+  await pipe.open()
   const windows = new PetWindows(controller)
   const settings = new SettingsWindow()
   listen(controller, windows, settings)
-  registerSettings({ controller, vault, settings, pluginFolder: path.join(resources, app.isPackaged ? 'Plugin' : 'plugin') })
+  registerSettings({ controller, vault, settings, pluginFolder: path.join(resources, app.isPackaged ? 'Plugin' : 'plugin'), parse: parseInPage })
   const tray = makeTray(controller, settings)
   app.on('second-instance', () => controller.openChat())
-  app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); tray.destroy() })
+  app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); pipe.close(); tray.destroy() })
   // 自动测试从主进程里读她的状态，页面和别的程序拿不到
-  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings }
+  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings, pipe }
   controller.start()
   if (controller.isFirstRun) settings.show()
 }

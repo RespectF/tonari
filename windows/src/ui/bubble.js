@@ -1,9 +1,11 @@
+import { askCard, previewCard } from './chat-parts.js'
+import { acceptDrops } from './drop.js'
 import { avatar, el, icon, iconButton } from './icons.js'
 
 const root = document.getElementById('root')
 const { send, on } = window.desk
 const LINK = /https?:\/\/[^\s<>"'，。！？；：、（）【】《》“”‘’]+/g
-const IDEAS = ['陪我闲聊两句', '今天有点累', '讲个冷笑话']
+const IDEAS = ['陪我闲聊两句', '今天有点累']
 const HALF_HOUR = 1_800_000
 
 let view = { mode: 'hidden' }
@@ -68,12 +70,17 @@ function conversation() {
 }
 
 function welcome() {
-  return [el('div', { class: 'welcome' }, avatar(view.person, 76), el('p', {}, '想到什么说什么，吐槽也行。'), ...IDEAS.map((idea) => el('button', { class: 'soft', onclick: () => send('chat:send', idea) }, idea)), el('small', {}, '右键点她可以换人、换衣服'))]
+  // 放着附件时不给现成的话，免得一点就把文件也带出去
+  const ideas = view.peek || view.isBusy ? [] : [...IDEAS, view.canAct ? '25 分钟后叫我歇会儿' : '讲个冷笑话']
+  return [el('div', { class: 'welcome' }, avatar(view.person, 76), el('p', {}, '想到什么说什么，吐槽也行。'), ...ideas.map((idea) => el('button', { class: 'soft', onclick: () => send('chat:send', idea) }, idea)), el('small', {}, '右键点她可以换人、换衣服'))]
 }
+
+/** 带着附件时可以不写字 */
+const canSend = (input) => !view.isReplying && !view.isBusy && (input.value.trim() !== '' || Boolean(view.peek))
 
 function submit() {
   const input = document.getElementById('input')
-  if (view.isReplying || !input.value.trim()) return
+  if (!canSend(input)) return
   send('chat:send', input.value)
   input.value = ''
   drafts.delete(view.person.id)
@@ -84,7 +91,7 @@ function resize(input) {
   input.style.height = '24px'
   input.style.height = `${Math.min(96, input.scrollHeight)}px`
   const button = document.getElementById('go')
-  if (!view.isReplying) button.disabled = !input.value.trim()
+  if (!view.isReplying) button.disabled = !canSend(input)
 }
 
 function buildChat() {
@@ -96,8 +103,20 @@ function buildChat() {
     event.preventDefault()
     submit()
   })
-  const panel = el('section', { class: 'panel entering', id: 'chat' }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { class: 'box' }, input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
+  const panel = el('section', { class: 'panel entering', id: 'chat' }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'extra' }), el('div', { class: 'box' }, iconButton('clip', '选一个文件给她看', () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
   root.replaceChildren(panel)
+  acceptDrops(panel)
+}
+
+let extra = ''
+
+/** 输入框上面那块：要你点头的卡片、等着发的附件。没变就不重画，免得正点着的按钮没了 */
+function renderExtra(isNew) {
+  const { ask, peek, isBusy } = view
+  const key = JSON.stringify([ask?.id, peek?.label, peek?.scope, peek?.image?.length, peek?.text, isBusy])
+  if (key === extra && !isNew) return
+  extra = key
+  document.getElementById('extra').replaceChildren(...[askCard(view), previewCard(view)].filter(Boolean))
 }
 
 function renderChat() {
@@ -105,7 +124,8 @@ function renderChat() {
   const isNew = entered !== key
   if (isNew) buildChat()
   entered = key
-  document.getElementById('top').replaceChildren(header(view.status, iconButton('book', '看她的日记', () => send('diary:open')), iconButton('more', '更多', () => send('chat:more')), iconButton('close', '收起', () => send('bubble:close'))))
+  document.getElementById('top').replaceChildren(header(view.status, iconButton('eye', '看一眼我正在用的窗口', () => send('peek:take', 'window'), { disabled: view.isReplying || view.isBusy }), iconButton('book', '看她的日记', () => send('diary:open')), iconButton('more', '更多', () => send('chat:more')), iconButton('close', '收起', () => send('bubble:close'))))
+  renderExtra(isNew)
   const list = document.getElementById('messages')
   const isAtEnd = isNew || list.scrollHeight - list.scrollTop - list.clientHeight < 60 || view.messages.at(-1)?.role === 'user'
   const isEmpty = !view.messages.length && !view.isReplying && !view.notice
@@ -113,12 +133,13 @@ function renderChat() {
   if (isNew || getSelection().isCollapsed || !list.contains(getSelection().anchorNode)) list.replaceChildren(...(isEmpty ? welcome() : conversation()))
   if (isAtEnd) list.scrollTop = list.scrollHeight
   const [input, go] = [document.getElementById('input'), document.getElementById('go')]
-  input.placeholder = `跟${view.person.name}说点什么`
+  input.placeholder = view.peek ? '想问什么？不写就直接看' : `跟${view.person.name}说点什么`
+  document.getElementById('clip').disabled = view.isReplying || view.isBusy
   go.replaceChildren(icon(view.isReplying ? 'stop' : 'send'))
   go.title = view.isReplying ? '打断她' : '发送'
   go.setAttribute('aria-label', go.title)
-  go.disabled = !view.isReplying && !input.value.trim()
-  if (isNew) requestAnimationFrame(() => input.focus())
+  go.disabled = !view.isReplying && !canSend(input)
+  if (isNew && !view.isQuiet) requestAnimationFrame(() => input.focus())
 }
 
 // —— 日记 ——

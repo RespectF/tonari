@@ -1,9 +1,12 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import { apiBase, describeStatus, endpoint, isLocal, lineReader, parseSSE } from '../core/api.js'
+import { apiBase, callValues, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
 import { childEnvironment, claudeArguments, claudeCandidates, encodeUserLine, parseClaudeLine } from '../core/claude.js'
+import { toolFunctions } from '../core/tools.js'
 
 const STALL_MS = 90_000
+/** 一句话里最多来回用几轮工具，防止绕圈烧钱 */
+const MAX_ROUNDS = 6
 export class Stopped extends Error {}
 
 /** 一直没有新内容就算卡住 */
@@ -22,42 +25,81 @@ function orAborted(signal, work) {
   })
 }
 
+/** 接口说自己不会用工具。有的模型就是不支持，那就只聊天 */
+class NoTools extends Error {}
+
 /** OpenAI 兼容接口。一次对话一个实例，记着前面几轮。 */
 class ApiSession {
-  constructor({ brain, system, vault, fetch, stallMs }) {
+  /** `tools.call(名字, 参数)` 去办事，返回 `{ text }`；`plainSystem` 是不带工具时的提示词 */
+  constructor({ brain, system, plainSystem = system, tools = null, vault, fetch, stallMs }) {
     this.base = apiBase(brain.baseURL)
     this.key = vault.read(brain.baseURL)
     if (!this.key && !isLocal(this.base)) throw new Error('还没填这个接口的密钥，在设置里填一下')
     if (!brain.model.trim()) throw new Error('还没填模型名，在设置里填一下')
-    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, messages: [{ role: 'system', content: system }], abort: null })
+    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, tools, plainSystem, messages: [{ role: 'system', content: system }], abort: null })
   }
 
-  async send(text, onDelta = () => {}) {
+  /** `jpeg` 是随这句话带上的图片（base64） */
+  async send(text, onDelta = () => {}, { jpeg = null } = {}) {
     const abort = new AbortController()
     this.abort = abort
-    let hasStalled = false
-    const timer = stallTimer(() => { hasStalled = true; abort.abort() }, this.stallMs)
-    const messages = [...this.messages, { role: 'user', content: text }]
     try {
-      const reply = await this.#stream(messages, abort.signal, timer, onDelta)
-      if (!reply.trim()) throw new Error('没有收到回复')
-      this.messages = [...messages, { role: 'assistant', content: reply }]
+      const { reply, messages } = await this.#converse([...this.messages, userContent(text, jpeg)], abort, onDelta)
+      this.messages = messages
       return reply
     } catch (error) {
-      if (hasStalled) throw new Error('等太久没有回音，检查一下网络再试')
-      if (abort.signal.aborted) throw new Stopped()
-      throw error instanceof TypeError || /net::|fetch failed/i.test(error.message) ? new Error('连不上这个接口，检查一下网络和地址') : error
-    } finally {
-      timer.clear()
+      if (abort.signal.aborted && !error.hasStalled) throw new Stopped()
+      throw this.#explain(error)
     }
+  }
+
+  async #converse(start, abort, onDelta) {
+    let messages = start
+    for (let round = 0; round < MAX_ROUNDS; round += 1) {
+      const { reply, calls } = await this.#round(messages, abort, onDelta).catch((error) => {
+        if (!(error instanceof NoTools)) throw error
+        this.tools = null
+        messages = [{ role: 'system', content: this.plainSystem }, ...messages.slice(1)]
+        return this.#round(messages, abort, onDelta)
+      })
+      messages = [...messages, replyMessage(reply, calls)]
+      if (!calls.length) {
+        if (!reply.trim()) throw new Error('没有收到回复')
+        return { reply, messages }
+      }
+      for (const call of calls) {
+        const outcome = this.tools ? await orAborted(abort.signal, this.tools.call(call.name, callValues(call))) : { text: '没有工具可用' }
+        messages = [...messages, toolResult(call, outcome.text)]
+      }
+    }
+    throw new Error('来回试了好几次都没做成，先停下了')
+  }
+
+  async #round(messages, abort, onDelta) {
+    let hasStalled = false
+    const timer = stallTimer(() => { hasStalled = true; abort.abort() }, this.stallMs)
+    try { return await this.#stream(messages, abort.signal, timer, onDelta) } catch (error) {
+      if (hasStalled) throw Object.assign(new Error('等太久没有回音，检查一下网络再试'), { hasStalled })
+      throw error
+    } finally { timer.clear() }
+  }
+
+  #explain(error) {
+    if (error instanceof TypeError || /net::|fetch failed/i.test(error.message)) return new Error('连不上这个接口，检查一下网络和地址')
+    // 有的服务会把密钥原样写进报错里
+    return this.key.length >= 8 && error.message.includes(this.key) ? new Error(error.message.replaceAll(this.key, '[密钥]')) : error
   }
 
   async #stream(messages, signal, timer, onDelta) {
     const response = await orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
-      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true }),
+      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.tools ? { tools: toolFunctions } : {}) }),
       headers: { 'content-type': 'application/json', ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
     }))
-    if (!response.ok) throw new Error(describeStatus(response.status, await orAborted(signal, response.text().catch(() => ''))))
+    if (!response.ok) {
+      const detail = await orAborted(signal, response.text().catch(() => ''))
+      if (this.tools && [400, 404, 422].includes(response.status) && /tool|function.?call/i.test(detail)) throw new NoTools(detail)
+      throw new Error(describeStatus(response.status, detail))
+    }
     const reader = response.body.getReader()
     try { return await this.#read(reader, signal, timer, onDelta) } finally { reader.cancel().catch(() => {}) }
   }
@@ -65,13 +107,15 @@ class ApiSession {
   async #read(reader, signal, timer, onDelta) {
     const lines = lineReader()
     let reply = ''
+    let calls = []
     for (;;) {
       const { done, value } = await orAborted(signal, reader.read())
-      if (done) return reply
+      if (done) return { reply, calls }
       timer.touch()
       for (const event of lines(value).map(parseSSE)) {
         if (event?.error) throw new Error(event.error)
-        if (event?.done) return reply
+        if (event?.done) return { reply, calls }
+        if (event?.calls) calls = joinCalls(calls, event.calls)
         if (event?.delta) { reply += event.delta; onDelta(reply) }
       }
     }
@@ -83,13 +127,13 @@ class ApiSession {
 
 /** 本机的 Claude Code，走订阅额度。一个进程聊一段，第一句之后就不用再等启动。 */
 class ClaudeSession {
-  constructor({ brain, system, paths }) {
+  constructor({ brain, system, tools = null, paths }) {
     const program = claudeCandidates({ configured: brain.path, env: process.env }).find((file) => fs.existsSync(file))
     if (!program) throw new Error('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置')
     this.pending = null
     this.isAlive = true
     this.errors = ''
-    this.child = spawn(program, claudeArguments(brain.model, system), {
+    this.child = spawn(program, claudeArguments(brain.model, system, tools?.server), {
       cwd: paths.chatHome, env: childEnvironment(process.env, paths.chatPlugins), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     })
     const read = lineReader()
@@ -100,12 +144,12 @@ class ClaudeSession {
     this.child.on('exit', () => this.#end(new Error(this.errors.trim() || 'Claude Code 中途退出了，再试一次')))
   }
 
-  send(text, onDelta = () => {}) {
+  send(text, onDelta = () => {}, { jpeg = null } = {}) {
     if (!this.isAlive) return Promise.reject(new Error('Claude Code 已经退出，再试一次'))
     return new Promise((resolve, reject) => {
       const timer = stallTimer(() => { this.#end(new Error('等太久没有回音，再试一次')); this.child.kill() })
       this.pending = { resolve, reject, onDelta, timer, text: '' }
-      this.child.stdin.write(encodeUserLine(text))
+      this.child.stdin.write(encodeUserLine(text, jpeg))
     })
   }
 
@@ -121,6 +165,8 @@ class ClaudeSession {
     if (event.finished) this.#settle(() => pending.resolve(event.finished))
     if (event.error) this.#settle(() => pending.reject(new Error(/login|authenticat|api key/i.test(event.error) ? 'Claude Code 还没登录。打开终端运行一次 claude，登录好再试' : event.error)))
   }
+
+  keepAlive() { this.pending?.timer.touch() }
 
   #settle(finish) {
     this.pending?.timer.clear()

@@ -3,9 +3,14 @@ import { OUTFITS } from './outfit.js'
 
 export const SIZES = [['小', 180], ['中', 240], ['大', 320]]
 export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
+/** 编号会拼进路径，只认这些字符。自己加的形象编号是 `my-` 开头 */
+export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)
+
+/** 只有开和关的设置 */
+export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'care', 'autoHide', 'openAtLogin']
 
 export const DEFAULTS = Object.freeze({
-  character: 'claude', changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true,
+  character: 'claude', changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, care: true,
   outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null,
 })
 
@@ -15,7 +20,7 @@ export function tidyConfig(raw) {
   const flag = (key) => (typeof source[key] === 'boolean' ? source[key] : DEFAULTS[key])
   return {
     ...DEFAULTS,
-    character: CHARACTER_IDS.includes(source.character) ? source.character : DEFAULTS.character,
+    character: isCharacterID(source.character) ? source.character : DEFAULTS.character,
     changes: tidyChanges(source.changes),
     me: cleanProfile(source.me),
     breakMinutes: Number.isInteger(source.breakMinutes) && source.breakMinutes >= 0 ? source.breakMinutes : DEFAULTS.breakMinutes,
@@ -24,14 +29,14 @@ export function tidyConfig(raw) {
     origin: Number.isFinite(source.origin?.x) && Number.isFinite(source.origin?.y) ? { x: Math.round(source.origin.x), y: Math.round(source.origin.y) } : null,
     edge: ['left', 'right'].includes(source.edge) ? source.edge : null,
     greeted: typeof source.greeted === 'string' ? source.greeted : null,
-    unread: CHARACTER_IDS.includes(source.unread?.character) && /^\d{4}-\d{2}-\d{2}$/.test(source.unread.day) ? { character: source.unread.character, day: source.unread.day } : null,
-    ...Object.fromEntries(['quiet', 'memory', 'diary', 'festivals', 'autoHide', 'openAtLogin'].map((key) => [key, flag(key)])),
+    unread: isCharacterID(source.unread?.character) && /^\d{4}-\d{2}-\d{2}$/.test(source.unread.day) ? { character: source.unread.character, day: source.unread.day } : null,
+    ...Object.fromEntries(SWITCHES.map((key) => [key, flag(key)])),
   }
 }
 
 function tidyChanges(raw) {
   if (!raw || typeof raw !== 'object') return {}
-  return Object.fromEntries(CHARACTER_IDS.filter((id) => raw[id] && typeof raw[id] === 'object').map((id) => [id, raw[id]]))
+  return Object.fromEntries(Object.entries(raw).filter(([id, changes]) => isCharacterID(id) && changes && typeof changes === 'object'))
 }
 
 const BRAIN_KINDS = ['claude-code', 'api']
@@ -46,4 +51,17 @@ export function windowsBrain(brain = {}) {
 export function sheetWith(preset, changes = {}) {
   const text = (key) => (typeof changes[key] === 'string' && (key !== 'name' || changes.name.trim()) ? changes[key] : preset[key])
   return { ...preset, name: text('name'), look: text('look'), persona: text('persona'), brain: windowsBrain(changes.brain ?? { ...preset.brain, path: '' }) }
+}
+
+const cut = (value, limit) => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
+
+/** 自己加的形象：文件夹可能是别人给的，逐项检查，也不能由它指定运行哪个程序。没有名字的不算 */
+export function tidySheet(raw) {
+  const name = cut(raw?.name, 20)
+  if (!name) return null
+  const lines = Object.entries(raw.lines && typeof raw.lines === 'object' ? raw.lines : {}).map(([key, list]) => [key, (Array.isArray(list) ? list : []).filter((line) => typeof line === 'string' && line).map((line) => line.slice(0, 200))])
+  return {
+    name, tagline: cut(raw.tagline, 40), look: cut(raw.look, 500), persona: cut(raw.persona, 4000), accent: /^#[0-9a-f]{6}$/i.test(raw.accent) ? raw.accent : '#D97757',
+    coder: cut(raw.coder, 40) || 'Claude Code', brain: { ...windowsBrain(raw.brain ?? {}), path: '' }, lines: Object.fromEntries(lines), outfits: raw.outfits && typeof raw.outfits === 'object' ? raw.outfits : {},
+  }
 }

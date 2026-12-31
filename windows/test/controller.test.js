@@ -1,48 +1,13 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
 import { claudeCandidates } from '../src/core/claude.js'
 import { systemPrompt } from '../src/core/prompt.js'
-import { PetController } from '../src/main/controller.js'
-import { makePaths, prepare, readJSON, writeJSON } from '../src/main/files.js'
+import { readJSON } from '../src/main/files.js'
 import { DiaryKeeper, MemoryKeeper } from '../src/main/keepers.js'
 import { Stopped, openSession } from '../src/main/session.js'
-
-const assets = fileURLToPath(new URL('../../app/Assets/Characters/', import.meta.url))
-const brain = { kind: 'api', model: 'fake', path: '', baseURL: 'http://127.0.0.1:1/v1' }
-const vault = { read: () => 'k', has: () => true }
-const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
-const sse = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`
-
-function temporary() {
-  const paths = makePaths(fs.mkdtempSync(path.join(os.tmpdir(), 'linzhuo-test-')))
-  prepare(paths)
-  return paths
-}
-
-/** 能一段一段放行的假接口 */
-function fakeAPI() {
-  const calls = []
-  const fetch = async (_url, { body }) => {
-    let controls
-    const stream = new ReadableStream({ start(controller) { controls = controller } })
-    const encoder = new TextEncoder()
-    calls.push({ messages: JSON.parse(body).messages, say: (text) => controls.enqueue(encoder.encode(sse(text))), finish: () => { controls.enqueue(encoder.encode('data: [DONE]\n\n')); controls.close() } })
-    return { ok: true, status: 200, body: stream }
-  }
-  return { fetch, calls }
-}
-
-function makePet(config = {}, paths = temporary()) {
-  const logs = []
-  const api = fakeAPI()
-  writeJSON(paths.config, { changes: { claude: { brain } }, ...config })
-  const pet = new PetController({ paths, assets, vault, fetch: api.fetch, idleSeconds: () => 0, log: (text) => logs.push(text) })
-  return { pet, api, paths, logs }
-}
+import { assets, brain, fakeAPI, makePet, pause, temporary, vault } from './helpers.js'
 
 test('回复途中改了资料、记忆或角色，这句照样说完，下一句换新对话', async () => {
   for (const change of [(pet) => pet.update({ me: { name: '阿远', age: 30, about: '' } }), (pet) => pet.editMemory((book) => ({ ...book, notes: [] })), (pet) => pet.reshape('claude', { brain, name: '小克克' })]) {
@@ -83,7 +48,7 @@ test('打断：说过的留着；换人和清空时不会把旧回复写进去',
 test('点开聊天时准备好的对话，不会马上被当成闲置关掉', () => {
   const { pet } = makePet()
   pet.send('在吗')
-  assert.ok(Date.now() - pet.lastTalk < 1000)
+  assert.ok(Date.now() - pet.chat.lastTalk < 1000)
   pet.stop()
 })
 
@@ -109,8 +74,9 @@ test('连接口都连不上时，也会到点报错', async () => {
 test('聊过很长的内容，提示词也不会长到 Windows 启动不了程序', () => {
   const sheet = JSON.parse(fs.readFileSync(path.join(assets, 'claude', 'character.json'), 'utf8'))
   const history = Array.from({ length: 30 }, (_, index) => ({ role: index % 2 ? 'pet' : 'user', text: `${index}：${'长'.repeat(8000)}` }))
-  const system = systemPrompt({ sheet: { ...sheet, persona: '格'.repeat(4000) }, me: { name: '', age: null, about: '描'.repeat(300) }, memories: Array(80).fill('记'.repeat(100)), history })
-  assert.ok(system.length < 24_000, `有 ${system.length} 字`)
+  const system = systemPrompt({ sheet: { ...sheet, persona: '格'.repeat(4000) }, me: { name: '', age: null, about: '描'.repeat(300) }, tools: true, memories: Array(80).fill('记'.repeat(100)), followUps: Array(20).fill('惦'.repeat(90)), history })
+  // 命令行最多 32767 字，还要留给别的参数和引号
+  assert.ok(system.length < 27_000, `有 ${system.length} 字`)
   assert.ok(system.includes('29：长'), '最近的一句要在')
 })
 

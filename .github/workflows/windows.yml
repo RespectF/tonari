@@ -56,6 +56,11 @@ jobs:
           npm run e2e
         env:
           HAS_CLAUDE: '1'
+      - name: 试跑动手、看一眼、看文件和自己的图
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          node test/e2e/hands.js
       - name: 用真的 Claude Code 验证插件
         if: ${{ !cancelled() && env.LINZHUO_PLUGIN != '' }}
         run: node test/e2e/claude.js

@@ -1,6 +1,4 @@
 import { EventEmitter } from 'node:events'
-import fs from 'node:fs'
-import path from 'node:path'
 import { CHARACTER_IDS, sheetWith, tidyConfig } from '../core/config.js'
 import { diaryTitle } from '../core/days.js'
 import { isTodays } from '../core/diary.js'
@@ -15,40 +13,75 @@ import { cleanReply, systemPrompt, userMessage } from '../core/prompt.js'
 import { RESTED, advanceReminders } from '../core/reminders.js'
 import { CALM, apologized, feeling, isApology, phase, shaken, soothed } from '../core/temper.js'
 import { heardFrom, summarize, trackWork, workNews } from '../core/work.js'
+import { CareKeeper } from './care.js'
+import { Conversation, tip } from './conversation.js'
+import { AttachmentDesk } from './desk.js'
+import { Errands } from './errands.js'
 import { readJSON, writeJSON } from './files.js'
 import { DiaryKeeper, MemoryKeeper } from './keepers.js'
-import { Stopped, askOnce, openSession } from './session.js'
+import { People } from './people.js'
+import { askOnce } from './session.js'
 import { readStatuses } from './status.js'
+import { ToolHost } from './toolhost.js'
 
-const MAX_HISTORY = 200
-const IDLE_CLOSE_MS = 600_000
-const TURNS_PER_SESSION = 30
 const HIDDEN = Object.freeze({ mode: 'hidden' })
+/** 气泡里放不下太长的话，点开看全的 */
+const MAX_SPOKEN = 120
 
 /** 她的全部状态。窗口只管画，事件：look、bubble、festival、people。 */
 export class PetController extends EventEmitter {
-  constructor({ paths, assets, vault, fetch, idleSeconds, log }) {
+  /**
+   * `hands`、`notebook` 是动手的地方，`read(文件)` 和 `capture(范围)` 取附件，`toolServer()` 是给 Claude Code 的工具通道；
+   * 都由外面给，测试时换成假的
+   */
+  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null }) {
     super()
-    Object.assign(this, { paths, assets, vault, fetch, readIdle: idleSeconds, log })
+    Object.assign(this, { paths, vault, fetch, readIdle: idleSeconds, log })
     const saved = readJSON(paths.config, log)
     this.isFirstRun = saved === undefined
     this.config = tidyConfig(saved)
-    this.presets = Object.fromEntries(CHARACTER_IDS.map((id) => [id, JSON.parse(fs.readFileSync(path.join(assets, id, 'character.json'), 'utf8'))]))
-    const ask = (options, text) => askOnce({ ...options, vault, fetch, paths }, text)
-    this.diary = new DiaryKeeper({ paths, ask, log })
-    this.memory = new MemoryKeeper({ paths, ask, log })
+    this.people = new People({ assets, own: paths.characters, log })
+    // 她的形象文件夹被删了或读不出来
+    if (!this.people.has(this.config.character)) this.config = { ...this.config, character: CHARACTER_IDS[0], edge: null }
+    this.#hire({ hands, notebook, read, capture, toolServer })
     const { unread } = this.config
     this.diary.unread = unread && { ...unread, isAnnounced: false, isToday: isTodays(unread.day, new Date()) }
     Object.assign(this, {
-      tick: 0, idle: 0, bubble: HIDDEN, draft: '', isReplying: false, notice: null, failed: null, session: null, isOutdated: false, turns: 0, lastTalk: 0,
+      tick: 0, idle: 0, bubble: HIDDEN, ask: null, activity: null, news: null,
       dock: OUT, docked: false, temper: CALM, wasDizzy: false, isDragged: false, isHovered: false, isHeld: false, reminders: RESTED,
-      until: { petted: 0, celebrating: 0, caring: 0, speech: 0, greeting: 0 }, summary: summarize([], 0), statuses: [], tracked: null, outfit: null, look: null,
+      until: { petted: 0, celebrating: 0, caring: 0, speech: 0, greeting: 0, timer: 0 }, summary: summarize([], 0), statuses: [], tracked: null, outfit: null, look: null,
     })
     this.#enter()
   }
 
+  /** 日记、记忆、惦记、工具和聊天，各管一摊 */
+  #hire({ hands, notebook, read, capture, toolServer }) {
+    const { paths, vault, fetch, log } = this
+    const ask = (options, text) => askOnce({ ...options, vault, fetch, paths }, text)
+    this.diary = new DiaryKeeper({ paths, ask, log })
+    this.memory = new MemoryKeeper({ paths, ask, log })
+    this.care = new CareKeeper({ paths, ask, log })
+    this.errands = new Errands({ paths, memory: this.memory, care: this.care, notebook, settings: () => this.config, note: (text) => this.chat.note(text), log })
+    this.host = new ToolHost({
+      run: async (call) => this.errands.run(call, Date.now()) ?? hands.run(call),
+      // 这段对话里没有外来内容时，这些小事不用问
+      extraQuestion: (call) => (this.chat.hasOutsideContent ? this.errands.question(call) : null),
+      onAsk: (ask) => this.#showAsk(ask), onActivity: (text) => this.#showActivity(text),
+    })
+    this.chat = new Conversation({
+      paths, vault, fetch, log, host: this.host, toolServer, desk: new AttachmentDesk({ read, capture }), canAct: () => this.config.tools, briefing: (history, tools) => this.#briefing(history, tools),
+    })
+    this.chat.on('change', () => this.#notify())
+    // 你已经把聊天窗收起来了，就冒个泡告诉你
+    this.chat.on('replied', (text) => this.speak(text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}……` : text))
+    this.chat.on('failed', () => this.speak('刚才那句没接上，点开看看'))
+  }
+
+  get history() { return this.chat.history }
+  get isReplying() { return this.chat.isReplying }
+  get draft() { return this.chat.draft }
   get sheet() { return this.#sheetOf(this.config.character) }
-  #sheetOf(id) { return sheetWith(this.presets[id], this.config.changes[id]) }
+  #sheetOf(id) { return sheetWith(this.people.presets[id], this.config.changes[id]) }
   get seed() { return Math.floor(this.tick / 7) }
 
   start() {
@@ -59,7 +92,7 @@ export class PetController extends EventEmitter {
 
   stop() {
     clearInterval(this.timer)
-    this.#closeSession()
+    this.chat.close()
     this.diary.save()
   }
 
@@ -75,23 +108,31 @@ export class PetController extends EventEmitter {
     this.#saveConfig(changes)
     if ('outfit' in changes) this.#changeClothes(new Date())
     if ('height' in changes) this.emit('look', this.look)
-    if ('me' in changes) this.#renewSession()
+    if (['me', 'tools', 'care', 'memory'].some((key) => key in changes)) this.chat.renew()
     // 关掉的意思是别再记了：攒着的材料清掉，正在写的、正在整理的作废
     if (changes.diary === false) this.diary.forget()
     if (changes.memory === false) this.memory.cancel()
+    if (changes.care === false) this.care.stop()
     this.#notify()
   }
 
   #enter() {
-    this.#closeSession()
-    const saved = readJSON(this.paths.history(this.config.character), this.log)
-    this.history = (Array.isArray(saved) ? saved : []).filter((item) => typeof item?.text === 'string')
-    Object.assign(this, { draft: '', isReplying: false, notice: null, failed: null, temper: CALM, wasDizzy: false })
-    this.outfit = chosenOutfit(this.config.outfit, new Date())
+    this.care.stop()
+    this.chat.enter(this.config.character)
+    Object.assign(this, { ask: null, activity: null, news: null, temper: CALM, wasDizzy: false })
+    this.#wear(new Date())
+  }
+
+  #wear(now) {
+    this.outfit = chosenOutfit(this.config.outfit, now)
+    try { this.art = this.people.art(this.config.character, this.outfit) } catch (error) {
+      this.log(`形象读不出来：${error.message}`)
+      this.art ??= this.people.art(CHARACTER_IDS[0], this.outfit)
+    }
   }
 
   switchTo(character) {
-    if (character === this.config.character || !CHARACTER_IDS.includes(character)) return
+    if (character === this.config.character || !this.people.has(character)) return
     this.#saveConfig({ character })
     this.#enter()
     this.emit('people')
@@ -105,20 +146,58 @@ export class PetController extends EventEmitter {
     const { [character]: _old, ...others } = this.config.changes
     this.#saveConfig({ changes: changes ? { ...others, [character]: changes } : others })
     if (character === this.config.character) {
-      this.#renewSession()
-      this.emit('people')
+      this.chat.renew()
+      this.refreshArt()
     }
     this.#notify()
   }
 
+  /** 图片文件夹里加了、换了图，重新读一遍 */
+  refreshArt() {
+    this.#recheck()
+    this.#wear(new Date())
+    this.emit('people')
+  }
+
+  /** 她的文件夹被你删了、挪走了，就换回自带的 */
+  #recheck() {
+    this.people.reload()
+    if (!this.people.has(this.config.character)) this.switchTo(CHARACTER_IDS[0])
+  }
+
+  /** 加一个自己的形象，返回编号；`png` 是处理好的透明底图片 */
+  addPerson({ png, name, brain }) {
+    const id = this.people.add({ png, name, brain })
+    this.#recheck()
+    this.emit('people')
+    return id
+  }
+
+  /** 删掉自己的形象：`discard(文件夹)` 负责挪进回收站。聊天记录和日记留着 */
+  async removePerson(id, discard) {
+    if (!this.people.isOwn(id)) throw new Error('自带的角色删不掉')
+    if (id === this.config.character) this.switchTo(CHARACTER_IDS[0])
+    await discard(this.people.folder(id))
+    this.#recheck()
+    this.reshape(id, null)
+    this.emit('people')
+  }
+
   editMemory(change) {
     this.memory.edit(change)
-    this.#renewSession()
+    this.chat.renew()
+    this.#notify()
+  }
+
+  /** 你在设置里划掉一件惦记的事 */
+  stopCaring(id) {
+    this.care.remove(id)
+    this.chat.renew()
     this.#notify()
   }
 
   async trial(character, changes) {
-    const sheet = sheetWith(this.presets[character], changes)
+    const sheet = sheetWith(this.people.presets[character], changes)
     const system = systemPrompt({ sheet, me: this.config.me })
     const reply = await askOnce({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths }, userMessage('打个招呼吧', { now: new Date() }))
     return cleanReply(reply)
@@ -139,8 +218,8 @@ export class PetController extends EventEmitter {
 
   #mood(now) {
     return resolveMood({
-      isDragged: this.isDragged, isPetted: now < this.until.petted, isTalking: this.isReplying && this.draft !== '', isThinking: this.isReplying && this.draft === '',
-      isCelebrating: now < this.until.celebrating, isCaring: now < this.until.caring, someoneWaiting: this.summary.waiting.length > 0, someoneWorking: this.summary.working.length > 0,
+      isDragged: this.isDragged, isPetted: now < this.until.petted, isTalking: this.isReplying && this.draft !== '', isThinking: this.isReplying && this.draft === '' && !this.activity,
+      isCelebrating: now < this.until.celebrating, isCaring: now < this.until.caring, someoneWaiting: this.summary.waiting.length > 0 || this.ask !== null || now < this.until.timer, someoneWorking: this.summary.working.length > 0 || this.activity !== null,
       temper: phase(this.temper, now), isWriting: this.diary.isWriting || this.bubble.mode === 'diary', idleSeconds: this.idle,
     })
   }
@@ -179,7 +258,8 @@ export class PetController extends EventEmitter {
     this.#keepBooks(date)
     this.#changeClothes(date)
     this.#greetFestival(date)
-    if (this.session && !this.isReplying && now - this.lastTalk > IDLE_CLOSE_MS) this.#closeSession()
+    this.#ringTimers(now)
+    this.chat.closeIfIdle(now)
     // 零点的祝福别被“这么晚还不睡”顶掉
     if (now >= this.until.greeting) this.#remind(now)
   }
@@ -190,12 +270,33 @@ export class PetController extends EventEmitter {
       this.diary.unread = { ...unread, isAnnounced: true }
       this.speak(this.#line(unread.isToday ? 'diaryToday' : 'diaryLate'), { seconds: 20, opensDiary: true })
     }
+    if (this.config.care && this.#isFree && !this.isReplying) this.#askAfter(this.care.nextLine({ now, sheet: this.sheet, me: this.config.me, memories: this.#memories }))
     const step = advanceReminders(this.reminders, { now, idleSeconds: this.idle, breakMinutes: this.config.breakMinutes })
     this.reminders = step.state
     if (!step.reminder || this.config.quiet) return
     if (step.reminder.kind === 'break') this.#note({ kind: 'break' })
     this.until.caring = now + 10_000
     this.speak(this.#line(step.reminder.kind, { minutes: step.reminder.minutes }))
+  }
+
+  /** 惦记的事到了时候，主动问一句 */
+  #askAfter(text) {
+    if (!text) return
+    this.news = `你刚才主动问了对方：${text}`
+    this.chat.remember({ role: 'pet', text })
+    this.speak(text, { seconds: 40 })
+  }
+
+  /** 到点必须让你看到：安静模式也弹；正在聊天就直接说在聊天里 */
+  #ringTimers(now) {
+    const due = this.errands.due(now)
+    if (!due.length) return
+    this.until.timer = now + 8000
+    const text = due.map((item) => `⏰ ${item.text}`).join('\n')
+    this.chat.remember({ role: 'pet', text })
+    // 翻日记时弹不了气泡，换到聊天窗让你看见
+    if (this.bubble.mode === 'diary') this.openChat()
+    this.speak(text, { seconds: 120 })
   }
 
   #keepBooks(now) {
@@ -207,8 +308,8 @@ export class PetController extends EventEmitter {
     if (!this.config.memory || this.isReplying) return
     this.memory.tryTidying({ now, character, history, me, brain: sheet.brain }).then((news) => {
       if (!news) return
-      this.#renewSession()
-      if (character === this.config.character) this.#remember({ role: 'pet', text: `📒 整理了小本子：${news}。在设置里能看能改`, isNote: true })
+      this.chat.renew()
+      if (character === this.config.character) this.chat.note(`📒 整理了小本子：${news}。在设置里能看能改`)
       this.#notify()
     })
   }
@@ -216,7 +317,7 @@ export class PetController extends EventEmitter {
   #diaryWritten() {
     const { character, day } = this.diary.unread
     this.#saveConfig({ unread: { character, day } })
-    this.#renewSession()
+    this.chat.renew()
     this.#notify()
   }
 
@@ -271,11 +372,12 @@ export class PetController extends EventEmitter {
   tapSpeech() { if (this.bubble.opensDiary) this.openDiary(); else this.openChat() }
   toggleChat() { if (['chat', 'diary'].includes(this.bubble.mode)) this.closeBubble(); else this.openChat() }
 
-  openChat() {
+  /** `isQuiet`：她自己要打开的，别抢走你正在打字的窗口 */
+  openChat({ isQuiet = false } = {}) {
     this.#comeOut()
-    this.#setBubble({ mode: 'chat' })
+    this.#setBubble({ mode: 'chat', isQuiet })
     // 先把对话准备好，发第一句时不用等；准备不了等发的时候再说
-    if (this.sheet.brain.kind === 'claude-code') try { this.#ready() } catch (error) { this.notice = { text: error.message, isError: true }; this.#notify() }
+    if (this.sheet.brain.kind === 'claude-code' && !this.isReplying) try { this.chat.ready() } catch (error) { this.chat.say({ text: error.message, isError: true }) }
   }
 
   openDiary() {
@@ -287,7 +389,11 @@ export class PetController extends EventEmitter {
     this.#setBubble({ mode: 'diary' })
   }
 
-  closeBubble() { this.#setBubble(HIDDEN) }
+  closeBubble() {
+    if (this.bubble.mode === 'chat') this.chat.putAway()
+    this.#setBubble(HIDDEN)
+  }
+
   get #isFree() { return this.idle < 30 && this.bubble.mode === 'hidden' && !this.config.quiet && !this.isDragged }
 
   // —— 互动 ——
@@ -324,9 +430,8 @@ export class PetController extends EventEmitter {
   }
 
   #changeClothes(now) {
-    const next = chosenOutfit(this.config.outfit, now)
-    if (next === this.outfit || this.isDragged) return
-    this.outfit = next
+    if (this.isDragged || chosenOutfit(this.config.outfit, now) === this.outfit) return
+    this.#wear(now)
     this.emit('people')
   }
 
@@ -344,103 +449,75 @@ export class PetController extends EventEmitter {
     if (isCheerful(festival)) this.until.celebrating = now + 8000
     this.until.greeting = now + 15_000
     const text = this.#line(`fest.${festival}`)
-    if (this.bubble.mode === 'chat') this.#remember({ role: 'pet', text }); else this.speak(text, { seconds: 15 })
+    if (this.bubble.mode === 'chat') this.chat.remember({ role: 'pet', text }); else this.speak(text, { seconds: 15 })
     this.emit('festival', FESTIVALS[festival])
   }
 
   // —— 聊天 ——
 
-  #remember(message) {
-    this.history = [...this.history, { date: Date.now(), ...message }].slice(-MAX_HISTORY)
-    try { writeJSON(this.paths.history(this.config.character), this.history) } catch (error) { this.log(`聊天没存上：${error.message}`) }
-    this.#notify()
-  }
+  get #memories() { return this.config.memory ? noteLines(this.memory.book) : [] }
 
-  clearChat() {
-    this.#closeSession()
-    Object.assign(this, { history: [], draft: '', isReplying: false, notice: null, failed: null })
-    try { writeJSON(this.paths.history(this.config.character), []) } catch (error) { this.log(`聊天没清掉：${error.message}`) }
-    this.#notify()
-  }
-
-  #closeSession() {
-    const old = this.session
-    Object.assign(this, { session: null, isOutdated: false, turns: 0 })
-    old?.close()
-  }
-
-  /** 她该知道的事变了，下一句换个新对话；正在说的这句先让她说完 */
-  #renewSession() {
-    if (this.isReplying) this.isOutdated = true; else this.#closeSession()
-  }
-
-  #ready() {
-    if (this.session?.isAlive && !this.isOutdated && this.turns < TURNS_PER_SESSION) return this.session
-    this.#closeSession()
+  /** 新对话开始时交代给她的：她是谁、能做什么、记得什么 */
+  #briefing(history, tools) {
     const { sheet, config } = this
-    const memories = config.memory ? noteLines(this.memory.book) : []
-    const diary = this.diary.entries(config.character).at(-1) ?? null
-    const system = systemPrompt({ sheet, me: config.me, memories, diary, history: this.history })
-    this.session = openSession({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths })
-    this.lastTalk = Date.now()
-    return this.session
+    const followUps = config.care ? this.errands.careLines : null
+    return { brain: sheet.brain, system: systemPrompt({ sheet, me: config.me, tools, memories: this.#memories, followUps, diary: this.diary.entries(config.character).at(-1) ?? null, history }) }
   }
 
-  async send(raw) {
-    const text = String(raw ?? '').trim().slice(0, 8000)
-    if (!text || this.isReplying) return
+  send(raw) {
+    if (this.isReplying || this.chat.desk.isBusy) return undefined
     const now = Date.now()
     const mood = feeling(this.temper, now)
-    // 先准备对话再记这句，免得它在“旧对话”里又出现一遍
-    let session = null
-    let failure = null
-    try { session = this.#ready() } catch (error) { failure = error }
-    Object.assign(this, { isReplying: true, draft: '', notice: null, failed: null })
-    this.#remember({ role: 'user', text })
-    if (isApology(text) && apologized(this.temper, now).reaction) { this.temper = CALM; this.#forgive(now) }
-    try {
-      if (failure) throw failure
-      const reply = cleanReply(await session.send(userMessage(text, { now: new Date(now), work: workNews(this.summary), feeling: mood }), (partial) => {
-        if (session !== this.session) return
-        this.draft = cleanReply(partial)
-        this.#notify()
-      }))
-      if (session !== this.session) return
-      Object.assign(this, { turns: this.turns + 1, lastTalk: Date.now(), isReplying: false, draft: '' })
-      this.#remember({ role: 'pet', text: reply || '……' })
-    } catch (error) {
-      if (session !== this.session) return
-      this.#fail(error, text)
-    }
+    const { news } = this
+    if (isApology(String(raw ?? '')) && apologized(this.temper, now).reaction) { this.temper = CALM; this.#forgive(now) }
+    this.news = null
+    return this.chat.send(raw, (text) => userMessage(text, { now: new Date(), work: workNews(this.summary), feeling: mood, news }))
   }
 
-  #fail(error, text) {
-    const said = this.draft
-    this.#closeSession()
-    Object.assign(this, { isReplying: false, draft: '', failed: text, notice: error instanceof Stopped ? null : { text: error.message, isError: true, canRetry: true } })
-    if (said) this.#remember({ role: 'pet', text: said }); else this.#notify()
+  clearChat() { this.chat.clear() }
+  stopReply() { this.chat.stop() }
+  retry() { return this.chat.retry() }
+  dismissNotice() { this.chat.dismiss() }
+
+  // —— 附件 ——
+
+  /** 拖来或选中的文件：先放在输入框上方，你点发送才会传出去 */
+  takeFile(file) {
+    if (this.bubble.mode !== 'chat') this.openChat()
+    if (this.isReplying || this.chat.desk.isBusy) { this.chat.say(tip('等这句说完再给我看')); return undefined }
+    this.chat.dismiss()
+    return this.chat.desk.take(file)
   }
 
-  /** 打断她，说过的留着 */
-  stopReply() {
-    if (!this.isReplying) return
-    const said = this.draft
-    this.#closeSession()
-    Object.assign(this, { isReplying: false, draft: '' })
-    if (said) this.#remember({ role: 'pet', text: said }); else this.#notify()
+  /** 页面那边就发现看不了，例如拖来的是文件夹 */
+  refuseFile(reason) {
+    if (this.bubble.mode !== 'chat') this.openChat()
+    this.chat.say({ text: reason, isError: true })
   }
 
-  retry() {
-    const { failed } = this
-    if (!failed || this.isReplying) return
-    // 上一句已经在记录里了，去掉再发，不会出现两遍
-    const index = this.history.findLastIndex((item) => item.role === 'user' && item.text === failed)
-    this.history = this.history.filter((_, at) => at !== index)
-    this.send(failed)
+  /** 只由聊天窗里的按钮调用；拍好也是先给你看 */
+  takePeek(scope) {
+    if (this.isReplying || this.chat.desk.isBusy) return undefined
+    this.chat.dismiss()
+    return this.chat.desk.look(scope === 'screen' ? 'screen' : 'window')
   }
 
-  dismissNotice() {
-    this.notice = null
+  dropPeek() { this.chat.desk.discard() }
+
+  // —— 动手 ——
+
+  answer(isAllowed, id) { this.host.answer(isAllowed, id) }
+
+  #showAsk(ask) {
+    this.ask = ask
+    this.chat.keepAlive()
+    if (ask && this.bubble.mode !== 'chat') this.openChat({ isQuiet: true }); else this.#notify()
+  }
+
+  #showActivity(text) {
+    this.activity = text
+    if (text) this.chat.markActed()
+    this.chat.keepAlive()
     this.#notify()
   }
 
@@ -448,12 +525,17 @@ export class PetController extends EventEmitter {
 
   #notify() { this.emit('bubble') }
 
+  #status() {
+    if (this.ask) return '等你点头'
+    if (this.isReplying) return this.activity ?? (this.draft ? '正在说……' : '正在想……')
+    return workNews(this.summary) ?? '在旁边陪着你'
+  }
+
   view() {
-    const { sheet, bubble } = this
-    const status = this.isReplying ? (this.draft ? '正在说……' : '正在想……') : (workNews(this.summary) ?? '在旁边陪着你')
+    const { sheet, bubble, config, ask } = this
     return {
-      ...bubble, person: { id: this.config.character, name: sheet.name, accent: sheet.accent, outfit: this.outfit }, status, messages: this.history, draft: this.draft, isReplying: this.isReplying,
-      notice: this.notice, entries: bubble.mode === 'diary' ? this.diary.entries(this.config.character).map((entry) => ({ ...entry, title: diaryTitle(entry.day) })) : [],
+      ...bubble, person: { id: config.character, name: sheet.name, accent: sheet.accent, portrait: this.art.images.stand }, status: this.#status(), ...this.chat.view(), ask, canAct: config.tools,
+      entries: bubble.mode === 'diary' ? this.diary.entries(config.character).map((entry) => ({ ...entry, title: diaryTitle(entry.day) })) : [],
     }
   }
 }

@@ -6,12 +6,13 @@ export function makePaths(root) {
   const at = (...parts) => path.join(root, ...parts)
   return {
     root, config: at('config.json'), keys: at('keys.json'), memory: at('memory.json'), dayLog: at('day-log.json'), sessions: at('sessions'), log: at('linzhuo.log'),
+    timers: at('timers.json'), followUps: at('follow-ups.json'), characters: at('characters'),
     chatHome: at('chat-home'), chatPlugins: at('chat-plugins'), history: (id) => at('people', id, 'chat-history.json'), diary: (id) => at('people', id, 'diary'),
   }
 }
 
 export function prepare(paths) {
-  for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins]) fs.mkdirSync(folder, { recursive: true })
+  for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins, paths.characters]) fs.mkdirSync(folder, { recursive: true })
 }
 
 /** 没有这个文件返回 undefined；读坏了改名留底，免得下次保存把它冲掉 */
