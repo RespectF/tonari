@@ -59,7 +59,11 @@ async function use(text, name, args, { card } = {}) {
     await chat.locator('.ask').waitFor({ timeout: 20_000 })
     await card()
   }
-  await until('她说完', async () => { const now = await state(); return !now.isReplying && now.history.length >= length + 2 && now.history.at(-1).text === '办好啦' }, { timeout: 45_000 })
+  const isOver = (now) => !now.isReplying && now.history.length >= length + 2 && now.history.at(-1).text === '办好啦'
+  await until('她说完', async () => isOver(await state()), { timeout: 45_000 }).catch(async (error) => {
+    const { ask, isReplying } = await state()
+    throw new Error(`${error.message}，还在回：${isReplying}，卡片：${ask?.title ?? '没有'}`)
+  })
   return lastResult().content
 }
 async function look(file) {
@@ -309,7 +313,12 @@ await step('交代一件事：她在后台看文件、写笔记，每步先点�
 
 await step('不办了：点一下就停，卡片也收走，没有动手', async () => {
   chores = [openAIUse('add_note', { title: '不该有的笔记', content: '不该写' })]
-  await use('再写一篇，后台慢慢弄', 'start_task', { title: '再写一篇', brief: '写一篇笔记' })
+  // 上一件看过文件，这段聊天就算碰过外面的内容，再接活要先问
+  const accept = async () => {
+    await chat.locator('.ask').getByText('在后台办一件事').waitFor()
+    await chat.getByRole('button', { name: '好，去吧' }).click()
+  }
+  await use('再写一篇，后台慢慢弄', 'start_task', { title: '再写一篇', brief: '写一篇笔记' }, { card: accept })
   await chat.locator('.ask').getByText('写一篇笔记：不该有的笔记').waitFor({ timeout: 20_000 })
   await chat.locator('.task').getByRole('button', { name: '不办了' }).click()
   await until('收走', () => main(({ controller }) => controller.tasks.tasks.length === 0))
