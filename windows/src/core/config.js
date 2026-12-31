@@ -9,12 +9,14 @@ export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
 export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)
 
 /** 只有开和关的设置 */
-export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'tasks', 'care', 'autoHide', 'openAtLogin']
+export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'tasks', 'care', 'autoHide', 'openAtLogin', 'crib', 'follow', 'hush']
 
 export const DEFAULTS = Object.freeze({
   character: 'claude', language: 'auto', guided: true, changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, tasks: true, tasksPerDay: 10, care: true,
-  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null,
+  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null, crib: false, follow: false, hush: true, noteAt: null,
 })
+
+const tidyPoint = (raw) => (Number.isFinite(raw?.x) && Number.isFinite(raw?.y) ? { x: Math.round(raw.x), y: Math.round(raw.y) } : null)
 
 /** 设置文件可能被手改过：类型不对的项用默认值 */
 export function tidyConfig(raw) {
@@ -31,7 +33,8 @@ export function tidyConfig(raw) {
     tasksPerDay: Number.isInteger(source.tasksPerDay) ? Math.min(100, Math.max(1, source.tasksPerDay)) : DEFAULTS.tasksPerDay,
     outfit: ['auto', 'usual', ...Object.keys(OUTFITS)].includes(source.outfit) ? source.outfit : 'auto',
     height: Number.isInteger(source.height) && source.height >= 100 && source.height <= 400 ? source.height : DEFAULTS.height,
-    origin: Number.isFinite(source.origin?.x) && Number.isFinite(source.origin?.y) ? { x: Math.round(source.origin.x), y: Math.round(source.origin.y) } : null,
+    origin: tidyPoint(source.origin),
+    noteAt: tidyPoint(source.noteAt),
     edge: ['left', 'right'].includes(source.edge) ? source.edge : null,
     greeted: typeof source.greeted === 'string' ? source.greeted : null,
     unread: isCharacterID(source.unread?.character) && /^\d{4}-\d{2}-\d{2}$/.test(source.unread.day) ? { character: source.unread.character, day: source.unread.day } : null,

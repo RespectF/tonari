@@ -48,6 +48,11 @@ public final class Abilities {
     private var all: [ToolDefinition] { (shelf.active.isEmpty ? [] : [Skill.reader]) + outside.definitions }
     /// 自带工具以外，这段对话还能用的
     public var definitions: [ToolDefinition] { isOn() ? all : [] }
+    /// 定时的事里能挑的
+    public var extras: [ScheduleChoice] {
+        guard isOn() else { return [] }
+        return (shelf.active.isEmpty ? [] : [ScheduleChoice(name: Skill.reader.name, label: L("翻教过的做法"), detail: L("只读说明，不运行里面的脚本"))]) + outside.extras
+    }
     /// 写进提示词的
     public var lines: [String] { isOn() ? Skill.lines(shelf.active) : [] }
     /// 输入框里打 `/` 时能挑的

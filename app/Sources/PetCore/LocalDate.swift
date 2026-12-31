@@ -23,6 +23,15 @@ public enum LocalDate {
         return formatter.string(from: date)
     }
 
+    /// 从周一到周日，小圆钮上写的
+    public static var weekdayNames: [String] {
+        switch Language.current {
+        case .en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        case .ja: ["月", "火", "水", "木", "金", "土", "日"]
+        case .zhHans, .zhHant: ["一", "二", "三", "四", "五", "六", "日"]
+        }
+    }
+
     /// `15:57`
     public static func time(_ date: Date, calendar: Calendar = .civil) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)

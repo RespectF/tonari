@@ -44,12 +44,12 @@ export class TaskShelf {
   get all() { return [...this.tasks.values()].sort((one, other) => one.createdAt - other.createdAt || (one.id < other.id ? -1 : 1)) }
   find(id) { return this.tasks.get(id) ?? null }
 
-  create({ title, brief, isTainted, owner = null }) {
+  create({ title, brief, isTainted, owner = null, ...limits }) {
     const at = this.now()
     let id = `t${at.toString(36)}`
     while (this.tasks.has(id)) id = `${id}x`
     this.tasks.set(id, replay([]))
-    return this.#write(id, { kind: 'created', id, title, brief, isTainted, owner, at })
+    return this.#write(id, { kind: 'created', id, title, brief, isTainted, owner, ...limits, at })
   }
 
   /** 记一条，返回记完之后的样子。没写进去就抛错，这件事也就不能往下办 */

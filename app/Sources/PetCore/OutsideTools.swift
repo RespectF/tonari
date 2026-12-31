@@ -93,6 +93,13 @@ public final class OutsideTools {
     /// 开着、上次也连得上的
     public var definitions: [ToolDefinition] { servers.filter { $0.isOn && live[$0.id]?.trouble == nil }.flatMap(\.definitions) }
 
+    /// 定时的事里能挑的，一样一行
+    var extras: [ScheduleChoice] {
+        servers.filter { $0.isOn && live[$0.id]?.trouble == nil }.flatMap { server in
+            server.publicTools.map { ScheduleChoice(name: $0.name, label: "\(server.name) · \($0.tool.title)", detail: $0.tool.headline, isAsking: $0.tool.mode != .always, isChange: $0.tool.kind == .change) }
+        }
+    }
+
     /// 她要用一个外面的工具：该不该问、卡片写什么、怎么办。不是外面的工具返回 nil。
     public func job(_ name: String, _ arguments: JSONValue, hasOutsideContent: Bool) throws -> AbilityJob? {
         guard let server = servers.first(where: { $0.isOn && name.hasPrefix("\($0.id)__") }), let tool = server.publicTools.first(where: { $0.name == name })?.tool else { return nil }

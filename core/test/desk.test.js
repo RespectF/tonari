@@ -21,7 +21,7 @@ test('交代一件事：查东西自己做，写东西等你点头，办完说�
   desk.answer(id, card(desk).id, 'allowed')
   await eventually(() => shell.reports.length, '结果')
   const { step, at, signal, ...how } = shell.done[1].how
-  assert.deepEqual(how, { isTainted: false, approved: { title: '写笔记：周报', detail: '周报' }, isAlways: false, title: '写周报', owner: null })
+  assert.deepEqual(how, { isTainted: false, approved: { title: '写笔记：周报', detail: '周报' }, isAlways: false, title: '写周报', owner: null, place: null })
   assert.ok(step && at && !signal.aborted)
   const [report] = shell.reports
   assert.deepEqual([report.isDone, report.text, report.steps.map((step) => step.label)], [true, '写好了（add_note 好了）', ['正在 find_files', '写笔记：周报']])

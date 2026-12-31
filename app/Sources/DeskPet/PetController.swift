@@ -66,7 +66,7 @@ final class PetController {
     @ObservationIgnored private var toolSocket: ToolSocket?
     @ObservationIgnored let errands: Errands
     /// 真正动手的地方，聊天和后台办事共用
-    @ObservationIgnored private let runner: any ToolRunning
+    @ObservationIgnored let runner: any ToolRunning
     /// 后台办事时留下的小记录，不算在正聊着的这句头上
     @ObservationIgnored private var isOnTask = false
     /// 该顺便告诉她的那几句里，有没有外面来的内容
@@ -118,6 +118,8 @@ final class PetController {
             guard let self else { return nil }
             return try errands.run(call, config: config, now: clock())
         }
+        // 文件名是别人起的，日程邀请是别人发的，都可能藏着使唤她的话
+        tools.onOutside = { [weak self] in self?.meetOutside() }
         // 这段对话里没有外来内容时，这些小事不用问
         tools.extraQuestion = { [weak self] call in self.flatMap { $0.hasOutsideContent ? $0.errands.question(for: call) : nil } }
         errands.onNote = { [weak self] in
@@ -267,6 +269,7 @@ final class PetController {
             celebratingUntil = clock().addingTimeInterval(4)
             guard seconds >= PetLines.announceAfterSeconds else { return }
             note(.finished(project: project, seconds: seconds))
+            tasks.worked(project: project, seconds: seconds)
             guard !config.quiet else { return }
             speak(lines.text(for: event, seed: seed), hostApp: hostApp)
         case let .needsYou(_, hostApp):
@@ -282,15 +285,15 @@ final class PetController {
     private static let speechGrace: Double = 6
 
     /// 引导走完、后台有了消息，她在桌面上说一句。
-    func say(_ text: String, seconds: Double = 10) { speak(text, seconds: seconds) }
+    func say(_ text: String, seconds: Double = 10, nod: SpeechNote.Nod? = nil) { speak(text, nod: nod, seconds: seconds) }
 
     /// 正在聊天或翻日记时不打断，工作情况在聊天窗顶部能看到。
-    private func speak(_ text: String, hostApp: String? = nil, opensDiary: Bool = false, seconds: Double = 10) {
+    private func speak(_ text: String, hostApp: String? = nil, opensDiary: Bool = false, nod: SpeechNote.Nod? = nil, seconds: Double = 10) {
         guard !bubble.isWindow else { return }
         speechUntil = clock().addingTimeInterval(PetLines.readingSeconds(text, atLeast: seconds))
         isSpeechHeld = false
         comeOut()
-        bubble = .speech(.hinted(text, hostApp: hostApp, opensDiary: opensDiary))
+        bubble = .speech(.hinted(text, hostApp: hostApp, opensDiary: opensDiary, nod: nod))
     }
 
     /// 鼠标停在气泡上，说明你在看，先别收。
@@ -365,6 +368,7 @@ final class PetController {
 
     func tapSpeech(_ note: SpeechNote) {
         guard !note.opensDiary else { return openDiary() }
+        if let nod = note.nod { tasks.agree(to: nod) }
         guard let id = note.hostApp, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
             openChat()
             return
@@ -473,6 +477,8 @@ final class PetController {
 
     /// 后台办事用自带的工具，已经问过你了。
     func handle(_ call: ToolCall) async throws -> String {
+        // 你可能不在跟前，不能突然弹系统的授权窗
+        if case .readCalendar = call, !runner.hasAskedCalendar { throw ToolError("还没让看日历。让对方在聊天里说一声「看看今天的日程」，系统会问要不要允许") }
         let result: String?
         do {
             isOnTask = true
@@ -555,10 +561,13 @@ final class PetController {
     /// 到点必须让你看到：安静模式也弹；正在聊天就直接说在聊天里。
     private func fireTimers(now: Date) {
         let due = errands.due(at: now)
-        guard !due.isEmpty else { return }
-        timerNoticeUntil = now.addingTimeInterval(8)
-        let text = "⏰ " + due.map(\.text).joined(separator: "\n⏰ ")
-        remember(ChatMessage(role: .pet, text: text))
+        if !due.isEmpty { ring("⏰ " + due.map(\.text).joined(separator: "\n⏰ ")) }
+    }
+
+    func ring(_ text: String, isTainted: Bool = false) {
+        timerNoticeUntil = clock().addingTimeInterval(8)
+        let message = ChatMessage(role: .pet, text: text)
+        remember(isTainted ? message.markedOutside : message)
         // 翻日记时弹不了气泡，换到聊天窗让你看见
         if bubble == .diary { openChat() }
         speak(text, seconds: 120)

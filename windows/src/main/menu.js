@@ -15,6 +15,7 @@ export function buildMenu(controller, openSettings) {
     ...(festival ? [{ label: t('再过一次{festival}', { festival: t(FESTIVALS[festival].name) }), click: () => controller.celebrate(festival) }, { type: 'separator' }] : []),
     { label: t('聊天'), click: () => controller.openChat() },
     { label: controller.diary.unread?.character === config.character ? t('看她的日记（有新的一篇）') : t('看她的日记'), click: () => controller.openDiary() },
+    ...(config.crib ? [{ label: t('海克斯小抄'), click: () => controller.openCrib() }] : []),
     { type: 'separator' },
     { label: t('换人'), submenu: people.ids.map((id) => pick(sheetWith(people.presets[id], config.changes[id]).name, id === config.character, () => controller.switchTo(id))) },
     ...(closet.length ? [{

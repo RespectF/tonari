@@ -5,7 +5,7 @@ import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMon
 import { ToolPipe } from '../../../core/src/brain/pipe.js'
 import { speakWith } from '../../../core/src/words.js'
 import { CHARACTER_IDS } from '../core/config.js'
-import { t, wording } from '../core/lang.js'
+import { language, t, wording } from '../core/lang.js'
 import { registerAbilities } from './ability-calls.js'
 import { Connectors } from './connectors.js'
 import { PetController } from './controller.js'
@@ -13,12 +13,14 @@ import { makeLog, makePaths, prepare } from './files.js'
 import { registerGuide } from './guide.js'
 import { Hands } from './hands.js'
 import { Languages } from './languages.js'
+import { leagueRunning } from './match.js'
 import { buildMenu } from './menu.js'
 import { Notebook } from './notebook.js'
 import { parseInPage, prepareParser } from './parser.js'
 import { Peeker } from './peeker.js'
 import { scriptRunner } from './powershell.js'
 import { fileReader } from './reader.js'
+import { registerSchedule } from './schedule-calls.js'
 import { registerSettings } from './settings.js'
 import { siteFetch } from './site-fetch.js'
 import { KeyVault } from './vault.js'
@@ -35,7 +37,7 @@ const root = process.env.DESKPET_HOME || path.join(app.getPath('appData'), 'Desk
 const paths = makePaths(root)
 const log = makeLog(paths.log)
 
-speakWith(t)
+speakWith(t, language)
 app.setAppUserModelId('local.desk-pet')
 // 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件
 app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU')
@@ -67,6 +69,8 @@ function listen(controller, windows, settings) {
     'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
     'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
     'file:drop': ({ name, bytes, hasMore } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes, hasMore: hasMore === true }) },
+    'crib:open': (id) => controller.openCrib(id), 'crib:pin': (isPinned) => controller.crib.pin(isPinned === true),
+    'note:ready': () => windows.note.ready(), 'note:measured': (size) => windows.note.measured(size), 'note:down': () => windows.note.grab(), 'note:up': () => windows.note.drop(), 'note:close': () => controller.crib.pin(false),
     'diary:open': () => controller.openDiary(),
     'diary:folder': () => { const folder = paths.diary(controller.config.character); fs.mkdirSync(folder, { recursive: true }); shell.openPath(folder) },
     'settings:open': () => settings.show(), 'festival:over': () => windows.festivalOver(),
@@ -111,7 +115,7 @@ async function launch() {
   const controller = new PetController({
     paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options), outsideFetch: siteFetch(net),
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
-    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, makePipe: (options) => new ToolPipe(options), home: app.getPath('home'), env: process.env,
+    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, makePipe: (options) => new ToolPipe(options), lookForMatch: leagueRunning, home: app.getPath('home'), env: process.env,
   })
   const pipe = new ToolPipe({ host: controller.host, log })
   await pipe.open()
@@ -120,9 +124,10 @@ async function launch() {
   listen(controller, windows, settings)
   registerSettings({ controller, vault, settings, connector, parse: parseInPage })
   registerAbilities({ controller, settings })
+  registerSchedule({ controller, settings })
   registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })
   ipcMain.handle('language', () => wording())
-  controller.on('language', () => { for (const window of [windows, settings, guide]) window.send('language', wording()) })
+  controller.on('language', () => { for (const window of [windows, windows.note, settings, guide]) window.send('language', wording()) })
   const tray = makeTray(controller, settings)
   app.on('second-instance', () => controller.openChat())
   app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); pipe.close(); tray.destroy() })

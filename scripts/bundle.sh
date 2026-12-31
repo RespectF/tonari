@@ -1,5 +1,5 @@
 # 把编译好的程序装进一个 App。自己编译（pet.sh）和打下载包（release.sh）共用。
-APP_VERSION=0.12.0
+APP_VERSION=0.13.0
 # 共用核心用的 Node，由 fetch-node.sh 取来放在构建缓存里
 NODE_VERSION=v26.15.1
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -30,12 +30,13 @@ assemble_app() {
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>你让她写备忘录、加待办时会用到，每次都会先问你。</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>你让她看日程时会用到，只看不改。</string>
 </dict></plist>
 PLIST
-  localize "$app" zh-Hans 邻桌 "你让她写备忘录、加待办时会用到，每次都会先问你。"
-  localize "$app" zh-Hant 鄰桌 "你請她寫備忘錄、加待辦事項時會用到，每次都會先問你。"
-  localize "$app" en Linzhuo "Used when you ask her to write a note or add a to-do. She checks with you first every time."
-  localize "$app" ja Linzhuo "メモを書いたり、リマインダーを追加したりするときに使います。毎回、先に確認します。"
+  localize "$app" zh-Hans 邻桌 "你让她写备忘录、加待办时会用到，每次都会先问你。" "你让她看日程时会用到，只看不改。"
+  localize "$app" zh-Hant 鄰桌 "你請她寫備忘錄、加待辦事項時會用到，每次都會先問你。" "你請她看行程時會用到，只看不改。"
+  localize "$app" en Linzhuo "Used when you ask her to write a note or add a to-do. She checks with you first every time." "Used when you ask her about your schedule. She only reads it and never changes anything."
+  localize "$app" ja Linzhuo "メモを書いたり、リマインダーを追加したりするときに使います。毎回、先に確認します。" "予定を聞いたときに使います。見るだけで、変更はしません。"
 }
 
 # 把共用核心和它要用的 Node 放进 App：add_core <App 路径> <arm64|x64>。
@@ -54,9 +55,9 @@ add_core() {
   cp -R "$project/core/package.json" "$project/core/src" "$contents/Resources/Core/"
 }
 
-# 系统自己显示的名字和授权说明：localize <App 路径> <语言> <名字> <操作备忘录、提醒事项的说明>
+# 系统自己显示的名字和授权说明：localize <App 路径> <语言> <名字> <操作备忘录、提醒事项的说明> <看日历的说明>
 localize() {
   local folder="$1/Contents/Resources/$2.lproj"
   mkdir -p "$folder"
-  printf '"%s" = "%s";\n' CFBundleName "$3" CFBundleDisplayName "$3" NSAppleEventsUsageDescription "$4" >"$folder/InfoPlist.strings"
+  printf '"%s" = "%s";\n' CFBundleName "$3" CFBundleDisplayName "$3" NSAppleEventsUsageDescription "$4" NSCalendarsFullAccessUsageDescription "$5" >"$folder/InfoPlist.strings"
 }

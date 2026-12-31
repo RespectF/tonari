@@ -39,8 +39,8 @@ final class SharedCore {
     }
 
     @discardableResult
-    func ask(_ method: String, _ params: [String: JSONValue] = [:]) async throws -> JSONValue {
+    func ask(_ method: String, _ params: [String: JSONValue] = [:], patience: Duration? = nil) async throws -> JSONValue {
         guard let keeper else { throw LinkError(.crashed) }
-        return try await keeper.ask(method, params)
+        return try await keeper.ask(method, params, patience: patience)
     }
 }

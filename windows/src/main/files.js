@@ -6,7 +6,7 @@ export function makePaths(root) {
   const at = (...parts) => path.join(root, ...parts)
   return {
     root, config: at('config.json'), keys: at('keys.json'), memory: at('memory.json'), dayLog: at('day-log.json'), sessions: at('sessions'), log: at('linzhuo.log'),
-    timers: at('timers.json'), followUps: at('follow-ups.json'), characters: at('characters'), servers: at('servers.json'), serverHome: at('server-home'), skills: at('skills'), skillList: at('skills.json'), tasks: at('tasks'),
+    timers: at('timers.json'), followUps: at('follow-ups.json'), characters: at('characters'), servers: at('servers.json'), serverHome: at('server-home'), skills: at('skills'), skillList: at('skills.json'), tasks: at('tasks'), crib: at('crib'),
     chatHome: at('chat-home'), chatPlugins: at('chat-plugins'), history: (id) => at('people', id, 'chat-history.json'), diary: (id) => at('people', id, 'diary'),
   }
 }

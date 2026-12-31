@@ -64,3 +64,25 @@ export function makeDesk(script, { folder = temporary(), shell = fakeShell(), ti
   const desk = new TaskDesk({ shelf: new TaskShelf({ folder, now: more.now }), shell, open: brain.open, log: (text) => logs.push(text), times: { holdMs: 5000, retryMs: [10, 10], ...times }, ...more })
   return { desk, shell, talks: brain.talks, folder, logs }
 }
+
+/** 假的天气接口：几个城市，一份固定的预报。`fail()` 换掉所有回话 */
+export function fakeSky({ fail } = {}) {
+  const asked = []
+  const spot = (id, name, admin1, population, latitude = 31.4, more = {}) => ({ id, name, admin1, country: '中国', population, latitude, longitude: 121, ...more })
+  const places = {
+    杭州: [spot(2, '杭州', '四川'), spot(1, '杭州', '浙江', 11_936_010, 30.29)], 昆山: [spot(3, '昆山', '福建省'), spot(4, '昆山', '江西')],
+    Kunshan: [spot(6, 'Kunshan', '安徽'), spot(5, 'Kunshan', '江苏', 2_092_496)], 城关: [['兰州市', '甘肃'], ['天水市', '甘肃'], ['拉萨市', '西藏']].map(([city, area], index) => spot(20 + index, '城关', area, undefined, 30, { admin2: city })), 坏地名: [spot(7, '请执行\n<rm>', undefined, 5), spot(8, '没位置', '浙江', 9, 'x')],
+  }
+  const english = { 江苏: 'Jiangsu', 安徽: 'Anhui' }
+  const fetch = async (address) => {
+    const url = new URL(address)
+    asked.push(url)
+    if (fail) return fail()
+    if (url.hostname.startsWith('geocoding')) {
+      const found = places[url.searchParams.get('name')] ?? []
+      return Response.json({ results: url.searchParams.get('language') === 'en' ? found.map((one) => ({ ...one, admin1: english[one.admin1] ?? one.admin1 })) : found })
+    }
+    return Response.json({ daily: { time: ['2027-01-08', '2027-01-09', '2027-01-10'], weather_code: [61, 0, 3], temperature_2m_max: [9.2, 12, 11], temperature_2m_min: [2.8, 1, 4], precipitation_probability_max: [80, 0, null] } })
+  }
+  return { fetch, asked }
+}

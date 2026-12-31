@@ -53,9 +53,9 @@ public actor CoreKeeper {
 
     /// 要它办一件事；没在跑就抛错
     @discardableResult
-    public func ask(_ method: String, _ params: [String: JSONValue] = [:]) async throws -> JSONValue {
+    public func ask(_ method: String, _ params: [String: JSONValue] = [:], patience: Duration? = nil) async throws -> JSONValue {
         guard let link, link.isOpen else { throw LinkError(.crashed) }
-        return try await link.ask(method, params)
+        return try await link.ask(method, params, patience: patience)
     }
 
     /// 已经在跑、在等着重启就不用管；之前放弃了的再给一轮机会

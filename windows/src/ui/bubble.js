@@ -1,5 +1,6 @@
 import { askCard, pickerRows, previewCard, renderTasks, skillChoices, traceRow } from './chat-parts.js'
 import { acceptDrops } from './drop.js'
+import { cribCard, cribPanel } from './crib.js'
 import { avatar, el, icon, iconButton } from './icons.js'
 import { momentLabel } from '../core/days.js'
 import { shownText } from '../core/label.js'
@@ -38,7 +39,7 @@ function report(mode, node) {
 
 function renderSpeech() {
   const close = iconButton('close', t('关掉'), (event) => { event.stopPropagation(); send('bubble:close') })
-  const card = el('div', { class: 'card', role: 'button', onclick: () => send('bubble:tap') }, view.text, view.opensDiary && el('span', { class: 'hint' }, t('翻开日记 ›')), close, el('span', { class: 'tail' }))
+  const card = el('div', { class: 'card', role: 'button', onclick: () => send('bubble:tap') }, view.text, (view.opensDiary || view.goes) && el('span', { class: 'hint' }, view.goes ? `${t('点一下就去办')} ›` : t('翻开日记 ›')), close, el('span', { class: 'tail' }))
   const speech = el('div', { class: 'speech', onpointerenter: () => send('bubble:hold', true), onpointerleave: () => send('bubble:hold', false) }, card)
   root.replaceChildren(speech)
   report('speech', speech)
@@ -49,6 +50,7 @@ function renderSpeech() {
 const header = (subtitle, ...buttons) => el('header', {}, avatar(view.person, 34), el('div', { class: 'who' }, el('b', {}, view.mode === 'diary' ? t('{name}的日记', { name: view.person.name }) : view.person.name), el('small', {}, subtitle)), ...buttons)
 
 function messageRow(message) {
+  if (Number.isInteger(message.crib)) return cribCard(message)
   if (message.isNote) return message.got === undefined ? el('div', { class: 'note' }, message.text) : traceRow(message)
   const row = el('div', { class: `row ${message.role}` }, el('div', { class: 'words' }, ...linked(shownText(message.text))))
   if (message.role === 'pet' && message.date) {
@@ -164,7 +166,7 @@ function renderChat() {
   const isNew = entered !== key
   if (isNew) buildChat()
   entered = key
-  document.getElementById('top').replaceChildren(header(view.status, iconButton('eye', t('看一眼我正在用的窗口'), () => send('peek:take', 'window'), { disabled: view.isReplying || view.isBusy }), iconButton('book', t('看她的日记'), () => send('diary:open')), iconButton('more', t('更多'), () => send('chat:more')), iconButton('close', t('收起'), () => send('bubble:close'))))
+  document.getElementById('top').replaceChildren(header(view.status, iconButton('eye', view.isPlaying ? t('对局里不看屏幕') : t('看一眼我正在用的窗口'), () => send('peek:take', 'window'), { disabled: view.isPlaying || view.isReplying || view.isBusy }), iconButton('book', t('看她的日记'), () => send('diary:open')), iconButton('more', t('更多'), () => send('chat:more')), iconButton('close', t('收起'), () => send('bubble:close'))))
   renderTasks(document.getElementById('tasks'), view.tasks)
   renderExtra(isNew)
   if (isNew) renderPicker()
@@ -182,6 +184,19 @@ function renderChat() {
   go.setAttribute('aria-label', go.title)
   go.disabled = !view.isReplying && !canSend(input)
   if (isNew && !view.isQuiet) requestAnimationFrame(() => input.focus())
+}
+
+// —— 海克斯小抄 ——
+
+/** 没变就不重画，免得正打着的英雄名丢了 */
+function renderCrib() {
+  const key = `crib:${JSON.stringify([view.person.id, view.crib])}`
+  if (entered === key) return
+  const isNew = !entered.startsWith('crib:')
+  entered = key
+  const [title, detail, buttons, ...body] = cribPanel(view.crib)
+  root.replaceChildren(el('section', { class: `panel${isNew ? ' entering' : ''}`, id: 'crib' },
+    el('header', {}, avatar(view.person, 34), el('div', { class: 'who' }, el('b', {}, title), el('small', {}, detail)), ...buttons, iconButton('chat', t('去聊天'), () => send('chat:open')), iconButton('close', t('收起'), () => send('bubble:close'))), ...body))
 }
 
 // —— 日记 ——
@@ -225,7 +240,7 @@ function render(next) {
   if (isSameSpeech) return
   shown = next.mode === 'speech' ? `speech:${next.text}` : next.mode
   if (next.mode === 'speech') { entered = ''; renderSpeech(); return }
-  if (next.mode === 'chat') renderChat(); else renderDiary()
+  ;({ chat: renderChat, crib: renderCrib, diary: renderDiary })[next.mode]()
   report(next.mode, root.firstElementChild)
 }
 on('bubble:view', render)

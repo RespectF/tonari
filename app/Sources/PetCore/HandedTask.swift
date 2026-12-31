@@ -47,15 +47,20 @@ public struct HandedTask: Equatable, Identifiable, Sendable {
     public let ask: Ask?
     /// 没办成的原因
     public let problem: String?
+    /// 到点等你点头的定时：冒泡时说这句，点一下气泡就算点头
+    public let say: String?
+    /// 原来归别的角色的，点气泡不算点头，要看过卡片
+    public let needsCard: Bool
 
-    public init(id: String, title: String, state: State, steps: Int = 0, activity: String? = nil, ask: Ask? = nil, problem: String? = nil) {
-        (self.id, self.title, self.state, self.steps, self.activity, self.ask, self.problem) = (id, title, state, steps, activity, ask, problem)
+    public init(id: String, title: String, state: State, steps: Int = 0, activity: String? = nil, ask: Ask? = nil, problem: String? = nil, say: String? = nil, needsCard: Bool = false) {
+        self.needsCard = needsCard
+        (self.id, self.title, self.state, self.steps, self.activity, self.ask, self.problem, self.say) = (id, title, state, steps, activity, ask, problem, say)
     }
 
     public init?(_ value: JSONValue) {
         guard let id = value["id"]?.text, let title = value["title"]?.text, let state = value["state"]?.text.flatMap(State.init) else { return nil }
         let ask = value["ask"].flatMap { ask in ask["id"]?.text.flatMap { id in ToolQuestion(ask).map { Ask(id: id, question: $0, isAgain: ask["isAgain"]?.flag == true) } } }
-        self.init(id: id, title: title, state: state, steps: value["steps"]?.whole ?? 0, activity: value["activity"]?.text, ask: ask, problem: value["text"]?.text)
+        self.init(id: id, title: title, state: state, steps: value["steps"]?.whole ?? 0, activity: value["activity"]?.text, ask: ask, problem: value["text"]?.text, say: value["say"]?.text, needsCard: value["needsCard"]?.flag == true)
     }
 }
 
@@ -70,7 +75,7 @@ extension ToolQuestion {
 
     public init?(_ value: JSONValue) {
         guard let title = value["title"]?.text, let detail = value["detail"]?.text else { return nil }
-        self.init(title: title, detail: detail, to: value["to"]?.text, canAlways: value["canAlways"]?.flag == true, mark: value["mark"]?.text)
+        self.init(title: title, detail: detail, to: value["to"]?.text, canAlways: value["canAlways"]?.flag == true, mark: value["mark"]?.text, look: Look(value))
     }
 }
 

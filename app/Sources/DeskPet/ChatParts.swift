@@ -233,21 +233,21 @@ struct AskCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let task { Text(L("在后台办「{title}」", ["title": task.title])).font(Theme.font(11, .medium)).foregroundStyle(Theme.faint).lineLimit(1).padding(.bottom, -4) }
+            if let task { Text(question.look.from ?? L("在后台办「{title}」", ["title": task.title])).font(Theme.font(11, .medium)).foregroundStyle(Theme.faint).lineLimit(1).padding(.bottom, -4) }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.deep)
+                Image(systemName: question.look.isClock ? "clock.fill" : "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.deep)
                 Text(L("{name}想{action}", ["name": name, "action": question.title])).font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
             }
             if let to = question.to { Text(to).font(Theme.font(11.5)).foregroundStyle(Theme.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, -4) }
             ScrollView {
-                Text(question.detail)
+                content
                     .font(Theme.font(12))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(9)
                     .slimScroller()
             }
-            .frame(maxHeight: 130)
+            .frame(maxHeight: question.look.rows.isEmpty ? 130 : 200)
             .fixedSize(horizontal: false, vertical: true)
             .sunken()
             if let note = question.lengthNote {
@@ -270,16 +270,33 @@ struct AskCard: View {
 }
 
 extension AskCard {
+    /// 有几行的排成表，看得更清楚；写的和 `detail` 是同一份
+    @ViewBuilder private var content: some View {
+        if question.look.rows.isEmpty { Text(question.detail) } else {
+            Grid(alignment: .topLeading, horizontalSpacing: 11, verticalSpacing: 6) {
+                ForEach(Array(question.look.rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        Text(row.name).foregroundStyle(Theme.faint).fixedSize()
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.text).fixedSize(horizontal: false, vertical: true)
+                            if !row.more.isEmpty { Text(row.more).font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// 有的语言字多，一行放不下就用小一号的
     private func buttons(size: CGFloat) -> some View {
         HStack(spacing: question.canAlways ? 5 : 8) {
             if !question.canAlways { Spacer(minLength: 0) }
-            Button(L("不用")) { answer(false) }.buttonStyle(SoftButtonStyle(size: size))
+            Button(question.look.no ?? L("不用")) { answer(false) }.buttonStyle(SoftButtonStyle(size: size))
             if question.canAlways {
                 Spacer(minLength: 0)
                 Button(L("以后都行")) { answer(true, isAlways: true) }.buttonStyle(SoftButtonStyle(size: size)).help(L("这个工具以后不再问，在「设置 → 本事」里能改回来"))
             }
-            Button(L("好，去吧")) { answer(true) }.buttonStyle(PrimaryButtonStyle(size: size))
+            Button(question.look.yes ?? L("好，去吧")) { answer(true) }.buttonStyle(PrimaryButtonStyle(size: size))
         }
         .lineLimit(1)
     }

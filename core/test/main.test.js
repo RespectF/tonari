@@ -25,7 +25,7 @@ function open(methods = {}) {
 test('打招呼时报上协议版本、进程号和聊天能用的工具', async () => {
   const { child, ask } = open()
   const hello = await ask('hello', { folder: temporary(), perDay: 10 })
-  assert.deepEqual([hello.protocol, hello.pid, hello.tools.map((tool) => tool.name)], [2, child.pid, ['start_task', 'check_tasks', 'stop_task']])
+  assert.deepEqual([hello.protocol, hello.pid, hello.tools.map((tool) => tool.name)], [3, child.pid, ['start_task', 'check_tasks', 'stop_task', 'set_schedule', 'list_schedules', 'stop_schedule', 'get_weather', 'work_log']])
   assert.match(hello.node, /^v\d+/)
   child.stdin.end()
   assert.deepEqual(await once(child, 'exit'), [0, null])

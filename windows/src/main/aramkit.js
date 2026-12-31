@@ -1,0 +1,121 @@
+import path from 'node:path'
+import { ShapeError, augmentBook, heroBook, makeSheet, tidyVersion } from '../core/crib.js'
+import { readJSON, writeJSON } from './files.js'
+
+const BASE = 'https://data.aramkit.cn'
+const LOCALES = { 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW', en: 'en-US', ja: 'ja-JP' }
+/** 隔这么久才问一次有没有新数据 */
+const CHECK_MS = 6 * 3_600_000
+/** 没问到就先歇一会儿，免得每翻一位都干等 */
+const REST_MS = 3 * 60_000
+const [TIMEOUT_MS, VERSION_TIMEOUT_MS] = [12_000, 6000]
+const MAX_BYTES = 4_000_000
+
+/** 读到上限为止，免得对方发来一个没完没了的文件 */
+async function readText(response) {
+  const pieces = []
+  let size = 0
+  for await (const piece of response.body ?? []) {
+    size += piece.byteLength
+    if (size > MAX_BYTES) throw new ShapeError('数据文件大得不对劲')
+    pieces.push(piece)
+  }
+  return Buffer.concat(pieces).toString('utf8')
+}
+
+/**
+ * ARAMKit 的数据。它的条款允许引用、要求标明来源，不许批量抓取，所以翻到哪个英雄才取哪个，同一版只取一次；
+ * 存在本机的只有名字、说明和排好的先后，不存原始数据，也不碰它禁止访问的 `/api/`。
+ */
+export class Aramkit {
+  constructor({ folder, fetch, log, now = Date.now }) { Object.assign(this, { folder, fetch, log, now, asking: new Map(), missedAt: -Infinity }) }
+
+  #file(name) { return path.join(this.folder, `${name}.json`) }
+  #read(name) { return readJSON(this.#file(name), this.log) }
+  #save(name, value) { try { writeJSON(this.#file(name), value) } catch (error) { this.log(`小抄没存上：${error.message}`) } }
+
+  /** 同一份正在取就等同一个结果，不重复去要 */
+  #get(address, timeout = TIMEOUT_MS) {
+    const started = this.asking.get(address)
+    if (started) return started
+    const asking = this.#download(address, timeout).finally(() => this.asking.delete(address))
+    this.asking.set(address, asking)
+    return asking
+  }
+
+  async #download(address, timeout) {
+    const response = await this.fetch(`${BASE}/${address}`, { signal: AbortSignal.timeout(timeout) })
+    if (response.status === 404) {
+      // 可能是换了新版、旧的撤了：下次重新问版本
+      const saved = this.#read('version')
+      if (saved) this.#save('version', { ...saved, checkedAt: 0 })
+      throw new ShapeError(`找不到 ${address}`)
+    }
+    if (!response.ok) throw new Error(`ARAMKit 返回 ${response.status}`)
+    const text = await readText(response)
+    try { return JSON.parse(text) } catch { throw new ShapeError(`${address} 不是 JSON`) }
+  }
+
+  /** 拿不到新的就用存着的，`isOld` 告诉界面说一声；一份都没有才报错 */
+  async #freshOr(saved, make) {
+    try { return await make() } catch (error) {
+      this.log(`没拿到小抄的数据：${error.message}`)
+      if (!saved) throw error
+      return { ...saved, isOld: true }
+    }
+  }
+
+  async #version() {
+    const saved = this.#read('version')
+    const age = this.now() - (saved?.checkedAt ?? -Infinity)
+    if (saved?.dataPath && age >= 0 && age < CHECK_MS) return saved
+    if (saved?.dataPath && Math.abs(this.now() - this.missedAt) < REST_MS) return { ...saved, isOld: true }
+    return this.#freshOr(saved?.dataPath ? saved : null, async () => {
+      const latest = { ...tidyVersion(await this.#get('data/versions.json', VERSION_TIMEOUT_MS).catch((error) => { this.missedAt = this.now(); throw error })), checkedAt: this.now() }
+      this.#save('version', latest)
+      return latest
+    })
+  }
+
+  /** 英雄和海克斯的名字，跟着界面语言 */
+  async book(language) {
+    const name = `names-${language}`
+    const stored = this.#read(name)
+    const saved = Array.isArray(stored?.heroes) && stored.heroes.every((hero) => typeof hero?.key === 'string') && stored.augments ? stored : null
+    return this.#freshOr(saved, async () => {
+      const latest = await this.#version()
+      if (saved?.resourcePath === latest.resourcePath) return { ...saved, isOld: latest.isOld === true }
+      const folder = `${latest.resourcePath}/${LOCALES[language] ?? LOCALES.en}/resources`
+      const [heroes, augments] = await Promise.all([this.#get(`${folder}/champions.json`), this.#get(`${folder}/augments.json`)])
+      const book = { resourcePath: latest.resourcePath, version: latest.version, heroes: heroBook(heroes, language), augments: augmentBook(augments) }
+      this.#save(name, book)
+      return { ...book, isOld: latest.isOld === true }
+    })
+  }
+
+  /** 一个英雄排好的小抄，`date` 是数据日期 */
+  async hero(id, { augments }) {
+    const name = `hero-${id}`
+    const stored = this.#read(name)
+    const saved = Array.isArray(stored?.sheet?.stages) ? stored : null
+    return this.#freshOr(saved, async () => {
+      const latest = await this.#version()
+      if (saved?.dataPath === latest.dataPath) return { ...saved, isOld: latest.isOld === true }
+      const made = { dataPath: latest.dataPath, date: latest.date, sheet: makeSheet(await this.#get(`${latest.dataPath}/stats/all/champion-details/${id}.json`), id, augments) }
+      this.#save(name, made)
+      return { ...made, isOld: latest.isOld === true }
+    })
+  }
+
+  // —— 写好的理由和最近翻过的，也放在一起 ——
+
+  /** 换了游戏版本，海克斯的效果可能改过，理由要重写；只是数据日期变了就接着用 */
+  reasons(id, language, version) {
+    const saved = this.#read(`why-${id}-${language}`)
+    return saved?.version === version && saved.why ? saved : { language, version, why: {}, direction: '' }
+  }
+
+  saveReasons(id, reasons) { this.#save(`why-${id}-${reasons.language}`, reasons) }
+  get recent() { const saved = this.#read('recent'); return Array.isArray(saved) ? saved.filter(Number.isInteger) : [] }
+  remember(id) { this.#save('recent', [id, ...this.recent.filter((other) => other !== id)].slice(0, 6)) }
+}

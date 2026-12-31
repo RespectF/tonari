@@ -31,11 +31,11 @@ final class ToolHost {
     /// 办完了告诉谁；`isCurrent` 是这段聊天还在不在
     typealias Report = (AbilityJob.Outcome, _ isCurrent: Bool) -> Void
     /// 外接的工具和翻做法：认得就给出办法，不认得返回 nil
-    var jobFor: ((_ name: String, _ arguments: JSONValue) throws -> (job: AbilityJob, report: Report)?)?
+    var jobFor: ((_ name: String, _ arguments: JSONValue) async throws -> (job: AbilityJob, report: Report)?)?
 
     private(set) var session = UUID()
     /// 这段聊天里用自带工具带回过外面的内容
-    private(set) var hasBroughtOutside = false
+    var onOutside: (() -> Void)?
     private let runner: any ToolRunning
     private var waiting: (ask: ToolAsk, continuation: CheckedContinuation<Answer, Never>)?
     /// 正在外面办的，聊天中断时喊停
@@ -62,7 +62,7 @@ final class ToolHost {
 
     func run(name: String, arguments: [String: Any], session ticket: UUID) async -> (text: String, isError: Bool) {
         do {
-            if let (job, report) = try jobFor?(name, JSONValue(any: arguments)) {
+            if let (job, report) = try await jobFor?(name, JSONValue(any: arguments)) {
                 let outcome = try await perform(job, ticket)
                 report(outcome, ticket == session)
                 return (outcome.text, outcome.isError)
@@ -100,7 +100,7 @@ final class ToolHost {
         defer { if ticket == session { onActivity?(nil) } }
         if let question = call.question ?? extraQuestion?(call) { _ = try await agreed(question, ticket) }
         guard ticket == session else { throw ToolError("聊天已中断") }
-        if call.bringsOutside { hasBroughtOutside = true }
+        if call.bringsOutside { onOutside?() }
         onActivity?(call.activity)
         if let result = try handleLocally?(call) { return result }
         return try await runner.run(call)
@@ -146,7 +146,6 @@ final class ToolHost {
     /// 聊天中断时调用：没回答的卡片撤掉，排队的请求作废，正在外面办的喊停。
     func endSession() {
         session = UUID()
-        hasBroughtOutside = false
         running.values.forEach { $0.cancel() }
         finish(.noResponse)
     }

@@ -3,7 +3,7 @@ import Foundation
 /// 共用核心放在哪、怎么启动。
 public struct CoreOrder: Sendable {
     /// 协议版本，和 `core/src/main.js` 里的 `PROTOCOL` 一致
-    public static let version = 2
+    public static let version = 3
     private static let passed: Set<String> = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG"]
 
     let node: String
@@ -70,9 +70,9 @@ actor CoreLink {
 
     /// 要它办的都是马上就能答的，办得久的它会先答应再慢慢办
     @discardableResult
-    func ask(_ method: String, _ params: [String: JSONValue] = [:]) async throws -> JSONValue {
+    func ask(_ method: String, _ params: [String: JSONValue] = [:], patience: Duration? = nil) async throws -> JSONValue {
         count += 1
-        return try await wire.ask(OutsideTalk.request(method, id: count, params: params, isModern: false), timeout: patience)
+        return try await wire.ask(OutsideTalk.request(method, id: count, params: params, isModern: false), timeout: patience ?? self.patience)
     }
 
     nonisolated func close() { wire.close() }

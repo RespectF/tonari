@@ -2,12 +2,13 @@
  * 一件交代的事从头到尾发生了什么，一条一条只往后加。现在到哪了，永远是从这些记录里算出来的，
  * 所以什么时候断电、被强行结束，重新读一遍就知道该从哪接着办。
  *
- * - `created` 交代了；`started` 开始办（断了再接也算一次）；`waiting` 要你点头；`answered` 你点了
+ * - `created` 交代了。定时的事多几样：`uses` 只能用哪些工具（null 是都行），`canNote` 写笔记不用再问，`place` 查天气的城市，`lateFrom` 是补办的，本来该几点
+ * - `started` 开始办（断了再接也算一次）；`waiting` 要你点头；`answered` 你点了
  * - `paused` 正常放下的（退出、关了开关、换了角色），不算断过
  * - `doing` 马上要动手；`did` 做完了，带着结果。有 `doing` 没有 `did`，就是正好断在动手那一下
  * - `finished`、`failed`、`stopped` 收尾；`told` 已经告诉你了；`retried` 没办成的让她再试；`dismissed` 你看过、收起来了
  */
-const START = Object.freeze({ id: '', title: '', brief: '', createdAt: 0, state: 'queued', isTainted: false, owner: null, steps: [], pending: null, broken: null, starts: 0, text: '', isTold: false, isDismissed: false })
+const START = Object.freeze({ id: '', title: '', brief: '', createdAt: 0, state: 'queued', isTainted: false, owner: null, uses: null, canNote: false, place: null, lateFrom: null, steps: [], pending: null, broken: null, starts: 0, text: '', isTold: false, isDismissed: false })
 
 /** 没有新进展就反复重来的次数 */
 const progress = (task) => ({ ...task, starts: 0 })
@@ -16,7 +17,7 @@ const progress = (task) => ({ ...task, starts: 0 })
 export const isOver = ({ state }) => ['done', 'failed', 'stopped'].includes(state)
 
 const HANDLERS = {
-  created: (task, { id, title, brief, isTainted, owner = null, at }) => ({ ...task, id, title, brief, isTainted: isTainted === true, owner, createdAt: at }),
+  created: (task, { id, title, brief, isTainted, owner = null, uses = null, canNote = false, place = null, lateFrom = null, at }) => ({ ...task, id, title, brief, isTainted: isTainted === true, owner, uses, canNote: canNote === true, place, lateFrom, createdAt: at }),
   started: (task) => ({ ...task, state: 'running', starts: task.starts + 1 }),
   paused: (task) => ({ ...task, state: task.state === 'running' ? 'queued' : task.state, starts: Math.max(0, task.starts - 1) }),
   waiting: (task, { call, isAgain = false }) => ({ ...task, state: 'waiting', pending: { ...call, isAgain, answer: null }, broken: null }),
