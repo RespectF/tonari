@@ -83,6 +83,7 @@ await step('点便签、拖便签，键盘还是归游戏', async () => {
 })
 
 await step('打完：她出来', async () => {
+  await until('聊完自己躲回去', () => main(({ controller }) => controller.docked), { timeout: 15_000 })
   game.kill()
   await until('知道打完了', () => main(({ controller }) => !controller.match.isPlaying && !controller.docked), { timeout: 40_000 })
   assert.deepEqual(league.asked, [], '没开自动认英雄，不该去问')
