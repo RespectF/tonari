@@ -1,4 +1,4 @@
-import { apiFields, blankBrain, isFilled, switchKind } from './api-fields.js'
+import { apiFields, blankBrain, canReach, isFilled, offerModels, switchKind } from './api-fields.js'
 import { connectRows } from './connect-rows.js'
 import { call, field, foot, group, option } from './form.js'
 import { languageChoices, msg, onLanguage, t } from './i18n.js'
@@ -100,6 +100,27 @@ function pickPerson() {
   return [el('div', { class: 'faces' }, ...faces)]
 }
 
+/** 自带的角色里有用这一家的，先填上它的模型名 */
+const modelAt = (address) => data.people.map(({ brain }) => brain).find((brain) => brain.kind === 'api' && brain.baseURL === address)?.model ?? ''
+
+/** 没填模型名也能先看地址和密钥通不通：读一遍列表给你选。只有一个就直接用，返回真表示能接着试了 */
+async function findModel(tell) {
+  const { brain, key } = form
+  const names = await call('settings:models', { baseURL: brain.baseURL, key })
+  const field = document.querySelector('[list=models]')
+  if (form.brain !== brain || !field) return false
+  offerModels(names)
+  if (names.length === 1) {
+    [brain.model] = names
+    field.value = brain.model
+    return true
+  }
+  if (names.length) tell(t('能连上，找到 {count} 个模型。选一个，再测一次', { count: names.length }), 'good')
+  else tell(t('这个接口没有给出模型列表，手动填一下'), true)
+  field.focus()
+  return false
+}
+
 function giveBrain() {
   const say = el('span', { class: 'say', role: 'status' })
   const tell = (text, look = false) => { say.textContent = text; say.className = `say${look === true ? ' bad' : look ? ` ${look}` : ''}` }
@@ -108,23 +129,25 @@ function giveBrain() {
   const isInstalled = claude()?.isInstalled
   const isAPI = form.brain.kind === 'api'
   const button = el('button', { class: 'soft', onclick: async () => {
+    if (isAPI && form.brain.baseURL.trim() && !canReach(form)) { tell(t('先填上密钥，再测试'), true); return }
     button.disabled = true
     tell(t('正在试…'))
     try {
-      const reply = await call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } })
+      const reply = isAPI && !form.brain.model.trim() && !await findModel(tell) ? null : await call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } })
       // 等的时候换了接法、翻了页或者换了人，这句就不算了
-      if (!button.isConnected) return
-      saying = reply
-      drawHer()
-      tell(t('连上了'), 'good')
+      if (reply && button.isConnected) {
+        saying = reply
+        drawHer()
+        tell(t('连上了'), 'good')
+      }
     } catch (error) { tell(error.message, true) }
     button.disabled = false
-  } }, t('试一句'))
+  } }, t('测试连接'))
   return [
     el('div', { class: 'ways', role: 'radiogroup' },
       way('claude-code', 'Claude Code', t('用这台电脑上登录好的 Claude Code，走订阅额度，不用填密钥'), el('span', { class: `state${isInstalled ? ' on' : ''}` }, isInstalled ? t('已装好') : t('没找到'))),
       way('api', t('自己的模型 API'), t('填接口地址和密钥。DeepSeek、OpenAI、Kimi、本机 Ollama 都行'))),
-    isAPI && el('div', { class: 'more' }, ...group(null, ...apiFields(form, data.providers, draw, tell))),
+    isAPI && el('div', { class: 'more' }, ...group(null, ...apiFields(form, data.providers, draw, tell, modelAt))),
     !isAPI && !isInstalled && foot(t('装好、登录一次就能用。'), ' ', el('button', { class: 'link', onclick: () => send('link:open', HOW_TO_INSTALL) }, t('怎么安装'))),
     el('div', { class: 'trial' }, button, say),
     foot(t('先不接也行，以后在设置里接')),

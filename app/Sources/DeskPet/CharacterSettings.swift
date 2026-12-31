@@ -83,7 +83,7 @@ struct CharacterSettings: View {
                 }
                 Spacer()
                 if model.isBusy { ProgressView().controlSize(.small) } else if model.hasCharacterEdits { Text(L("改动还没保存")).font(Theme.font(11)).foregroundStyle(Theme.faint) }
-                Button(L("试一句")) { model.tryOut() }.help(L("用上面填的模型真的说一句，确认能通"))
+                Button(L("测试连接")) { model.tryOut() }.help(L("用上面填的模型真的说一句，确认能通"))
                 Button(model.isCurrent ? L("保存") : L("保存并换她上桌")) { model.save() }
                     .buttonStyle(PrimaryButtonStyle(size: 12))
                     .keyboardShortcut(.defaultAction)

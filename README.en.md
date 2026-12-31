@@ -184,7 +184,7 @@ Right-click → Settings… → Characters & model. Each character has her own n
 
 For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of the same names, at least a `stand`. Names: `spring` `summer` `autumn` `winter` `night` `new-year` `spring-festival` `hanfu` `christmas`.
 
-**Your own model**: choose Your own model API, enter the address, key and model name, and click Try it. Any OpenAI-compatible API works, for example DeepSeek, OpenAI, Kimi, Qwen, OpenRouter or a local Ollama. The address must use https; only services on your own computer may use http.
+**Your own model**: choose Your own model API, enter the address, key and model name, and click Test connection. Any OpenAI-compatible API works, for example DeepSeek, OpenAI, Kimi, Qwen, OpenRouter or a local Ollama. The address must use https; only services on your own computer may use http.
 
 ## Usage and privacy
 

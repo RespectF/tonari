@@ -47,7 +47,7 @@ await step('第一次打开：跟着系统说英语，她出现在桌面右下�
   assert.equal(readConfig().language, 'zh-Hans')
 })
 
-await step('引导：换人马上换，接自己的模型能试一句，密钥不落明文', async () => {
+await step('引导：换人马上换，接自己的模型能测试连接，密钥不落明文', async () => {
   const guide = await page('guide')
   const next = () => guide.getByRole('button', { name: '下一步' }).click()
   await next()
@@ -60,14 +60,17 @@ await step('引导：换人马上换，接自己的模型能试一句，密钥�
   await guide.getByRole('radio', { name: /自己的模型 API/ }).click()
   const line = (label) => guide.locator('.line', { has: guide.locator('.label', { hasText: label }) }).locator('input').first()
   await line('接口地址').fill(`${server.base}/v1`)
+  const test = () => guide.getByRole('button', { name: '测试连接' }).click()
   await line('密钥').fill('wrong')
+  await test()
+  await guide.getByText('能连上，找到 2 个模型').waitFor()
   await line('模型').fill('fake-large')
-  await guide.getByRole('button', { name: '试一句' }).click()
+  await test()
   await guide.getByText('密钥不对或没有权限').waitFor()
   await line('密钥').fill(KEY)
   await guide.getByRole('button', { name: '读取列表' }).click()
   await guide.getByText('读到 2 个模型').waitFor()
-  await guide.getByRole('button', { name: '试一句' }).click()
+  await test()
   await guide.getByText('连上了').waitFor({ timeout: 30_000 })
   assert.equal(await guide.locator('.saying').innerText(), REPLY)
   await guide.screenshot({ path: path.join(shots, '03-引导-接模型.png') })
@@ -100,12 +103,12 @@ await step('引导：一键接上 Claude Code 和 Harness，填名字，走完�
   assert.ok(await main(({ guide: window }) => window.window === null))
 })
 
-await step('设置：接好的模型在、能试一句；换成英语马上全换，再换回来', async () => {
+await step('设置：接好的模型在、能测试连接；换成英语马上全换，再换回来', async () => {
   await main(({ settings }) => settings.show())
   const settings = await page('settings')
   await settings.getByRole('heading', { name: '角色和模型' }).waitFor()
   await settings.getByPlaceholder('已保存，留空就继续用它').waitFor()
-  await settings.getByRole('button', { name: '试一句' }).click()
+  await settings.getByRole('button', { name: '测试连接' }).click()
   await settings.getByText(`小克：${REPLY}`).waitFor({ timeout: 30_000 })
   await settings.screenshot({ path: path.join(shots, '02-设置.png') })
   await settings.getByRole('button', { name: '日常' }).click()

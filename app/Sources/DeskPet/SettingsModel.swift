@@ -171,7 +171,10 @@ final class SettingsModel {
     /// 刚填的密钥是给原来那个地址的，换了地址就得重填。
     func addressChanged(from old: String, to new: String) {
         let origin = { (try? APIChat.base($0)).map(APIChat.origin) }
-        guard !newKey.isEmpty, let before = origin(old), before != origin(new) else { return }
+        guard origin(old) != origin(new) else { return }
+        // 读到的列表也是原来那家的
+        models = []
+        guard !newKey.isEmpty, origin(old) != nil else { return }
         newKey = ""
         notice = Notice(text: L("接口地址变了，密钥要重新填"))
     }
@@ -201,11 +204,18 @@ final class SettingsModel {
 
     func fetchModels() {
         run { [self] in
-            try storeKey(of: selected)
-            let base = try APIChat.base(draft.brain.baseURL)
-            models = try await APIEngine.models(at: base, key: try KeyVault.read(APIChat.origin(of: base)))
+            try await loadModels()
             return Notice(text: models.isEmpty ? L("这个接口没有给出模型列表，手动填一下") : L("找到 {count} 个模型，在右边选", ["count": "\(models.count)"]))
         }
+    }
+
+    /// 读一遍模型列表，留着给你选
+    @discardableResult
+    func loadModels() async throws -> [String] {
+        try storeKey(of: selected)
+        let base = try APIChat.base(draft.brain.baseURL)
+        models = try await APIEngine.models(at: base, key: try KeyVault.read(APIChat.origin(of: base)))
+        return models
     }
 
     /// 真的说一句话，确认能通。

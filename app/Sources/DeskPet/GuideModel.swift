@@ -8,8 +8,8 @@ import PetCore
 final class GuideModel {
     enum Step: Int, CaseIterable { case hello, person, brain, coders, you, ready }
 
-    /// “试一句”的进展
-    enum Trial: Equatable { case idle, running, connected, failed(String) }
+    /// “测试连接”的进展；`reached` 是地址通了，还差选一个模型
+    enum Trial: Equatable { case idle, running, reached(Int), connected, failed(String) }
 
     /// 要接的那几种命令行工具，装了哪个先用哪个
     private static let localKinds: [BrainKind] = [.claudeCode, .codex]
@@ -118,9 +118,6 @@ final class GuideModel {
 
     var brain: BrainConfig { settings.draft.brain }
 
-    /// 接口要有地址和模型名才能试
-    var canTry: Bool { trial != .running && (brain.kind != .api || !(brain.baseURL.isEmpty || brain.model.isEmpty)) }
-
     func choose(_ kind: BrainKind) {
         guard brain.kind != kind else { return }
         drafts[brain.kind] = brain
@@ -158,8 +155,10 @@ final class GuideModel {
 
     /// 这样接她能不能说话：命令行的要装了，接口的要填全
     private var isUsable: Bool {
-        brain.kind == .api ? APIChat.isFilled(brain, hasKey: settings.hasKey || !settings.newKey.isEmpty) : brain.executable != nil
+        brain.kind == .api ? APIChat.isFilled(brain, hasKey: hasKey) : brain.executable != nil
     }
+
+    private var hasKey: Bool { settings.hasKey || !settings.newKey.isEmpty }
 
     /// 她现在这种能用就用现在这种，不然用装好了的，都没有就填接口。
     private func suggestBrain() {
@@ -171,13 +170,15 @@ final class GuideModel {
 
     /// 真的说一句；成了就存上，她的话放进左边的气泡。
     func tryOut() {
-        guard canTry else { return }
+        guard trial != .running else { return }
         dropTrial()
+        settings.dismissNotice()
         settings.tidyAddress()
         (trial, trying) = (.running, brain)
         let (current, settings) = (ticket, settings)
         Task {
             do {
+                if brain.kind == .api, brain.model.isEmpty || !hasKey, try await !findModel(current) { return }
                 let words = try await settings.trial()
                 guard current == ticket else { return }
                 (trial, reply) = (.connected, words)
@@ -187,6 +188,22 @@ final class GuideModel {
                 trial = .failed(APIEngine.explain(error))
             }
         }
+    }
+
+    /// 没填模型名也能先看地址和密钥通不通：读一遍列表给你选。只有一个就直接用，返回真表示能接着试了
+    private func findModel(_ current: Int) async throws -> Bool {
+        let isLocal = APIChat.isLocal(try APIChat.base(brain.baseURL))
+        guard hasKey || isLocal else { throw APIChat.Failure(L("先填上密钥，再测试")) }
+        guard brain.model.isEmpty else { return true }
+        let models = try await settings.loadModels()
+        guard current == ticket else { return false }
+        guard models.count == 1 else {
+            trial = models.isEmpty ? .failed(L("这个接口没有给出模型列表，手动填一下")) : .reached(models.count)
+            return false
+        }
+        settings.draft.brain.model = models[0]
+        trying = brain
+        return true
     }
 
     /// 没试也存；没装的、没填完的不存，免得把她原来那份换成用不了的。

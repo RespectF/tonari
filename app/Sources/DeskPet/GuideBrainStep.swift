@@ -2,7 +2,7 @@ import AppKit
 import PetCore
 import SwiftUI
 
-/// 选她靠什么说话，再当场试一句。
+/// 选她靠什么说话，再当场测一下通不通。
 struct BrainStep: View {
     private static let fieldsID = "fields"
     /// 放不下时底边淡出，看得出下面还有
@@ -47,19 +47,25 @@ struct BrainStep: View {
 
     private var trial: some View {
         HStack(alignment: .center, spacing: 10) {
-            Button(L("试一句")) { model.tryOut() }.buttonStyle(SoftButtonStyle(size: 12.5)).disabled(!model.canTry)
+            Button(L("测试连接")) { model.tryOut() }.buttonStyle(SoftButtonStyle(size: 12.5)).disabled(model.trial == .running)
             switch model.trial {
-            case .idle: hint(L("先不接也行，以后在设置里接"))
+            case .idle:
+                // 读列表、换地址的提示也显示在这里
+                if let notice = model.settings.notice { result(notice.text, isError: notice.isError) } else { hint(L("先不接也行，以后在设置里接")) }
             case .running:
                 ProgressView().controlSize(.small)
                 hint(L("正在试…"))
+            case let .reached(count): result(L("能连上，找到 {count} 个模型。选一个，再测一次", ["count": "\(count)"]), isError: false)
             case .connected: StatusTag(text: L("连上了"))
-            case let .failed(reason):
-                Text(reason).font(Theme.font(11.5, .medium)).foregroundStyle(Theme.danger).lineLimit(3).textSelection(.enabled).help(reason)
+            case let .failed(reason): result(reason, isError: true)
             }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 30)
+    }
+
+    private func result(_ text: String, isError: Bool) -> some View {
+        Text(text).font(Theme.font(11.5, .medium)).foregroundStyle(isError ? Theme.danger : Theme.ink).lineLimit(3).textSelection(.enabled).help(text)
     }
 
     private func hint(_ text: String) -> some View { Text(text).font(Theme.font(11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
