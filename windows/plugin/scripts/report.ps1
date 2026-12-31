@@ -1,7 +1,7 @@
 ﻿# 插件 hook：把当前会话的状态写成一个小文件，桌宠读它来提醒你。
-# 只记项目文件夹名和状态，不记对话内容；任何情况都以 0 退出且不输出，绝不影响 Claude Code。
+# Claude Code 和 Codex 共用。只记项目文件夹名和状态，不记对话内容；任何情况都以 0 退出且不输出，绝不影响它们本身。
 # 动作：started 会话开始 | prompt 你发话 | waiting 等你 | progress 工具跑完 | done 本轮结束 | ended 会话关闭
-param([string]$Action)
+param([string]$Action, [string]$Source = 'claude-code')
 
 $WaitingGrace = 5      # 秒：等你确认时，别的工具跑完不算你处理过了
 $LockTimeout = 3000    # 毫秒
@@ -42,7 +42,7 @@ function Update-Status([string]$File, $Hook, [double]$Now) {
     if (Test-Outdated $old $Hook $agent $Now) { return }
     $state = if ($Action -in 'prompt', 'progress') { 'working' } else { $Action }
     $started = if ($Action -eq 'prompt') { $Now } elseif ($old) { $old.turn_started_at } else { $null }
-    $status = [ordered]@{ session_id = $Hook.session_id; source = 'claude-code'; state = $state; project = Get-Project $Hook.cwd; updated_at = $Now; turn_started_at = $started }
+    $status = [ordered]@{ session_id = $Hook.session_id; source = $Source; state = $state; project = Get-Project $Hook.cwd; updated_at = $Now; turn_started_at = $started }
     if ($Action -eq 'waiting') { $status.waiting_tool = $Hook.tool_name; $status.waiting_agent = $agent }
     Write-Status $File $status
 }
@@ -50,6 +50,7 @@ function Update-Status([string]$File, $Hook, [double]$Now) {
 try {
     if ($env:DESKPET_CHILD) { exit 0 }    # 桌宠自己的聊天进程
     if ($Action -notin 'started', 'prompt', 'waiting', 'progress', 'done', 'ended') { exit 0 }
+    if ($Source -notin 'claude-code', 'codex') { exit 0 }
     $now = Get-Seconds (Get-Process -Id $PID).StartTime
     $reader = New-Object IO.StreamReader ([Console]::OpenStandardInput()), (New-Object Text.UTF8Encoding $false)
     $data = $reader.ReadToEnd() | ConvertFrom-Json

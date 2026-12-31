@@ -169,9 +169,6 @@
   "连不上这个接口，检查一下网络和地址": "連不上這個 API，檢查一下網路和網址",
   "[密钥]": "[金鑰]",
   "没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置": "找不到 claude.exe。先裝好 Claude Code，或到設定裡填它的位置",
-  "Claude Code 没启动起来：{reason}": "Claude Code 沒能啟動：{reason}",
-  "Claude Code 中途退出了，再试一次": "Claude Code 中途關掉了，再試一次",
-  "Claude Code 已经退出，再试一次": "Claude Code 已經關掉了，再試一次",
   "等太久没有回音，再试一次": "等太久都沒回音，再試一次",
   "Claude Code 还没登录。打开终端运行一次 claude，登录好再试": "Claude Code 還沒登入。打開終端機執行一次 claude，登入好再試",
   "选一张透明底的人物图": "選一張透明背景的人物圖",
@@ -388,8 +385,6 @@
   "接上你的编程助手": "接上你的程式助手",
   "只往本机写项目文件夹名和状态，不记对话内容。": "只在本機寫下專案資料夾名稱和狀態，不記對話內容。",
   "想自己来": "想自己來",
-  "把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 deepseek 就是接 DeepSeek Harness。": "把指令貼到 PowerShell 或命令提示字元裡執行，結尾換成 deepseek 就是接 DeepSeek Harness。",
-  "Codex 的提醒目前只有 Mac 版能接。": "Codex 的提醒目前只有 Mac 版能接。",
   "你好，我是{name}。点我聊天，拖我换位置": "你好，我是{name}。點我聊天，拖著我可以換位置",
   "「{project}」跑完啦，用了{duration}": "「{project}」跑完囉，用了 {duration}",
   "搞定！「{project}」等你验收，{duration}": "搞定！「{project}」等你驗收，{duration}",
@@ -576,5 +571,12 @@
   "运行快捷指令": "執行捷徑",
   "正在看快捷指令…": "正在看捷徑…",
   "正在写备忘录…": "正在寫備忘錄…",
-  "正在运行「{name}」…": "正在執行「{name}」…"
+  "正在运行「{name}」…": "正在執行「{name}」…",
+  "{name} 没启动起来：{reason}": "{name} 沒能啟動：{reason}",
+  "{name} 中途退出了，再试一次": "{name} 中途關掉了，再試一次",
+  "{name} 已经退出，再试一次": "{name} 已經關掉了，再試一次",
+  "没找到 codex.exe。先装好 Codex，或在设置里填它的位置": "找不到 codex.exe。先裝好 Codex，或到設定裡填它的位置",
+  "Codex 还没登录。打开 ChatGPT 桌面版，或在终端运行一次 codex，登录好再试": "Codex 還沒登入。打開 ChatGPT 桌面版，或在終端機執行一次 codex，登入好再試",
+  "自动寻找 codex.exe": "自動尋找 codex.exe",
+  "把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 codex 或 deepseek，就是接 Codex 或 DeepSeek Harness。": "把指令貼到 PowerShell 或命令提示字元裡執行，結尾換成 codex 或 deepseek，就是接 Codex 或 DeepSeek Harness。"
 }

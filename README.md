@@ -37,8 +37,8 @@
 | 换装、过节特效、躲在屏幕边、摸头、晃晕、久坐和熬夜提醒 | ✓ | ✓ |
 | 接自己的模型 API | ✓ | ✓ |
 | 用本机的 Claude Code 聊天 | ✓ | ✓ |
-| 用本机的 Codex 聊天 | ✓ | 还没有，小缇要接自己的模型 API |
-| 编程助手的工作提醒 | Claude Code、Codex、DeepSeek Harness | Claude Code、DeepSeek Harness（Harness 还没在真的 Windows 上试过） |
+| 用本机的 Codex 聊天 | ✓ | ✓（还没用真的 ChatGPT 账号试过） |
+| 编程助手的工作提醒 | Claude Code、Codex、DeepSeek Harness | 同左（Harness 还没在真的 Windows 上试过） |
 | 看一眼、惦记你 | ✓ | ✓ |
 | 看文件 | 图片、PDF、Word、RTF、纯文本 | 图片、PDF、Word（.docx）、纯文本 |
 | 动手帮忙 | 笔记和待办写进系统的备忘录、提醒事项，能运行快捷指令 | 笔记和待办写成「文档\邻桌笔记」里的文本文件，没有快捷指令 |
@@ -128,11 +128,11 @@
 2. 安装包没有做付费的代码签名，系统会弹出蓝色的「Windows 已保护你的电脑」。点「更多信息」，再点「仍要运行」。
 3. 按提示装完，她会出现在桌面右下角。只给当前账户安装，不需要管理员权限。
 
-第一次打开会有引导，跟着走就行。装了 [Claude Code](https://code.claude.com/docs) 并登录过的，小克直接能聊；没有就选「自己的模型 API」，填接口地址和密钥。
+第一次打开会有引导，跟着走就行。装了 [Claude Code](https://code.claude.com/docs) 或 Codex（ChatGPT 桌面版自带）并登录过的，直接能聊；没有就选「自己的模型 API」，填接口地址和密钥。
 
 更新时下载新的直接装，会覆盖旧的，聊天记录和设置都在。想让她开机自己出来，在「设置 → 日常」里打开。
 
-编程助手没在引导里接的，以后右键她 →「设置 → 工作提醒」，点「接上」。Claude Code 新开的会话生效，DeepSeek Harness 几秒后生效。
+编程助手没在引导里接的，以后右键她 →「设置 → 工作提醒」，点「接上」。Claude Code 新开的会话生效，Codex 还要[信任一次](#接上编程助手要注意的)，DeepSeek Harness 几秒后生效。
 
 ### Mac：自己编译
 
@@ -167,6 +167,8 @@ cd tonari
 ```bash
 ./scripts/connect.sh deepseek
 ```
+
+### 接上编程助手要注意的
 
 接没接上，看「设置 → 工作提醒」里最近一次收到消息的时间。
 
@@ -249,7 +251,7 @@ npm --prefix windows test
 
 装上以后的完整试跑在 `windows/test/e2e/`，只在 Windows 上跑。推送后 [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) 会在真正的 Windows 上打安装包，装上试跑一遍，再把安装包和截图放在那次运行的 Artifacts 里。
 
-发版时 `scripts/bundle.sh`、`.claude-plugin/plugin.json`、`windows/package.json`、`windows/plugin/.claude-plugin/plugin.json` 四处的版本号要一致。Mac 的下载包用 `./scripts/release.sh` 打。
+发版时 `scripts/bundle.sh`、`.claude-plugin/plugin.json`、`windows/package.json`、`windows/plugin` 里的两个 `plugin.json` 五处的版本号要一致。Mac 的下载包用 `./scripts/release.sh` 打。
 
 ## 卸载
 

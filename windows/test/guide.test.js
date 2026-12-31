@@ -40,12 +40,13 @@ test('引导走完打个招呼，知道名字就叫名字', () => {
 
 test('看得出编程助手装没装、接没接', () => {
   const home = place()
-  assert.deepEqual(make(home).connectors.look().map((app) => [app.id, app.isInstalled, app.isConnected]), [['claude', false, false], ['deepseek', false, false]])
+  assert.deepEqual(make(home).connectors.look().map((app) => [app.id, app.isInstalled, app.isConnected]), [['claude', false, false], ['codex', false, false], ['deepseek', false, false]])
   fs.mkdirSync(path.join(home, '.dsh'))
   fs.mkdirSync(path.join(home, '.claude', 'plugins'), { recursive: true })
   fs.writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'desk-pet@opc-local': [{}] } }))
   fs.writeFileSync(path.join(home, '.dsh', 'cordis.patch.yml'), "- insert:\n    - {id: desk-pet-status, name: 'C:\\a.mjs'}\n")
-  assert.deepEqual(make(home).connectors.look().map((app) => [app.isInstalled, app.isConnected]), [[false, true], [true, true]])
+  fs.mkdirSync(path.join(home, '.codex', 'plugins', 'cache', 'opc-local', 'desk-pet'), { recursive: true })
+  assert.deepEqual(make(home).connectors.look().map((app) => [app.isInstalled, app.isConnected]), [[false, true], [false, true], [true, true]])
   fs.writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), '坏了')
   assert.equal(make(home).connectors.look()[0].isConnected, false)
 })
@@ -53,6 +54,7 @@ test('看得出编程助手装没装、接没接', () => {
 test('接不上时说清楚原因，不认识的名字不会去跑', async () => {
   const home = place()
   await assert.rejects(make(home, 3).connectors.join('claude'), /没找到 Claude Code/)
+  await assert.rejects(make(home, 3).connectors.join('codex'), /没找到 Codex/)
   await assert.rejects(make(home, 5).connectors.join('deepseek'), /DeepSeek Harness 的设置文件和预期不同/)
   const { connectors, logs } = make(home, 4, '乱码\uFFFD abc\nMarketplace is blocked by policy\n\u6CA1\u88C5\u4E0A')
   await assert.rejects(connectors.join('claude'), /没接上：Marketplace is blocked by policy/)

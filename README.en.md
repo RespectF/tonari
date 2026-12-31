@@ -37,8 +37,8 @@ Both versions have the same characters, art and personalities, and most of the s
 | Outfits, holiday effects, hiding at the edge, head pats, dizziness, break and late-night reminders | ✓ | ✓ |
 | Your own model API | ✓ | ✓ |
 | Chat through Claude Code on your computer | ✓ | ✓ |
-| Chat through Codex on your computer | ✓ | Not yet; give Xiaoti a model API instead |
-| Work alerts | Claude Code, Codex, DeepSeek Harness | Claude Code, DeepSeek Harness (not yet tried on Harness for Windows) |
+| Chat through Codex on your computer | ✓ | ✓ (not yet tried with a real ChatGPT account) |
+| Work alerts | Claude Code, Codex, DeepSeek Harness | Same (not yet tried on Harness for Windows) |
 | Looking at your screen, following up on plans | ✓ | ✓ |
 | Reading files | Images, PDF, Word, RTF, plain text | Images, PDF, Word (.docx), plain text |
 | Doing things for you | Notes and to-dos go to Apple Notes and Reminders; can run shortcuts | Notes and to-dos are text files in `Documents\Linzhuo Notes`; no shortcuts |
@@ -128,11 +128,11 @@ Needs 64-bit Windows 10 or 11.
 2. The installer has no paid code signature, so Windows shows a blue "Windows protected your PC" screen. Click More info, then Run anyway.
 3. Follow the installer. She appears at the bottom right of your desktop. It installs for the current user only and needs no administrator rights.
 
-A guide opens on first launch. If [Claude Code](https://code.claude.com/docs) is installed and signed in, Xiaoke works right away. Otherwise choose Your own model API and enter the address and key.
+A guide opens on first launch. If [Claude Code](https://code.claude.com/docs) or Codex (ships with the ChatGPT desktop app) is installed and signed in, she can talk right away. Otherwise choose Your own model API and enter the address and key.
 
 To update, run the new installer over the old version. Your chats and settings stay. To start her with Windows, turn on Open at startup under Settings → Everyday.
 
-If you skipped the coding assistants in the guide, right-click her → Settings → Work alerts and click Connect. Claude Code picks it up in new sessions, DeepSeek Harness within a few seconds.
+If you skipped the coding assistants in the guide, right-click her → Settings → Work alerts and click Connect. Claude Code picks it up in new sessions, Codex needs you to [trust it once](#after-connecting), and DeepSeek Harness picks it up within a few seconds.
 
 ### Mac: build it yourself
 
@@ -165,6 +165,8 @@ Keep the folder where it is: the work alerts use scripts inside it. Connect your
 ```bash
 ./scripts/connect.sh deepseek
 ```
+
+### After connecting
 
 Settings → Work alerts shows when she last heard from them.
 
@@ -247,7 +249,7 @@ npm --prefix windows test
 
 The full try-out of the installed app is in `windows/test/e2e/` and runs only on Windows. After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
 
-For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and `windows/plugin/.claude-plugin/plugin.json`. Build the Mac download with `./scripts/release.sh`.
+For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and both `plugin.json` files in `windows/plugin`. Build the Mac download with `./scripts/release.sh`.
 
 ## Uninstall
 

@@ -12,7 +12,7 @@ public struct CodexSession: Sendable {
     }
 
     private enum RequestID {
-        static let hello = 0, config = 1, models = 2, start = 3, tools = 4, firstTurn = 10
+        static let hello = 0, config = 1, models = 2, start = 3, tools = 4, account = 5, firstTurn = 10
     }
 
     /// 只留代码里调用我们自己工具所需的部分，其余能动电脑、上网、派生代理的都关掉
@@ -45,6 +45,7 @@ public struct CodexSession: Sendable {
                 "clientInfo": ["name": "desk_pet", "title": "Desk Pet", "version": "1.0.0"], "capabilities": ["experimentalApi": true],
             ] as [String: Any]]),
             Self.line(["method": "initialized", "params": [String: Any]()]),
+            Self.line(["method": "account/read", "id": RequestID.account, "params": [String: Any]()]),
             Self.line(["method": "config/read", "id": RequestID.config, "params": [String: Any]()]),
             Self.line(["method": "model/list", "id": RequestID.models, "params": [String: Any]()]),
         ]
@@ -89,6 +90,7 @@ public struct CodexSession: Sendable {
 
     private mutating func readingReply(_ root: [String: Any]) -> ChatStep {
         guard let id = root["id"] as? Int else { return ChatStep() }
+        if id == RequestID.account { return checkAccount(root["result"] as? [String: Any] ?? [:]) }
         if let error = root["error"] as? [String: Any] {
             return .refuse(L("Codex 没接上：{reason}", ["reason": String((error["message"] as? String ?? L("未知原因")).prefix(200))]))
         }
@@ -107,6 +109,12 @@ public struct CodexSession: Sendable {
         case RequestID.tools: return checkTools(result)
         default: return ChatStep()
         }
+    }
+
+    /// 没登录就直接说，不然它会反复重连十几秒才报错。旧版问不出来，照常往下走
+    private func checkAccount(_ result: [String: Any]) -> ChatStep {
+        guard result["requiresOpenaiAuth"] as? Bool == true, !(result["account"] is [String: Any]) else { return ChatStep() }
+        return .refuse(L("Codex 还没登录。打开 ChatGPT 桌面版，或在终端运行一次 codex，登录好再试"))
     }
 
     private func startThreadIfReady() -> ChatStep {

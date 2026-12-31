@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { CHARACTER_IDS, sheetWith, tidyConfig, windowsBrain } from '../core/config.js'
+import { CHARACTER_IDS, sheetWith, tidyBrain, tidyConfig } from '../core/config.js'
 import { diaryTitle } from '../core/days.js'
 import { isTodays } from '../core/diary.js'
 import { OUT, cameOut, isDocked, observe, tuckedAt } from '../core/dock.js'
@@ -197,7 +197,7 @@ export class PetController extends EventEmitter {
   /** 加一个自己的形象，返回编号；`png` 是处理好的透明底图片，`brain` 是先用着的模型 */
   addPerson({ png, name, brain }) {
     const id = this.people.add({ png, name })
-    this.#saveConfig({ changes: { ...this.config.changes, [id]: { brain: windowsBrain(brain) } } })
+    this.#saveConfig({ changes: { ...this.config.changes, [id]: { brain: tidyBrain(brain) } } })
     this.recheck()
     this.emit('people')
     return id
@@ -407,7 +407,7 @@ export class PetController extends EventEmitter {
     this.#comeOut()
     this.#setBubble({ mode: 'chat', isQuiet })
     // 先把对话准备好，发第一句时不用等；准备不了等发的时候再说
-    if (this.sheet.brain.kind === 'claude-code' && !this.isReplying) try { this.chat.ready() } catch (error) { this.chat.say({ text: error.message, isError: true }) }
+    if (this.sheet.brain.kind !== 'api' && !this.isReplying) try { this.chat.ready() } catch (error) { this.chat.say({ text: error.message, isError: true }) }
   }
 
   openDiary() {

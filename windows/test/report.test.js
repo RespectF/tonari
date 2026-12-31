@@ -13,8 +13,8 @@ const onWindows = { skip: process.platform === 'win32' ? false : '只能在 Wind
 const event = { session_id: 's-1', cwd: 'C:\\Users\\me\\我的 项目\\', prompt: '绝密内容' }
 const tool = (tool_name, more = {}) => ({ session_id: 's-1', cwd: 'C:\\x\\OPC', tool_name, ...more })
 
-function start(home, action, env = {}) {
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, action], { env: { ...process.env, DESKPET_HOME: home, ...env } })
+function start(home, action, env = {}, source = []) {
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, action, ...source], { env: { ...process.env, DESKPET_HOME: home, ...env } })
   let output = ''
   child.stdout.on('data', (chunk) => { output += chunk })
   child.stderr.on('data', (chunk) => { output += chunk })
@@ -45,6 +45,23 @@ test('上报：只记文件夹名和状态，不输出、不落盘对话', onWin
   assert.equal(JSON.parse(saved(home)).turn_started_at, status.turnStartedAt)
   await report(home, 'ended', event)
   assert.deepEqual(fs.readdirSync(path.join(home, 'sessions')), [])
+})
+
+test('上报：Codex 的也认，不认识的来源不记', onWindows, async () => {
+  const home = temporary()
+  await start(home, 'prompt', {}, ['乱写']).finish(event)
+  assert.ok(!fs.existsSync(path.join(home, 'sessions')))
+  await start(home, 'waiting', {}, ['codex']).finish(event)
+  assert.deepEqual([parseStatus(saved(home)).source, state(home)], ['codex', 'waiting'])
+})
+
+test('Codex 插件：版本和 Claude Code 那份一样，提到的动作脚本都认', () => {
+  const read = (...parts) => JSON.parse(fs.readFileSync(path.join(plugin, ...parts), 'utf8'))
+  const manifest = read('.codex-plugin', 'plugin.json')
+  assert.equal(manifest.version, read('.claude-plugin', 'plugin.json').version)
+  const commands = Object.values(read(...manifest.hooks.split('/').slice(1)).hooks).flat().flatMap((group) => group.hooks).map((hook) => hook.command)
+  assert.equal(commands.length, 7)
+  for (const command of commands) assert.match(command, /-File "\$\{PLUGIN_ROOT\}\\scripts\\report\.ps1" (started|prompt|waiting|progress|done|ended) codex$/)
 })
 
 test('上报：别的工具跑完不冲掉“等你确认”', onWindows, async () => {

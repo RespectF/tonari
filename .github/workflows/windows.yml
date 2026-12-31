@@ -57,8 +57,8 @@ jobs:
           if (-not $exe.VersionInfo.ProductVersion.StartsWith($version)) { throw '没有换成新版' }
           "LINZHUO_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
           "LINZHUO_PLUGIN=$($exe.DirectoryName)\resources\Plugin" >> $env:GITHUB_ENV
-      - name: 装上 Claude Code
-        run: npm install -g @anthropic-ai/claude-code
+      - name: 装上 Claude Code 和 Codex
+        run: npm install -g @anthropic-ai/claude-code @openai/codex
       - name: 试跑
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -73,6 +73,9 @@ jobs:
       - name: 用真的 Claude Code 验证插件
         if: ${{ !cancelled() && env.LINZHUO_PLUGIN != '' }}
         run: node test/e2e/claude.js
+      - name: 用真的 Codex 试聊天和插件
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: node test/e2e/codex.js
       - name: 卸载
         if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
         run: |

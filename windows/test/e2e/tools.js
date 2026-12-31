@@ -86,3 +86,17 @@ function claudeMessage(block, delta, stop_reason) {
 /** 假 Claude 接口的两种回复：说一句话、请求一个工具 */
 export const claudeSays = (text) => claudeMessage({ type: 'text', text: '' }, { type: 'text_delta', text }, 'end_turn')
 export const claudeUses = (name, input) => claudeMessage({ type: 'tool_use', id: 'toolu_test', name, input: {} }, { type: 'input_json_delta', partial_json: JSON.stringify(input) }, 'tool_use')
+
+/** 假 Codex 模型的两种回复，走 Responses 接口 */
+function codexMessage(item, deltas = []) {
+  const usage = { input_tokens: 1, input_tokens_details: null, output_tokens: 1, output_tokens_details: null, total_tokens: 2 }
+  return sse([
+    { type: 'response.created', response: { id: 'resp_test' } }, { type: 'response.output_item.added', output_index: 0, item: item.type === 'message' ? { ...item, content: [] } : item },
+    ...deltas.map((delta) => ({ type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta })),
+    { type: 'response.output_item.done', output_index: 0, item }, { type: 'response.completed', response: { id: 'resp_test', usage } },
+  ])
+}
+export const codexSays = (text) => codexMessage({ type: 'message', role: 'assistant', id: 'msg_test', content: [{ type: 'output_text', text }] }, [...text])
+export const codexUses = (name, args) => codexMessage({ type: 'function_call', id: 'fc_test', call_id: 'call_test', name, arguments: JSON.stringify(args) })
+/** 写一份指向假服务的 Codex 设置，不碰真的账号 */
+export const codexConfig = (base) => `model = "fake"\nmodel_provider = "fake"\n[model_providers.fake]\nname = "fake"\nbase_url = "${base}/v1"\nwire_api = "responses"\n`

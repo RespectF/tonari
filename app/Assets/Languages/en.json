@@ -169,9 +169,6 @@
   "连不上这个接口，检查一下网络和地址": "Can’t reach this API. Check your connection and the base URL.",
   "[密钥]": "[API key]",
   "没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置": "Couldn’t find claude.exe. Install Claude Code first, or enter its location in Settings.",
-  "Claude Code 没启动起来：{reason}": "Claude Code didn’t start: {reason}",
-  "Claude Code 中途退出了，再试一次": "Claude Code quit partway through. Try again.",
-  "Claude Code 已经退出，再试一次": "Claude Code has quit. Try again.",
   "等太久没有回音，再试一次": "No response for too long. Try again.",
   "Claude Code 还没登录。打开终端运行一次 claude，登录好再试": "Claude Code isn’t signed in yet. Open a terminal, run claude once and sign in, then try again.",
   "选一张透明底的人物图": "Choose a character image with a transparent background",
@@ -388,8 +385,6 @@
   "接上你的编程助手": "Connect your coding assistant",
   "只往本机写项目文件夹名和状态，不记对话内容。": "Only the project folder name and status are written to this computer. Conversations aren’t recorded.",
   "想自己来": "Do it yourself",
-  "把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 deepseek 就是接 DeepSeek Harness。": "Paste the command into PowerShell or Command Prompt and run it. To connect DeepSeek Harness instead, change the last word to deepseek.",
-  "Codex 的提醒目前只有 Mac 版能接。": "For now, Codex alerts only work in the Mac version.",
   "你好，我是{name}。点我聊天，拖我换位置": "Hi, I’m {name}. Click me to chat, drag me to move me.",
   "「{project}」跑完啦，用了{duration}": "“{project}” is done. It took {duration}.",
   "搞定！「{project}」等你验收，{duration}": "All done! “{project}” took {duration} and is ready for you to check.",
@@ -576,5 +571,12 @@
   "运行快捷指令": "run a shortcut",
   "正在看快捷指令…": "Checking your shortcuts…",
   "正在写备忘录…": "Writing in Notes…",
-  "正在运行「{name}」…": "Running “{name}”…"
+  "正在运行「{name}」…": "Running “{name}”…",
+  "{name} 没启动起来：{reason}": "{name} didn’t start: {reason}",
+  "{name} 中途退出了，再试一次": "{name} quit partway through. Try again.",
+  "{name} 已经退出，再试一次": "{name} has quit. Try again.",
+  "没找到 codex.exe。先装好 Codex，或在设置里填它的位置": "Couldn’t find codex.exe. Install Codex first, or enter its location in Settings.",
+  "Codex 还没登录。打开 ChatGPT 桌面版，或在终端运行一次 codex，登录好再试": "Codex isn’t signed in yet. Open the ChatGPT desktop app, or run codex once in a terminal, sign in, then try again.",
+  "自动寻找 codex.exe": "Find codex.exe automatically",
+  "把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 codex 或 deepseek，就是接 Codex 或 DeepSeek Harness。": "Paste the command into PowerShell or Command Prompt and run it. To connect Codex or DeepSeek Harness instead, change the last word to codex or deepseek."
 }

@@ -6,7 +6,11 @@ import { el } from './icons.js'
 
 const [she, page] = ['she', 'step'].map((id) => document.getElementById(id))
 const { send, on } = window.desk
-const HOW_TO_INSTALL = 'https://code.claude.com/docs/en/setup'
+/** 用本机程序聊天的两种，装了哪个先用哪个 */
+const LOCAL = {
+  'claude-code': { app: 'claude', title: 'Claude Code', detail: msg('用这台电脑上登录好的 Claude Code，走订阅额度，不用填密钥'), help: 'https://code.claude.com/docs/en/setup' },
+  codex: { app: 'codex', title: 'Codex', detail: msg('用这台电脑上登录好的 Codex，走 ChatGPT 额度，不用填密钥'), help: 'https://openai.com/codex/' },
+}
 const BREAK_MINUTES = 50
 
 let at = 0
@@ -28,12 +32,12 @@ const STEPS = [
 ]
 
 const person = () => data.people.find((item) => item.id === data.config.character)
-const claude = () => apps.find((app) => app.id === 'claude')
+const isInstalled = (kind) => apps.some((app) => app.id === LOCAL[kind]?.app && app.isInstalled)
 const update = (changes) => call('settings:update', changes)
 
 /** 她预设的那种装了就用它；没装就看有没有现成的，都没有就填接口 */
 function startingForm({ id, brain, hasKey }) {
-  const kind = brain.kind === 'claude-code' && !claude()?.isInstalled ? 'api' : brain.kind
+  const kind = brain.kind === 'api' || isInstalled(brain.kind) ? brain.kind : Object.keys(LOCAL).find(isInstalled) ?? 'api'
   return { id, brain: kind === brain.kind ? { ...brain } : blankBrain(kind), key: '', hasKey: kind === brain.kind && hasKey }
 }
 
@@ -126,7 +130,6 @@ function giveBrain() {
   const tell = (text, look = false) => { say.textContent = text; say.className = `say${look === true ? ' bad' : look ? ` ${look}` : ''}` }
   const way = (kind, title, detail, state) => el('button', { class: 'way', role: 'radio', 'aria-checked': form.brain.kind === kind, onclick: () => { switchKind(form, kind); draw() } },
     el('span', { class: 'text' }, el('b', {}, title), el('small', {}, detail)), state)
-  const isInstalled = claude()?.isInstalled
   const isAPI = form.brain.kind === 'api'
   const button = el('button', { class: 'soft', onclick: async () => {
     if (isAPI && form.brain.baseURL.trim() && !canReach(form)) { tell(t('先填上密钥，再测试'), true); return }
@@ -145,10 +148,10 @@ function giveBrain() {
   } }, t('测试连接'))
   return [
     el('div', { class: 'ways', role: 'radiogroup' },
-      way('claude-code', 'Claude Code', t('用这台电脑上登录好的 Claude Code，走订阅额度，不用填密钥'), el('span', { class: `state${isInstalled ? ' on' : ''}` }, isInstalled ? t('已装好') : t('没找到'))),
+      ...Object.entries(LOCAL).map(([kind, { title, detail }]) => way(kind, title, t(detail), el('span', { class: `state${isInstalled(kind) ? ' on' : ''}` }, isInstalled(kind) ? t('已装好') : t('没找到')))),
       way('api', t('自己的模型 API'), t('填接口地址和密钥。DeepSeek、OpenAI、Kimi、本机 Ollama 都行'))),
     isAPI && el('div', { class: 'more' }, ...group(null, ...apiFields(form, data.providers, draw, tell, modelAt))),
-    !isAPI && !isInstalled && foot(t('装好、登录一次就能用。'), ' ', el('button', { class: 'link', onclick: () => send('link:open', HOW_TO_INSTALL) }, t('怎么安装'))),
+    !isAPI && !isInstalled(form.brain.kind) && foot(t('装好、登录一次就能用。'), ' ', el('button', { class: 'link', onclick: () => send('link:open', LOCAL[form.brain.kind].help) }, t('怎么安装'))),
     el('div', { class: 'trial' }, button, say),
     foot(t('先不接也行，以后在设置里接')),
   ].filter(Boolean)
@@ -157,7 +160,7 @@ function giveBrain() {
 /** 没填完就当先不接，不拦着往下走 */
 async function saveBrain() {
   const { id, brain, key } = form
-  const isUsable = brain.kind === 'claude-code' ? claude()?.isInstalled : isFilled(form)
+  const isUsable = brain.kind === 'api' ? isFilled(form) : isInstalled(brain.kind)
   if (!isUsable) return
   await call('settings:save-character', { id, form: { ...person(), brain, key } })
   form = null

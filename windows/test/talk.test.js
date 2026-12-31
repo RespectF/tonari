@@ -108,7 +108,7 @@ test('设置：写坏的项用默认值，改过的角色叠在预设上', () =>
   const config = tidyConfig({ character: '../x', height: 9999, quiet: 'yes', outfit: 'hanfu', origin: { x: 1.6, y: 2 }, edge: 'top' })
   assert.deepEqual([config.character, config.height, config.quiet, config.outfit, config.origin, config.edge], ['claude', 240, false, 'hanfu', { x: 2, y: 2 }, null])
   assert.equal(sheetWith(preset, { name: ' ' }).name, '小鲸')
-  assert.equal(sheetWith({ ...preset, brain: { kind: 'codex' } }).brain.baseURL, 'https://api.openai.com/v1')
+  assert.equal(sheetWith({ ...preset, brain: { kind: '以后新出的' } }).brain.kind, 'claude-code')
   assert.equal(sheetWith({ ...preset, brain: { kind: 'claude-code', path: 'C:\\evil.exe' } }).brain.path, '')
 })
 

@@ -3,7 +3,8 @@ import { RECALLED_MESSAGES, cleanReply } from '../core/prompt.js'
 import { isSharedNote, sharedNote } from '../core/label.js'
 import { sharedMessage } from '../core/shared.js'
 import { readJSON, writeJSON } from './files.js'
-import { Stopped, openSession } from './session.js'
+import { openSession } from './session.js'
+import { Stopped } from './stall.js'
 import { t } from '../core/lang.js'
 
 const MAX_HISTORY = 200
@@ -124,11 +125,12 @@ export class Conversation extends EventEmitter {
     return this.session
   }
 
-  /** Claude Code 走单独的工具通道，通道没开就只聊天；API 直接在对话里请求 */
+  /** Claude Code 走单独的工具通道，通道没开就只聊天；Codex 和 API 直接在对话里请求 */
   #tools(brain) {
     if (!this.canAct()) return null
-    const server = brain.kind === 'api' ? null : this.toolServer()
-    if (brain.kind !== 'api' && !server) return null
+    const needsServer = brain.kind === 'claude-code'
+    const server = needsServer ? this.toolServer() : null
+    if (needsServer && !server) return null
     const { host } = this
     const { ticket } = host
     return { server, call: (name, args) => host.call(name, args, ticket) }

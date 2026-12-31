@@ -43,24 +43,23 @@ function tidyChanges(raw) {
   return Object.fromEntries(Object.entries(raw).filter(([id, changes]) => isCharacterID(id) && changes && typeof changes === 'object'))
 }
 
-const BRAIN_KINDS = ['claude-code', 'api']
+const BRAIN_KINDS = ['claude-code', 'codex', 'api']
 
-/** Windows 版还接不了 Codex 聊天，小缇默认改用 OpenAI 接口 */
-export function windowsBrain(brain = {}) {
-  if (brain.kind === 'codex') return { kind: 'api', model: '', path: '', baseURL: 'https://api.openai.com/v1' }
+/** 逐项补全；不认识的接入方式当成 Claude Code */
+export function tidyBrain(brain = {}) {
   return { kind: BRAIN_KINDS.includes(brain.kind) ? brain.kind : 'claude-code', model: brain.model ?? '', path: brain.path ?? '', baseURL: brain.baseURL ?? '' }
 }
 
 /** 预设加上你改过的部分 */
 export function sheetWith(preset, changes = {}) {
   const text = (key) => (typeof changes[key] === 'string' && (key !== 'name' || changes.name.trim()) ? changes[key] : preset[key])
-  return { ...preset, name: text('name'), look: text('look'), persona: text('persona'), brain: windowsBrain(changes.brain ?? { ...preset.brain, path: '' }) }
+  return { ...preset, name: text('name'), look: text('look'), persona: text('persona'), brain: tidyBrain(changes.brain ?? { ...preset.brain, path: '' }) }
 }
 
 /** 形象文件夹里写的模型：只认常见的几家，免得别人给的文件夹把你的聊天和密钥引到他自己的地址 */
 function givenBrain(raw) {
-  const brain = { ...windowsBrain(raw ?? {}), path: '' }
-  return brain.kind !== 'api' || PROVIDERS.some(([, address]) => address === brain.baseURL) ? brain : windowsBrain()
+  const brain = { ...tidyBrain(raw ?? {}), path: '' }
+  return brain.kind !== 'api' || PROVIDERS.some(([, address]) => address === brain.baseURL) ? brain : tidyBrain()
 }
 
 const cut = (value, limit) => (typeof value === 'string' ? value.trim().slice(0, limit) : '')

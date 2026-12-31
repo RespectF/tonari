@@ -66,7 +66,7 @@ import Testing
     /// 走到核实那一步
     private func started(model: String = "") -> (CodexSession, ChatStep) {
         var session = CodexSession(model: model, systemPrompt: "人设", directory: "/empty", tools: true)
-        #expect(session.opening().count == 4 && session.asking("你好").isEmpty)
+        #expect(session.opening().count == 5 && session.asking("你好").isEmpty)
         #expect(read(&session, #"{"id":1,"result":{"config":{"mcp_servers":{"mono":{},"computer-use":{}}}}}"#) == ChatStep())
         let start = read(&session, #"{"id":2,"result":{"data":[{"id":"big"},{"id":"luna","isDefault":true}]}}"#)
         return (session, start)
@@ -135,6 +135,17 @@ import Testing
         #expect(read(&session, #"{"method":"item/agentMessage/delta","params":{"delta":"好"}}"#).events == [.delta("好")])
         _ = read(&session, #"{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"好的"}}}"#)
         #expect(read(&session, #"{"method":"turn/completed","params":{"turn":{"status":"completed"}}}"#).events == [.finished("好的")])
+    }
+
+    @Test func saysWhenNotSignedIn() {
+        let (session, _) = started()
+        func reply(_ json: String) -> ChatStep { var copy = session; return read(&copy, json) }
+        let refused = reply(#"{"id":5,"result":{"account":null,"requiresOpenaiAuth":true}}"#)
+        #expect(refused.mustStop && refused.events == [.failed("Codex 还没登录。打开 ChatGPT 桌面版，或在终端运行一次 codex，登录好再试")])
+        // 用自己的服务商、已经登录、旧版没有这个，都照常
+        for fine in [#"{"id":5,"result":{"account":null,"requiresOpenaiAuth":false}}"#, #"{"id":5,"result":{"account":{"type":"chatgpt"},"requiresOpenaiAuth":true}}"#, #"{"id":5,"error":{"message":"unknown method"}}"#] {
+            #expect(reply(fine) == ChatStep())
+        }
     }
 
     @Test func passesOnFailures() {

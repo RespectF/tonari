@@ -26,6 +26,10 @@ export function parseStatus(text) {
   }
 }
 
+/** Codex 会先报「等确认」，再由它自己的自动审批放行；等几秒还没放行才当真 */
+const SETTLE_SECONDS = 3
+export const settled = (status, nowSeconds) => (status.state === 'waiting' && status.source === 'codex' && nowSeconds - status.updatedAt < SETTLE_SECONDS ? { ...status, state: 'working' } : status)
+
 export const isStale = (status, nowSeconds) => nowSeconds - status.updatedAt >= DISCARD_AFTER
 
 /** 按 Esc 打断、点了批准都不会触发 hook，久未更新的状态视为已过去 */

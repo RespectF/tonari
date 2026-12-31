@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, dialog, net, shell } from 'electron'
 import { PROVIDERS, apiBase, describeStatus, endpoint } from '../core/api.js'
-import { SIZES, SWITCHES, sheetWith, windowsBrain } from '../core/config.js'
+import { SIZES, SWITCHES, sheetWith, tidyBrain } from '../core/config.js'
 import { whenOf } from '../core/followup.js'
 import { addNote, clearNotes, removeNote, updateNote } from '../core/memory.js'
 import { OUTFITS } from '../core/outfit.js'
@@ -16,7 +16,7 @@ const text = (value, limit) => String(value ?? '').trim().slice(0, limit)
 /** 只留下和预设不同的，以后预设更新了没改过的部分能跟着变 */
 function changesFrom(preset, form) {
   const base = sheetWith(preset)
-  const next = { name: text(form.name, 20), look: text(form.look, 500), persona: text(form.persona, 4000), brain: windowsBrain(form.brain) }
+  const next = { name: text(form.name, 20), look: text(form.look, 500), persona: text(form.persona, 4000), brain: tidyBrain(form.brain) }
   const changed = Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(base[key]))
   return changed.length ? Object.fromEntries(changed) : null
 }
@@ -75,7 +75,7 @@ export function registerSettings({ controller, vault, settings, connector, parse
     },
     'settings:save-character': ({ id, form, isActive }) => {
       valid(id)
-      const brain = windowsBrain(form.brain)
+      const brain = tidyBrain(form.brain)
       if (brain.kind === 'api') apiBase(brain.baseURL)
       keepKey(brain, form.key)
       controller.reshape(id, changesFrom(people.presets[id], form))
@@ -84,7 +84,7 @@ export function registerSettings({ controller, vault, settings, connector, parse
     'settings:reset-character': (id) => { valid(id); controller.reshape(id, null) },
     'settings:try': ({ id, form }) => {
       valid(id)
-      keepKey(windowsBrain(form.brain), form.key)
+      keepKey(tidyBrain(form.brain), form.key)
       return controller.trial(id, changesFrom(people.presets[id], form) ?? {})
     },
     'settings:add-figure': () => addFigure({ controller, settings, parse }),

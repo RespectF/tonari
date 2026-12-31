@@ -1,4 +1,4 @@
-﻿# 把编程助手的工作状态接到桌宠：connect.ps1 claude | deepseek
+﻿# 把编程助手的工作状态接到桌宠：connect.ps1 claude | codex | deepseek
 # 只在你主动运行时才改动对方的配置，重复运行不会重复添加。
 # 退出码：0 接好了，2 用法不对，3 没找到对方，4 对方没让装，5 对方的设置文件看不懂、没有动。
 param([string]$Target, [string]$Tool)
@@ -15,6 +15,29 @@ function Connect-Claude {
     & $found plugin install 'desk-pet@opc-local' | Out-Host
     if ($LASTEXITCODE -ne 0) { Say '没装上，原因见上面 Claude Code 的提示' 'Not installed. See the message from Claude Code above.'; return 4 }
     Say '接好了，新开的 Claude Code 会话生效。' 'Connected. It works in new Claude Code sessions.'
+    return 0
+}
+
+# 命令行版装在固定位置；ChatGPT 桌面版带的那份按版本分文件夹，用最新的
+function Find-Codex {
+    $builds = Join-Path $env:LOCALAPPDATA 'OpenAI\Codex\bin'
+    $newest = Get-ChildItem -LiteralPath $builds -Directory -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName 'codex.exe' }
+    @($Tool, (Get-Command codex -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' }).Source, (Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin\codex.exe')) + $newest |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+}
+
+function Connect-Codex {
+    $found = Find-Codex
+    if (-not $found) { Say '没找到 codex 命令，先装 ChatGPT 桌面版或 Codex' 'Codex was not found. Install the ChatGPT desktop app or Codex first.'; return 3 }
+    & $found plugin marketplace add $root | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        # 邻桌换了安装位置，旧的那条要先去掉
+        & $found plugin marketplace remove opc-local | Out-Host
+        & $found plugin marketplace add $root | Out-Host
+    }
+    & $found plugin add 'desk-pet@opc-local' | Out-Host
+    if ($LASTEXITCODE -ne 0) { Say '没装上，原因见上面 Codex 的提示' 'Not installed. See the message from Codex above.'; return 4 }
+    Say '接好了。还差一步：在 Codex 里输入 /hooks（桌面版在「设置 → Hooks」），信任 desk-pet，否则不会生效。' 'Connected. One more step: type /hooks in Codex (desktop app: Settings > Hooks) and trust desk-pet, or it will not work.'
     return 0
 }
 
@@ -64,7 +87,8 @@ function Connect-Harness {
 
 $code = switch ($Target) {
     'claude' { Connect-Claude }
+    'codex' { Connect-Codex }
     'deepseek' { Connect-Harness }
-    default { Say '用法：connect.ps1 claude | deepseek' 'Usage: connect.ps1 claude | deepseek'; 2 }
+    default { Say '用法：connect.ps1 claude | codex | deepseek' 'Usage: connect.ps1 claude | codex | deepseek'; 2 }
 }
 exit $code

@@ -1,7 +1,7 @@
 import { el, icon } from './icons.js'
 import { apiFields, switchKind } from './api-fields.js'
 import { bar, call, field, foot, group, lead } from './form.js'
-import { t } from './i18n.js'
+import { msg, t } from './i18n.js'
 import { refresh, show } from './settings.js'
 
 let selected = null
@@ -10,11 +10,18 @@ function segments(choices, value, onpick) {
   return el('div', { class: 'segments' }, ...choices.map(([title, id]) => el('button', { 'aria-pressed': id === value, onclick: () => onpick(id) }, title)))
 }
 
+/** 用本机程序聊天的两种：模型框里的提示、自动找哪个程序、说明 */
+const LOCAL = {
+  'claude-code': ['sonnet', msg('自动寻找 claude.exe'), msg('用本机已登录的 Claude Code，走你的订阅额度，不需要密钥。')],
+  codex: [msg('留空用账号默认的'), msg('自动寻找 codex.exe'), msg('用本机已登录的 Codex（ChatGPT 桌面版自带），走你的 ChatGPT 额度，不需要密钥。')],
+}
+
 function brainFields(form, providers, rerender, tell) {
-  const kind = field(t('接入'), segments([['Claude Code', 'claude-code'], [t('自己的模型 API'), 'api']], form.brain.kind, (id) => { switchKind(form, id); rerender() }))
+  const kind = field(t('接入'), segments([['Claude Code', 'claude-code'], ['Codex', 'codex'], [t('自己的模型 API'), 'api']], form.brain.kind, (id) => { switchKind(form, id); rerender() }))
   if (form.brain.kind === 'api') return [...group(t('用什么模型说话'), kind, ...apiFields(form, providers, rerender, tell)), foot(t('支持 OpenAI 兼容接口。密钥用你的 Windows 账户加密后存在本机，只发给上面这个地址，费用由服务商向你收取。'))]
   const text = (key, placeholder) => { const input = el('input', { type: 'text', value: form.brain[key], placeholder, oninput: () => { form.brain[key] = input.value } }); return input }
-  return [...group(t('用什么模型说话'), kind, field(t('模型'), text('model', 'sonnet')), field(t('程序位置'), text('path', t('自动寻找 claude.exe')))), foot(t('用本机已登录的 Claude Code，走你的订阅额度，不需要密钥。'))]
+  const [model, program, note] = LOCAL[form.brain.kind]
+  return [...group(t('用什么模型说话'), kind, field(t('模型'), text('model', t(model))), field(t('程序位置'), text('path', t(program)))), foot(t(note))]
 }
 
 const formOf = (person) => ({ name: person.name, look: person.look, persona: person.persona, brain: { ...person.brain }, key: '', hasKey: person.hasKey })

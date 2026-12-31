@@ -1,20 +1,11 @@
-import { spawn } from 'node:child_process'
-import fs from 'node:fs'
 import { apiBase, callValues, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
-import { childEnvironment, claudeArguments, claudeCandidates, encodeUserLine, parseClaudeLine } from '../core/claude.js'
 import { toolFunctions } from '../core/tools.js'
 import { t } from '../core/lang.js'
+import { ClaudeSession, CodexSession } from './command-session.js'
+import { Stopped, stallTimer } from './stall.js'
 
-const STALL_MS = 90_000
 /** 一句话里最多来回用几轮工具，防止绕圈烧钱 */
 const MAX_ROUNDS = 6
-export class Stopped extends Error {}
-
-/** 一直没有新内容就算卡住 */
-function stallTimer(onStall, limit = STALL_MS) {
-  let timer = setTimeout(onStall, limit)
-  return { touch() { clearTimeout(timer); timer = setTimeout(onStall, limit) }, clear() { clearTimeout(timer) } }
-}
 
 /** 掐断时立刻报错。不能只靠 fetch 自己停：连接卡住时，读取可能一直等下去 */
 function orAborted(signal, work) {
@@ -126,70 +117,9 @@ class ApiSession {
   get isAlive() { return true }
 }
 
-/** 本机的 Claude Code，走订阅额度。一个进程聊一段，第一句之后就不用再等启动。 */
-class ClaudeSession {
-  constructor({ brain, system, tools = null, paths }) {
-    const program = claudeCandidates({ configured: brain.path, env: process.env }).find((file) => fs.existsSync(file))
-    if (!program) throw new Error(t('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置'))
-    this.pending = null
-    this.isAlive = true
-    this.errors = ''
-    this.child = spawn(program, claudeArguments(brain.model, system, tools?.server), {
-      cwd: paths.chatHome, env: childEnvironment(process.env, paths.chatPlugins), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-    })
-    const read = lineReader()
-    this.child.stdout.on('data', (chunk) => read(chunk).forEach((line) => this.#receive(parseClaudeLine(line))))
-    this.child.stderr.on('data', (chunk) => { this.errors = (this.errors + chunk).slice(-400) })
-    this.child.stdin.on('error', () => {})
-    this.child.on('error', (error) => this.#end(new Error(t('Claude Code 没启动起来：{reason}', { reason: error.message }))))
-    this.child.on('exit', () => this.#end(new Error(this.errors.trim() || t('Claude Code 中途退出了，再试一次'))))
-  }
+const SESSIONS = { api: ApiSession, codex: CodexSession, 'claude-code': ClaudeSession }
 
-  send(text, onDelta = () => {}, { jpeg = null } = {}) {
-    if (!this.isAlive) return Promise.reject(new Error(t('Claude Code 已经退出，再试一次')))
-    return new Promise((resolve, reject) => {
-      const timer = stallTimer(() => { this.#end(new Error(t('等太久没有回音，再试一次'))); this.child.kill() })
-      this.pending = { resolve, reject, onDelta, timer, text: '' }
-      this.child.stdin.write(encodeUserLine(text, jpeg))
-    })
-  }
-
-  #receive(event) {
-    const { pending } = this
-    if (!event || !pending) return
-    pending.timer.touch()
-    if (event.began) this.pending = { ...pending, text: '' }
-    if (event.delta) {
-      this.pending = { ...pending, text: pending.text + event.delta }
-      pending.onDelta(this.pending.text)
-    }
-    if (event.finished) this.#settle(() => pending.resolve(event.finished))
-    if (event.error) this.#settle(() => pending.reject(new Error(/login|authenticat|api key/i.test(event.error) ? t('Claude Code 还没登录。打开终端运行一次 claude，登录好再试') : event.error)))
-  }
-
-  keepAlive() { this.pending?.timer.touch() }
-
-  #settle(finish) {
-    this.pending?.timer.clear()
-    this.pending = null
-    finish()
-  }
-
-  #end(error) {
-    this.isAlive = false
-    const { pending } = this
-    if (pending) this.#settle(() => pending.reject(error))
-  }
-
-  close() {
-    const { pending } = this
-    this.isAlive = false
-    if (pending) this.#settle(() => pending.reject(new Stopped()))
-    this.child.kill()
-  }
-}
-
-export const openSession = (options) => (options.brain.kind === 'api' ? new ApiSession(options) : new ClaudeSession(options))
+export const openSession = (options) => new SESSIONS[options.brain.kind](options)
 
 /** 问一次就走，写日记和整理记忆用 */
 export async function askOnce(options, text) {

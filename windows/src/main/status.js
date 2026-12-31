@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { isStale, parseStatus } from '../core/work.js'
+import { isStale, parseStatus, settled } from '../core/work.js'
 
 /** 读目录里所有会话状态；写坏的跳过，超过一天的顺手删掉 */
 export function readStatuses(folder, nowSeconds) {
@@ -11,7 +11,7 @@ export function readStatuses(folder, nowSeconds) {
     try {
       const status = parseStatus(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
       if (!status) return []
-      if (!isStale(status, nowSeconds)) return [status]
+      if (!isStale(status, nowSeconds)) return [settled(status, nowSeconds)]
       fs.rmSync(file, { force: true })
     } catch { /* 正好在改写，下一轮再读 */ }
     return []

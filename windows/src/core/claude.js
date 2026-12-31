@@ -26,27 +26,31 @@ export function parseClaudeLine(line) {
   return root.is_error || !text ? { error: text || '没有收到回复' } : { finished: text }
 }
 
+/** 资源管理器的「复制文件地址」会带上引号 */
+export const typedPath = (raw) => (raw ?? '').trim().replace(/^"(.*)"$/, '$1')
+
+export const pathFolders = ({ PATH = '', Path = '' }) => (PATH || Path).split(';').map(typedPath).filter(Boolean)
+
 /**
  * Windows 上 claude 可能装在哪。只认真正的程序：npm 生成的 `.cmd` 要经过命令行解释器，
  * 提示词里的引号和换行会被它改掉，所以直接找包里的 `claude.exe`。
  */
 export function claudeCandidates({ configured, env }) {
-  const { USERPROFILE = '', APPDATA = '', LOCALAPPDATA = '', PATH = '', Path = '' } = env
+  const { USERPROFILE = '', APPDATA = '', LOCALAPPDATA = '' } = env
   const inPackage = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe']
-  const fromPath = (PATH || Path).split(';').filter(Boolean).flatMap((folder) => [path.win32.join(folder, 'claude.exe'), path.win32.join(folder, ...inPackage)])
+  const fromPath = pathFolders(env).flatMap((folder) => [path.win32.join(folder, 'claude.exe'), path.win32.join(folder, ...inPackage)])
   const known = [
     USERPROFILE && path.win32.join(USERPROFILE, '.local', 'bin', 'claude.exe'),
     APPDATA && path.win32.join(APPDATA, 'npm', ...inPackage),
     LOCALAPPDATA && path.win32.join(LOCALAPPDATA, 'Programs', 'claude', 'claude.exe'),
   ].filter(Boolean)
-  // 资源管理器的「复制文件地址」会带上引号
-  const chosen = (configured ?? '').trim().replace(/^"(.*)"$/, '$1')
+  const chosen = typedPath(configured)
   return chosen ? [chosen] : [...new Set([...known, ...fromPath])]
 }
 
 const PASSED = [
   'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'SYSTEMROOT', 'SYSTEMDRIVE',
-  'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'LANG', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'HOME',
+  'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'LANG', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'CODEX_HOME', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'HOME',
 ]
 
 /** 只传必要的环境变量；`DESKPET_CHILD` 让插件忽略桌宠自己的聊天进程 */

@@ -78,7 +78,7 @@ async function renderWork({ command, heard }) {
   show([...lead(t('工作提醒'), t('谁干完活了、谁在等你点头，她会告诉你。')),
     ...group(null, el('div', { class: 'line' }, el('span', { class: 'text' }, el('span', { class: `dot${heard ? ' on' : ''}` }), heard ?? t('一天内没收到过消息')))), ...group(t('接上你的编程助手'), ...rows),
     foot(t('只往本机写项目文件夹名和状态，不记对话内容。')),
-    ...group(t('想自己来'), el('div', { class: 'line' }, el('span', { class: 'code' }, `${command} claude`), copy)), foot(t('把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 deepseek 就是接 DeepSeek Harness。')), foot(t('Codex 的提醒目前只有 Mac 版能接。'))])
+    ...group(t('想自己来'), el('div', { class: 'line' }, el('span', { class: 'code' }, `${command} claude`), copy)), foot(t('把命令粘贴到 PowerShell 或命令提示符里运行，末尾换成 codex 或 deepseek，就是接 Codex 或 DeepSeek Harness。')), foot(t('装好后要在 Codex 里输入 /hooks 点一次信任，桌面版在「设置 → Hooks」。'))])
 }
 
 // 她换装、换人时会通知过来；有输入框的几页不重画，免得没保存的字丢掉
