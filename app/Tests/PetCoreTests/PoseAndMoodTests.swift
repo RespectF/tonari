@@ -12,8 +12,8 @@ import Testing
     @Test(arguments: ["claude", "chatgpt", "deepseek"])
     func everyPoseHasTransparentImageOfSameSize(character: String) throws {
         let sizes = try PetPose.allCases.map { pose -> [Int] in
-            let url = Self.poses.appending(path: "\(character)/\(pose.rawValue).png")
-            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil), "缺少 \(pose.rawValue).png")
+            let url = Self.poses.appending(path: "\(character)/\(pose.rawValue).webp")
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil), "缺少 \(pose.rawValue).webp")
             let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
             #expect([.last, .premultipliedLast, .first, .premultipliedFirst].contains(image.alphaInfo))
             return [image.width, image.height, pose.isPeeking ? 1 : 0]

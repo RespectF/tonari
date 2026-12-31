@@ -1,4 +1,4 @@
-/// 立绘的全部姿势，名字对应 `Assets/Poses/<名字>.png`。
+/// 立绘的全部姿势，名字对应 `Assets/Characters/<角色>/<名字>.webp`。
 public enum PetPose: String, CaseIterable, Sendable {
     case stand, blink, talk, think
     case type, typePause = "type-pause"

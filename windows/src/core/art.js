@@ -22,11 +22,25 @@ export function artFor(usual, worn = {}) {
   return Object.fromEntries([...POSES.map((pose) => [pose, standing(pose)]), ...PEEKS.map((pose) => [pose, usual[pose] ?? usual.peek ?? null])])
 }
 
-/** 从 PNG 开头读出宽高比；不是 PNG 或离谱时用自带角色的比例 */
-export function ratioOf(bytes, fallback = USUAL_RATIO) {
-  const isPNG = bytes?.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50
-  if (!isPNG) return fallback
+/** 认宽高要读文件开头这么多字节 */
+export const HEAD_BYTES = 30
+
+/** 图片的宽和高，认 PNG 和 WebP 的三种写法；认不出来返回 null */
+function sizeOf(bytes) {
+  if (!(bytes?.length >= 24)) return null
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const ratio = view.getUint32(16) / Math.max(1, view.getUint32(20))
-  return ratio > 0 ? Math.min(1.8, Math.max(0.2, ratio)) : fallback
+  if (view.getUint16(0) === 0x8950) return [view.getUint32(16), view.getUint32(20)]
+  if (bytes.length < HEAD_BYTES || view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57454250) return null
+  const kind = String.fromCharCode(...bytes.subarray(12, 16))
+  const small = (at) => view.getUint16(at, true) + bytes[at + 2] * 65536 + 1
+  if (kind === 'VP8X') return [small(24), small(27)]
+  if (kind === 'VP8 ') return [view.getUint16(26, true) & 0x3FFF, view.getUint16(28, true) & 0x3FFF]
+  const packed = view.getUint32(21, true)
+  return kind === 'VP8L' ? [(packed & 0x3FFF) + 1, ((packed >>> 14) & 0x3FFF) + 1] : null
+}
+
+/** 从图片开头读出宽高比；认不出来或离谱时用自带角色的比例 */
+export function ratioOf(bytes, fallback = USUAL_RATIO) {
+  const [width, height] = sizeOf(bytes) ?? [0, 0]
+  return width > 0 && height > 0 ? Math.min(1.8, Math.max(0.2, width / height)) : fallback
 }

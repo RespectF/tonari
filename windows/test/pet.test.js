@@ -20,7 +20,7 @@ test('每个状态用到的立绘三个角色都有', () => {
     assert.ok(PEEKS.includes(dockedPose(mood, tick)), mood)
   }
   for (const id of ['claude', 'chatgpt', 'deepseek']) {
-    for (const pose of [...POSES, ...PEEKS]) assert.ok(existsSync(new URL(`${id}/${pose}.png`, art)), `${id}/${pose}`)
+    for (const pose of [...POSES, ...PEEKS]) assert.ok(existsSync(new URL(`${id}/${pose}.webp`, art)), `${id}/${pose}`)
     for (const outfit of Object.keys(OUTFITS)) for (const pose of POSES) {
       assert.ok([pose, OUTFIT_SUBSTITUTES[pose], 'stand'].filter(Boolean).some((name) => existsSync(new URL(`${id}/outfits/${outfit}/${name}.webp`, art))))
     }

@@ -257,7 +257,7 @@ await step('真的 Claude Code 能用上她的工具，不带上你自己的设�
 })
 
 await step('用自己的图：选图、换上桌、躲到边上，再删掉', async () => {
-  const source = path.join(path.dirname(executablePath), 'resources', 'Characters', 'deepseek', 'cheer.png')
+  const source = path.join(path.dirname(executablePath), 'resources', 'Characters', 'deepseek', 'cheer.webp')
   await app.evaluate(({ dialog, shell }, file) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
     globalThis.trash = shell.trashItem

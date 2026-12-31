@@ -27,6 +27,9 @@ const paths = makePaths(root)
 const log = makeLog(paths.log)
 
 app.setAppUserModelId('local.desk-pet')
+// 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件
+app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU')
+app.commandLine.appendSwitch('disable-dawn-features', 'use_dxc')
 app.setPath('userData', path.join(root, 'browser'))
 protocol.registerSchemesAsPrivileged([{ scheme: 'pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 

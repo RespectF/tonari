@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { test } from 'node:test'
 import { deflateRawSync } from 'node:zlib'
 import { joinCalls, parseSSE, callValues, replyMessage } from '../src/core/api.js'
@@ -163,6 +164,8 @@ test('自己的形象：缺的动作用相近的，设定逐项检查', () => {
   assert.deepEqual([worn.wave, worn.type, worn['peek-work']], ['w/cheer', 'w/stand', 'peek.png'])
   const png = Buffer.alloc(24); png.set([0x89, 0x50]); png.writeUInt32BE(300, 16); png.writeUInt32BE(600, 20)
   assert.deepEqual([ratioOf(png), ratioOf(Buffer.from('RIFF')), ratioOf(undefined)], [0.5, 600 / 775, 600 / 775])
+  const head = (id, name) => fs.readFileSync(new URL(`../../app/Assets/Characters/${id}/${name}.webp`, import.meta.url)).subarray(0, 30)
+  assert.deepEqual([ratioOf(head('claude', 'stand')), ratioOf(head('claude', 'peek'))], [600 / 775, 277 / 550])
   const sheet = tidySheet({ name: ' 阿橘 ', accent: 'red;}', brain: { kind: 'claude-code', path: 'C:\\evil.exe' }, lines: { greeting: ['喵', 3], bad: 'x' } })
   assert.deepEqual([sheet.name, sheet.accent, sheet.brain.path, sheet.lines], ['阿橘', '#D97757', '', { greeting: ['喵'], bad: [] }])
   assert.deepEqual([tidySheet({}), tidySheet(null)], [null, null])

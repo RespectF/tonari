@@ -17,6 +17,9 @@ swift build -c release --arch arm64 --arch x86_64 --package-path "$root/app" --s
   || { tail -20 "$work/build.log" >&2; exit 1; }
 binary="$(swift build -c release --arch arm64 --arch x86_64 --package-path "$root/app" --scratch-path "$work/build" --show-bin-path)/DeskPet"
 
+# 去掉只有调试才用的符号，程序小一半
+strip -rSTx "$binary" 2>/dev/null
+
 app="$work/邻桌.app"
 assemble_app "$app" "$binary" "$root/app/Assets"
 plugin="$app/Contents/Resources/Plugin"

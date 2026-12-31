@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { HALF, artFor, posesIn, ratioOf } from '../core/art.js'
+import { HALF, HEAD_BYTES, artFor, posesIn, ratioOf } from '../core/art.js'
 import { CHARACTER_IDS, isCharacterID, tidySheet } from '../core/config.js'
 import { OUTFITS } from '../core/outfit.js'
 import { writeJSON } from './files.js'
@@ -55,9 +55,9 @@ export class People {
 
   #ratio(id, url) {
     const file = path.join(this.folder(id), path.posix.basename(url.split('?')[0]))
-    const head = Buffer.alloc(24)
+    const head = Buffer.alloc(HEAD_BYTES)
     const handle = fs.openSync(file, 'r')
-    try { fs.readSync(handle, head, 0, 24, 0) } finally { fs.closeSync(handle) }
+    try { fs.readSync(handle, head, 0, HEAD_BYTES, 0) } finally { fs.closeSync(handle) }
     return ratioOf(head)
   }
 
