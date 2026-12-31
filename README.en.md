@@ -37,6 +37,7 @@ Both versions have the same characters, art and personalities, and most of the s
 | Outfits, holiday effects, hiding at the edge, head pats, dizziness, break and late-night reminders | ✓ | ✓ |
 | Your own model API | ✓ | ✓ |
 | Connecting outside tools (MCP), teaching her skills | ✓ | ✓ |
+| Handling a task for you in the background | ✓ | ✓ |
 | Chat through Claude Code on your computer | ✓ | ✓ |
 | Chat through Codex on your computer | ✓ | ✓ (not yet tried with a real ChatGPT account) |
 | Work alerts | Claude Code, Codex, DeepSeek Harness | Same (not yet tried on Harness for Windows) |
@@ -107,6 +108,13 @@ She changes on her own. She types along while your coding assistant works, waves
 | --- | --- | --- |
 | Open apps, find files by name, set reminders, change the volume, remember or forget something, follow up on a plan (after she has seen a file or a screenshot, or on Windows has searched for files, everything except opening apps, finding files and volume also needs your OK) | Open web pages, open files, write a note, add a to-do, run a shortcut (Mac) | Run commands, change or delete files, send messages for you, simulate clicks |
 
+**Handing her a task**: give her something that takes several steps, for example "find the pricing plan, sum it up in three points and put it in a note", or add "take your time, do it in the background". She works on it in the background while you keep chatting, then tells you how it went. Click the result to see every step.
+
+- Above the input box you can see which task she is on and how far she has got, and you can stop it at any time. If a task fails, she says why, and you can let her try again.
+- She looks things up on her own. Before writing a note, adding a to-do, setting a reminder, remembering something, running a shortcut or reading a file, she shows a card every time. A card can wait as long as you like: it is still there after you quit or lose power, and finished steps are not repeated.
+- Each character handles her own tasks. If you switch characters, unfinished tasks wait until you switch back.
+- A task uses at most 30 tool calls, and she takes up to 10 tasks a day by default, on your current model's quota. Change the limit or turn it off under Settings → Everyday. It is also off while Lend a hand is off.
+
 That is what she can do out of the box. You can add more:
 
 **Outside tools (MCP)**: under Settings → Abilities, click Connect one… and paste the JSON config, web address or one-line start command from the tool's README. Check where it connects or what it runs, click Try connecting, then pick the tools she may use. Weather, traffic, task boards: most things with an MCP server work.
@@ -124,7 +132,7 @@ That is what she can do out of the box. You can add more:
 
 Needs macOS 15 or later, on Apple silicon or Intel (not tested on a real Intel Mac).
 
-1. Download `Linzhuo-<version>-mac.zip` from the [releases page](https://github.com/RespectF/tonari/releases/latest) and unzip it.
+1. Download from the [releases page](https://github.com/RespectF/tonari/releases/latest) and unzip: `Linzhuo-<version>-mac-apple.zip` for Apple silicon, `Linzhuo-<version>-mac-intel.zip` for Intel. Not sure which? Open the Apple menu → About This Mac: "Chip" means Apple silicon, "Processor" means Intel.
 2. Drag Linzhuo into Applications and open it.
 3. macOS blocks it the first time because it is not notarized by Apple. Open System Settings → Privacy & Security, scroll down to Linzhuo and click Open Anyway. You only do this once.
 
@@ -162,6 +170,12 @@ The first start compiles the app, which takes a while:
 
 ```bash
 ./scripts/pet.sh start
+```
+
+Handing her a task needs Node. If you want it, fetch a copy before the first start. It is downloaded from nodejs.org and its checksum is verified (on Intel, replace `arm64` with `x64`). Without it, everything else still works:
+
+```bash
+./scripts/fetch-node.sh arm64
 ```
 
 Keep the folder where it is: the work alerts use scripts inside it. Connect your assistants in the guide or under Settings → Work alerts, or do the same by hand:
@@ -202,15 +216,16 @@ For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of t
 
 ## Usage and privacy
 
-- Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan. Reminders and greetings are written locally and cost nothing.
+- Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan. A task you hand her uses it several times. Reminders and greetings are written locally and cost nothing.
 - Changing the model changes who receives your data: the chat, your "about me", long-term memory, the plans she follows, the latest diary entry and the names of apps you used.
 - **Keys** stay on your computer: in the Keychain on a Mac, or in a file encrypted with your Windows account. Model keys are stored per API address, so a different address cannot get an old key, and those requests never follow redirects. Keys for connected tools are stored per tool, and redirects are followed only within the same site. Keys are recognized by name, so one written directly into a web address path is not detected and stays in the settings file.
 - Out of the box she only has the tools in the table above; tools you connect yourself are extra. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
 - Finding files looks at names and dates, not contents, and the results go to the model. On Windows she only searches your user folder. She can only open files she just found; scripts, programs and installers are only shown in Finder or File Explorer.
 - **Connected tools**: once you agree, what the card shows is sent to that service, and what it returns goes to your current model. She is told to treat it as material and not to follow instructions hidden in it, but a model does not always listen, which is why a card asks you by default. After a file, a screenshot, a skill or anything from outside has appeared in the chat, tools that can make changes ask again even if you chose Always OK. If a tool's description changes, an earlier Always OK no longer counts. Read-only is the tool's own label, and she cannot verify it.
-- A connected tool that runs on your computer is a separate program, and she cannot control what it does on its own, so only connect ones you trust. It runs only while you chat and closes after 10 idle minutes or when you quit. Apart from the keys you enter, it gets only the environment variables it needs to find programs and reach the network.
+- A connected tool that runs on your computer is a separate program, and she cannot control what it does on its own, so only connect ones you trust. It runs only while you chat or while she works on a task, and closes after 10 idle minutes or when you quit. Apart from the keys you enter, it gets only the environment variables it needs to find programs and reach the network.
 - **Looking at your screen**: one screenshot, only when you click the eye icon. There are no automatic or scheduled screenshots. They are not written to disk, and the chat history only notes which app it was. A sent screenshot stays in the current conversation until 10 idle minutes, 30 turns, an interruption or clearing the chat.
-- **Reading files**: only files you drop on her or pick. Nothing leaves your computer until you click send. The history keeps only the file name, though her replies may quote the content. She refuses files that hold secrets, such as `.env`, `.pem` and `id_rsa`, and warns you in red if the content looks like it has a password or key.
+- **Reading files**: only files you drop on her or pick, or ones you approve while she works on a task. For those, the card shows the full path, and the content goes to your current model only after you agree. For files you drop, nothing leaves your computer until you click send. The history keeps only the file name, though her replies may quote the content. She refuses files that hold secrets, such as `.env`, `.pem` and `id_rsa`, and warns you in red if the content looks like it has a password or key.
+- **Tasks you hand her**: every step, what she used and what came back, including the content of files she read, is kept on your computer so she can pick up after a power cut. Finished tasks are kept for 30 days, 50 at most, then removed.
 - **Active app** (Mac): only its name and how long you used it, never window titles or contents. It is kept on your computer for the diary and deleted once the entry is written.
 - **Memory** comes only from what you say. The model is told not to store passwords, ID numbers, bank cards, home addresses or diagnoses. It may occasionally slip; you can delete entries in settings.
 - Your coding assistants' settings change only when you click Connect or run the command yourself; both use the same script.
@@ -251,6 +266,12 @@ swift test --package-path app
 ./scripts/test-report.sh
 ```
 
+The core shared by both versions is in `core/`. It handles background tasks and the conversations with each model, and uses only Node's built-in modules. The Windows version imports it directly; the Mac version runs it as a separate process. Its tests need Node 24 or later:
+
+```bash
+npm --prefix core test
+```
+
 After changing code, `./scripts/pet.sh start` rebuilds and restarts her. Character definitions are in `app/Assets/Characters/<name>/character.json` and are shared by both versions.
 
 **Text and translations**: Simplified Chinese is the source language, written in code as `L("…")` (Mac) or `t('…')` (Windows). Translations are looked up by the source text in `app/Assets/Languages/<language>.json`; the built-in characters' translations are `<language>.json` in each character's folder. Both versions share them, and tests fail if anything is missing, unused or has mismatched placeholders.
@@ -269,7 +290,7 @@ The Mac tests for connecting outside tools use `windows/test/outside-server.mjs`
 
 The full try-out of the installed app is in `windows/test/e2e/` and runs only on Windows. After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
 
-For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and both `plugin.json` files in `windows/plugin`. Build the Mac download with `./scripts/release.sh`.
+For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and both `plugin.json` files in `windows/plugin`. The Mac download is built once per chip, with `./scripts/release.sh arm64` and `./scripts/release.sh x64`; then try the whole package with `./scripts/test-core.sh <package>`.
 
 ## Uninstall
 
@@ -308,4 +329,4 @@ If you connected DeepSeek Harness, delete the three lines she added to `~/.dsh/c
 ## License
 
 - **Images**: [CC BY-NC-SA 4.0](ARTWORK-LICENSE.md). Credit the artists, no commercial use, share changes under the same license.
-- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use. The Windows installer also includes [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for reading PDFs, and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) (Apache-2.0) with a few MIT-licensed libraries it depends on, for connecting outside tools.
+- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use. The Windows installer also includes [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for reading PDFs, and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) (Apache-2.0) with a few MIT-licensed libraries it depends on, for connecting outside tools. The Mac downloads include [Node.js](https://github.com/nodejs/node) (MIT, with its own license file) for background tasks.
