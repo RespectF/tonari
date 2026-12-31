@@ -62,7 +62,7 @@ Anything marked (Mac) below is not in the Windows version.
 | Click the notebook icon in the chat | Read her diary; use the left and right arrow keys to turn pages |
 | Drag her | Move her. She comes back to the same spot next time |
 | Drag her to the left or right edge | She hides with only her head showing. Drag her out to bring her back |
-| Shake her while dragging | She gets dizzy, then angry. Pat her head slowly three times or apologize in chat; otherwise she calms down after 5 minutes. She won't hide while angry |
+| Shake her while dragging | She gets dizzy, then angry. Pat her head slowly three times or apologize in chat; otherwise she calms down after 1 minute. You can still drag her to the screen edge to hide while she's angry |
 | Rub the pointer over her | Head pats |
 | Click a bubble | A task bubble switches to that app (Mac), a diary bubble opens the diary, any other opens the chat. Bubbles stay while you hover, and the × closes them |
 | Right-click her | Chat, diary, change character, outfit, size, quiet mode, settings |

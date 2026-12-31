@@ -1,13 +1,13 @@
 import Foundation
 
-/// 被晃晕后的小脾气：先晕，再生气，要哄几下才好；放着不管，过一阵自己消气。
+/// 被晃晕后的小脾气：先晕，再生气，要哄几下才好；放着不管，一分钟自己消气。
 public struct Temper: Equatable, Sendable {
     public enum Phase: Sendable { case calm, dizzy, angry, softening }
     /// 哄一下之后她的反应
     public enum Reaction: Sendable { case stillAngry, softening, forgiven }
 
     static let dizzySeconds: Double = 2.5
-    static let coolsAfterSeconds: Double = 300
+    static let coolsAfterSeconds: Double = 60
     static let strokesToForgive = 3
     /// 两次抚摸至少隔这么久才算数，免得一划就哄好
     static let strokeGap: Double = 1

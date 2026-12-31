@@ -1,7 +1,7 @@
-/** 被晃晕后的小脾气：先晕，再生气，哄几下才好；放着不管 5 分钟自己消气。时间一律是毫秒。 */
+/** 被晃晕后的小脾气：先晕，再生气，哄几下才好；放着不管 1 分钟自己消气。时间一律是毫秒。 */
 export const CALM = Object.freeze({ shakenAt: null, strokes: 0, lastStrokeAt: null })
 const DIZZY_MS = 2500
-const COOLS_AFTER_MS = 300_000
+const COOLS_AFTER_MS = 60_000
 const STROKES_TO_FORGIVE = 3
 const STROKE_GAP_MS = 1000
 

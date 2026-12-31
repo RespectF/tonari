@@ -64,7 +64,11 @@ import Testing
         #expect(!out.isDocked(at: after(60)) && out.edge == .left)
         let back = out.observing(mood: .idle, isEngaged: false, now: after(10))
         #expect(!back.isDocked(at: after(12)) && back.isDocked(at: after(13)))
-        #expect(!tucked.observing(mood: .angry, isEngaged: false, now: start).isDocked(at: after(60)))
+        // 生气时你把她塞过去照样躲，自己不会主动躲
+        for mood in [PetMood.angry, .sulking] {
+            #expect(tucked.observing(mood: mood, isEngaged: false, now: start).isDocked(at: start))
+            #expect(!DockState().observing(mood: mood, isEngaged: false, now: start).isDocked(at: after(60)))
+        }
     }
 
     @Test func moodPriority() {
