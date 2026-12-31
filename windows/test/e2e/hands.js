@@ -46,14 +46,15 @@ const chat = await page('bubble')
 /** 说一句，让她用一个工具，等她说完，返回工具的结果 */
 async function use(text, name, args, { card } = {}) {
   replies = [openAIUse(name, args), openAIStream('办好啦')]
-  await main(({ controller }) => { controller.openChat() })
+  // 上一句的回答可能一模一样，要数条数才知道这一句说完没有
+  const { length } = await main(({ controller }) => { controller.openChat(); return controller.history })
   await chat.locator('#input').fill(text)
   await chat.locator('#input').press('Enter')
   if (card) {
     await chat.locator('.ask').waitFor({ timeout: 20_000 })
     await card()
   }
-  await until('她说完', async () => { const now = await state(); return !now.isReplying && now.history.at(-1).text === '办好啦' }, { timeout: 45_000 })
+  await until('她说完', async () => { const now = await state(); return !now.isReplying && now.history.length >= length + 2 && now.history.at(-1).text === '办好啦' }, { timeout: 45_000 })
   return lastResult().content
 }
 async function look(file) {
