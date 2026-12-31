@@ -57,6 +57,8 @@ if (way === 'stdio') {
     const url = new URL(request.url, 'http://localhost')
     if (url.pathname === '/away') { response.writeHead(307, { location: `http://127.0.0.1:${process.env.OUTSIDE_AWAY ?? 1}/mcp` }).end(); return }
     // 同一个网站里挪了位置，很多服务的 /mcp 会这样跳到 /mcp/
+    // 开了头就不往下说
+    if (url.pathname === '/hang') { response.writeHead(200, { 'content-type': 'text/event-stream' }).write(': 等着\n\n'); return }
     if (url.pathname === '/moved') { response.writeHead(307, { location: `/mcp${url.search}` }).end(); return }
     if (url.pathname !== '/mcp') { response.writeHead(404).end('nothing here'); return }
     if (OUTSIDE_KEY && ![request.headers.authorization, request.headers['x-key'], url.searchParams.get('key')].some((value) => value?.replace('Bearer ', '') === OUTSIDE_KEY)) {

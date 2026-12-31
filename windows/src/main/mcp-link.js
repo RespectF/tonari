@@ -99,6 +99,20 @@ async function shut(client, transport) {
   await transport.close().catch(() => {})
 }
 
+/** 官方库试探新旧版时不理会喊停，会一直等到超时，要自己盯着：一喊停就不等了 */
+async function orStopped(signal, work) {
+  if (!signal) return work
+  let stop
+  const stopped = new Promise((_resolve, reject) => {
+    stop = () => reject(signal.reason)
+    signal.addEventListener('abort', stop, { once: true })
+    if (signal.aborted) stop()
+  })
+  // 不等了以后它才报的错，没人接也不要紧
+  work.catch(() => {})
+  try { return await Promise.race([stopped, work]) } finally { signal.removeEventListener('abort', stop) }
+}
+
 async function attempt(library, options, mode) {
   const { how, secrets, signal, probeMs = PROBE_MS, connectMs = CONNECT_MS } = options
   const { transport, said } = how.url ? remoteTransport(library, options) : localTransport(library, options)
@@ -108,7 +122,8 @@ async function attempt(library, options, mode) {
   client.onerror = (error) => { if (error?.code === 'ENOENT') missing = error }
   transport.onerror = client.onerror
   try {
-    await client.connect(transport, { timeout: connectMs, signal })
+    signal?.throwIfAborted()
+    await orStopped(signal, client.connect(transport, { timeout: connectMs, signal }))
     const { tools } = await client.listTools(undefined, { timeout: connectMs, signal })
     return { client, transport, said, tools }
   } catch (error) {

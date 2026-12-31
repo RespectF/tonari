@@ -145,6 +145,19 @@ private func look(_ link: MCPLink) async throws -> String { said(try await link.
         link.close()
     }
 
+    @Test("连到一半喊停：马上断开，不等它回话") func abandoning() async throws {
+        let bench = try Bench()
+        let port = try await bench.serve("both")
+        for connect in [{ try await bench.remote(port, page: "hang") }, { try await bench.local("mute", patience: .init(probe: .seconds(20))) }] as [@Sendable () async throws -> MCPLink] {
+            let opening = Task { try await connect() }
+            try await Task.sleep(for: .milliseconds(400))
+            let start = ContinuousClock.now
+            opening.cancel()
+            await #expect(throws: CancellationError.self) { try await opening.value }
+            #expect(ContinuousClock.now - start < .seconds(2))
+        }
+    }
+
     @Test("它一直报进度，就多等一会儿") func progress() async throws {
         let bench = try Bench()
         let body = """

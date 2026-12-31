@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -92,6 +93,22 @@ test('等太久、中途喊停、对方中途退出都会停下，不会一直�
   const pending = assert.rejects(link.call('盘点', { ms: 60_000 }))
   process.kill(link.pid)
   await Promise.all([gone, pending])
+})
+
+test('连到一半喊停：马上断开，不等它回话', async () => {
+  let open = 0
+  const hanging = http.createServer((_request, response) => { open += 1; response.on('close', () => { open -= 1 }); response.writeHead(200, { 'content-type': 'text/event-stream' }).write(': 等着\n\n') })
+  after(() => { hanging.closeAllConnections(); hanging.close() })
+  await new Promise((resolve) => { hanging.listen(0, '127.0.0.1', resolve) })
+  for (const how of [{ url: `http://127.0.0.1:${hanging.address().port}/` }, { command: process.execPath, args: [server, 'stdio', 'mute'] }]) {
+    const [stop, start] = [new AbortController(), Date.now()]
+    setTimeout(() => stop.abort(), 400)
+    await assert.rejects(openLink({ how, secrets: [], folder, fetch, signal: stop.signal }))
+    assert.ok(Date.now() - start < 4000, `${Date.now() - start} 毫秒`)
+  }
+  await new Promise((resolve) => { setTimeout(resolve, 200) })
+  assert.equal(open, 0)
+  await assert.rejects(openLink({ how: { command: process.execPath, args: [server, 'stdio', 'both'] }, secrets: [], folder, fetch, signal: AbortSignal.abort() }))
 })
 
 test('退出时还在连的也当场关掉；连不上的不留下程序', async () => {
