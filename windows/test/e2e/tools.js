@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -22,6 +23,21 @@ export async function until(what, check, { timeout = 15_000 } = {}) {
     await pause(100)
   }
   throw new Error(`等不到：${what}（最后得到 ${JSON.stringify(last)}）`)
+}
+
+const FLOATING = ['pet', 'bubble', 'note', 'menu', 'festival']
+/** 开着的浮窗四个角都要是透明的，不然圆角外面会露出一块底色。返回这次看了哪几个 */
+export async function checkClear(app, ...expected) {
+  const corners = await app.evaluate(async ({ BrowserWindow }, names) => {
+    const shown = BrowserWindow.getAllWindows().map((window) => ({ window, name: names.find((name) => window.webContents.getURL().endsWith(`/ui/${name}.html`)) })).filter(({ window, name }) => name && window.isVisible())
+    return Promise.all(shown.map(async ({ window, name }) => {
+      const image = await window.webContents.capturePage()
+      const [{ width, height }, pixels] = [image.getSize(), image.toBitmap()]
+      return { name, alphas: [0, width - 1, (height - 1) * width, width * height - 1].map((index) => pixels[index * 4 + 3]) }
+    }))
+  }, FLOATING)
+  for (const name of expected) assert.ok(corners.some((item) => item.name === name), `${name} 没开着：${JSON.stringify(corners)}`)
+  assert.deepEqual(corners.filter(({ alphas }) => alphas.some((alpha) => alpha !== 0)), [], '四角不透明')
 }
 
 /** 逐步执行并记录；一步失败不影响看后面的，最后统一算账 */

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { BrowserWindow } from 'electron'
 
 const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'preload.cjs')
+const CLEAR = '#00000000'
 /** 每个页面都用的安全设置 */
 export const secure = { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
 
@@ -19,6 +20,10 @@ export function floating(page, options = {}) {
     ...options, webPreferences: secure,
   })
   stayOnTop(window)
+  // 几个页面合用一个进程时，后开的窗口可能收不到「底色透明」，圆角外面就是一块白。页面好了、亮出来时各补一次
+  const clear = () => window.setBackgroundColor(CLEAR)
+  window.webContents.on('dom-ready', clear)
+  window.on('show', clear)
   window.loadURL(`pet://app/ui/${page}`)
   return window
 }
