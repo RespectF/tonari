@@ -21,7 +21,7 @@ let replies = []
 const server = await fakeServer(({ body, path: address }) => {
   if (address.startsWith('/v1/messages')) return { stream: JSON.stringify(body.messages).includes('tool_result') ? claudeSays('定好了') : claudeUses('mcp__desk__set_timer', { minutes: 30, text: '该起来走走了' }) }
   // 整理记忆这些不带工具的请求，不占排好的回复
-  return { stream: (body.tools ? replies.shift() : null) ?? openAIStream('好') }
+  return { stream: (body?.tools ? replies.shift() : null) ?? openAIStream('好') }
 })
 const brain = { kind: 'api', model: 'fake', path: '', baseURL: `${server.base}/v1` }
 fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ language: 'zh-Hans', changes: { claude: { brain } }, autoHide: false, festivals: false }))
