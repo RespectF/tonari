@@ -14,15 +14,19 @@ import { cleanReply, systemPrompt, userMessage } from '../core/prompt.js'
 import { RESTED, advanceReminders } from '../core/reminders.js'
 import { plainName } from '../core/shared.js'
 import { CALM, apologized, feeling, isApology, phase, shaken, soothed } from '../core/temper.js'
+import { toolDefinitions } from '../core/tools.js'
 import { heardFrom, summarize, trackWork, workNews } from '../core/work.js'
+import { Abilities } from './abilities.js'
 import { CareKeeper } from './care.js'
 import { Conversation, tip } from './conversation.js'
 import { AttachmentDesk } from './desk.js'
 import { Errands } from './errands.js'
 import { readJSON, writeJSON } from './files.js'
 import { DiaryKeeper, MemoryKeeper } from './keepers.js'
+import { OutsideTools } from './outside.js'
 import { People } from './people.js'
 import { askOnce } from './session.js'
+import { SkillShelf } from './skills.js'
 import { readStatuses } from './status.js'
 import { ToolHost } from './toolhost.js'
 
@@ -34,11 +38,11 @@ const MAX_SPOKEN = 120
 export class PetController extends EventEmitter {
   /**
    * `hands`、`notebook` 是动手的地方，`read(文件)` 和 `capture(范围)` 取附件，`toolServer()` 是给 Claude Code 的工具通道；
-   * `languages` 管界面语言；都由外面给，测试时换成假的
+   * `languages` 管界面语言，`openLink` 去连外接工具，`home` 是你的个人文件夹；都由外面给，测试时换成假的
    */
-  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, languages = { use: () => 'zh-Hans' } }) {
+  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, languages = { use: () => 'zh-Hans' }, openLink, outsideFetch = fetch, home = paths.root, env = {} }) {
     super()
-    Object.assign(this, { paths, vault, fetch, readIdle: idleSeconds, log, languages })
+    Object.assign(this, { paths, vault, fetch, outsideFetch, readIdle: idleSeconds, log, languages })
     const saved = readJSON(paths.config, log)
     this.isFirstRun = saved === undefined
     // 以前就在用的人不用再走一遍引导
@@ -47,6 +51,7 @@ export class PetController extends EventEmitter {
     this.people = new People({ assets, own: paths.characters, log })
     // 她的形象文件夹被删了或读不出来
     if (!this.people.has(this.config.character)) this.config = { ...this.config, character: CHARACTER_IDS[0], edge: null }
+    this.#learn({ openLink, home, env })
     this.#hire({ hands, notebook, read, capture, toolServer })
     const { unread } = this.config
     this.diary.unread = unread && { ...unread, isAnnounced: false, isToday: isTodays(unread.day, new Date()) }
@@ -58,6 +63,14 @@ export class PetController extends EventEmitter {
     this.#enter()
   }
 
+  /** 外接的工具和教过的做法。会的变了，下一句换个新对话，她才知道 */
+  #learn({ openLink, home, env }) {
+    const { paths, vault, outsideFetch, log } = this
+    this.abilities = new Abilities({ outside: new OutsideTools({ paths, vault, fetch: outsideFetch, log, open: openLink }), shelf: new SkillShelf({ paths, home, env, log }), isOn: () => this.config.tools })
+    this.abilities.on('change', () => { this.chat.renew(); this.#notify(); this.emit('abilities') })
+    this.abilities.on('state', () => this.emit('abilities'))
+  }
+
   /** 日记、记忆、惦记、工具和聊天，各管一摊 */
   #hire({ hands, notebook, read, capture, toolServer }) {
     const { paths, vault, fetch, log } = this
@@ -67,13 +80,14 @@ export class PetController extends EventEmitter {
     this.care = new CareKeeper({ paths, ask, log })
     this.errands = new Errands({ paths, memory: this.memory, care: this.care, notebook, settings: () => this.config, note: (text) => this.chat.note(text), log })
     this.host = new ToolHost({
-      run: (call, isCurrent) => this.#act(call, hands, isCurrent),
+      run: (call, isCurrent) => this.#act(call, hands, isCurrent), jobFor: (name, args) => this.#jobFor(name, args),
       // 这段对话里没有外来内容时，这些小事不用问
       extraQuestion: (call) => (this.chat.hasOutsideContent ? this.errands.question(call) : null),
       onAsk: (ask) => this.#showAsk(ask), onActivity: (text) => this.#showActivity(text),
     })
     this.chat = new Conversation({
-      paths, vault, fetch, log, host: this.host, toolServer, desk: new AttachmentDesk({ read, capture }), canAct: () => this.config.tools, briefing: (history, tools) => this.#briefing(history, tools),
+      paths, vault, fetch, log, host: this.host, toolServer, desk: new AttachmentDesk({ read, capture }), canAct: () => this.config.tools,
+      definitions: () => [...toolDefinitions, ...this.abilities.definitions()], briefing: (history, tools) => this.#briefing(history, tools),
     })
     this.chat.on('change', () => this.#notify())
     // 你已经把聊天窗收起来了，就冒个泡告诉你
@@ -86,6 +100,21 @@ export class PetController extends EventEmitter {
     // 文件名是别人起的，也可能藏着骗她的话
     if (call.name === 'find_files' && isCurrent()) this.chat.meetOutside()
     return result
+  }
+
+  /** 外接的工具和翻做法：做完在聊天里留一行，点开能看发了什么、收到什么 */
+  #jobFor(name, args) {
+    const job = this.abilities.job(name, args, { hasOutsideContent: this.chat.hasOutsideContent })
+    if (!job) return null
+    const asked = this.history.findLast((item) => item.role === 'user')?.date
+    const report = (outcome, isCurrent) => {
+      if (job.isOutside && isCurrent) this.chat.meetOutside()
+      // 等的时候换了人、清空了聊天，你那句话已经不在这里，就不往里记
+      if (!this.history.some((item) => item.role === 'user' && item.date === asked)) return
+      const { text, ...more } = job.trace(outcome)
+      this.chat.note(text, more)
+    }
+    return { ...job, report }
   }
 
   get history() { return this.chat.history }
@@ -110,6 +139,7 @@ export class PetController extends EventEmitter {
   stop() {
     clearInterval(this.timer)
     this.chat.close()
+    this.abilities.outside.quit()
     this.diary.save()
   }
 
@@ -128,7 +158,10 @@ export class PetController extends EventEmitter {
     if ('height' in changes) this.emit('look', this.look)
     if (['me', 'tools', 'care', 'memory'].some((key) => key in changes)) this.chat.renew()
     // 正说着的这句也不再动手
-    if (changes.tools === false) this.host.endSession()
+    if (changes.tools === false) {
+      this.host.endSession()
+      this.abilities.outside.closeAll()
+    }
     // 关掉的意思是别再记了：攒着的材料清掉，正在写的、正在整理的作废
     if (changes.diary === false) this.diary.forget()
     if (changes.memory === false) this.memory.cancel()
@@ -290,6 +323,7 @@ export class PetController extends EventEmitter {
     this.#greetFestival(date)
     this.#ringTimers(now)
     this.chat.closeIfIdle(now)
+    this.abilities.outside.closeIfIdle(now)
     // 零点的祝福别被“这么晚还不睡”顶掉
     if (now >= this.until.greeting) this.#remind(now)
   }
@@ -406,6 +440,7 @@ export class PetController extends EventEmitter {
   openChat({ isQuiet = false } = {}) {
     this.#comeOut()
     this.#setBubble({ mode: 'chat', isQuiet })
+    if (this.config.tools) this.abilities.outside.warm()
     // 先把对话准备好，发第一句时不用等；准备不了等发的时候再说
     if (this.sheet.brain.kind !== 'api' && !this.isReplying) try { this.chat.ready() } catch (error) { this.chat.say({ text: error.message, isError: true }) }
   }
@@ -491,7 +526,7 @@ export class PetController extends EventEmitter {
   #briefing(history, tools) {
     const { sheet, config } = this
     const followUps = config.care ? this.errands.careLines : null
-    return { brain: sheet.brain, system: systemPrompt({ sheet, me: config.me, tools, memories: this.#memories, followUps, diary: this.diary.entries(config.character).at(-1) ?? null, history }) }
+    return { brain: sheet.brain, system: systemPrompt({ sheet, me: config.me, tools, ...(tools ? this.abilities.briefing() : {}), memories: this.#memories, followUps, diary: this.diary.entries(config.character).at(-1) ?? null, history }) }
   }
 
   send(raw) {
@@ -501,7 +536,8 @@ export class PetController extends EventEmitter {
     const { news } = this
     if (isApology(String(raw ?? '')) && apologized(this.temper, now).reaction) { this.temper = CALM; this.#forgive(now) }
     this.news = null
-    return this.chat.send(raw, (text) => userMessage(text, { now: new Date(), work: workNews(this.summary), feeling: mood, news }))
+    const lesson = this.abilities.called(raw)
+    return this.chat.send(raw, (text) => [userMessage(text, { now: new Date(), work: workNews(this.summary), feeling: mood, news }), lesson].filter(Boolean).join('\n\n'), { hasLesson: lesson !== null })
   }
 
   clearChat() { this.chat.clear() }
@@ -537,7 +573,7 @@ export class PetController extends EventEmitter {
 
   // —— 动手 ——
 
-  answer(isAllowed, id) { this.host.answer(isAllowed, id) }
+  answer(isAllowed, id, isAlways) { this.host.answer(isAllowed, id, isAlways) }
 
   #showAsk(ask) {
     this.ask = ask
@@ -565,7 +601,7 @@ export class PetController extends EventEmitter {
   view() {
     const { sheet, bubble, config, ask } = this
     return {
-      ...bubble, person: { id: config.character, name: sheet.name, accent: sheet.accent, portrait: this.art.images.stand }, status: this.#status(), ...this.chat.view(), ask, canAct: config.tools,
+      ...bubble, person: { id: config.character, name: sheet.name, accent: sheet.accent, portrait: this.art.images.stand }, status: this.#status(), ...this.chat.view(), ask, canAct: config.tools, skills: bubble.mode === 'chat' ? this.abilities.names : [],
       entries: bubble.mode === 'diary' ? this.diary.entries(config.character).map((entry) => ({ ...entry, title: diaryTitle(entry.day) })) : [],
     }
   }

@@ -76,6 +76,9 @@ jobs:
       - name: 用真的 Codex 试聊天和插件
         if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
         run: node test/e2e/codex.js
+      - name: 接上外面的工具、教做法，用真的 Codex 和 Claude Code 试
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: node test/e2e/outside.js
       - name: 卸载
         if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
         run: |

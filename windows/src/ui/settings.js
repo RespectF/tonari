@@ -2,10 +2,12 @@ import { connectRows } from './connect-rows.js'
 import { bar, call, choice, field, foot, group, lead, option } from './form.js'
 import { languageChoices, msg, onLanguage, roomy, t } from './i18n.js'
 import { avatar, el, icon, iconButton } from './icons.js'
+import { abilitiesChanged, leaveAbilities, renderAbilities } from './settings-abilities.js'
 import { renderPeople } from './settings-people.js'
 
 const [nav, page] = ['nav', 'page'].map((id) => document.getElementById(id))
-const TABS = [['people', 'person', msg('角色和模型'), renderPeople], ['me', 'card', msg('关于我'), renderMe], ['memory', 'book', msg('长期记忆'), renderMemory], ['habits', 'sun', msg('日常'), renderHabits], ['work', 'bell', msg('工作提醒'), renderWork]]
+const TABS = [['people', 'person', msg('角色和模型'), renderPeople], ['me', 'card', msg('关于我'), renderMe], ['memory', 'book', msg('长期记忆'), renderMemory], ['abilities', 'spark', msg('本事'), renderAbilities],
+  ['habits', 'sun', msg('日常'), renderHabits], ['work', 'bell', msg('工作提醒'), renderWork]]
 let tab = 'people'
 let data = null
 
@@ -17,7 +19,7 @@ async function loadNav() {
   const active = data.people.find((person) => person.id === data.config.character)
   document.documentElement.style.setProperty('--accent', active.accent)
   nav.replaceChildren(el('div', { class: 'me' }, avatar(active, 36), el('div', {}, el('b', {}, active.name), el('small', {}, t('现在在桌面上')))),
-    ...TABS.map(([id, symbol, title]) => el('button', { ...(id === tab ? { 'aria-current': 'page' } : {}), onclick: () => { tab = id; refresh() } }, icon(symbol), t(title))), el('small', { class: 'version' }, `${t('邻桌')} ${data.version}`))
+    ...TABS.map(([id, symbol, title]) => el('button', { ...(id === tab ? { 'aria-current': 'page' } : {}), 'data-tab': id, onclick: () => { leaveAbilities(); tab = id; refresh() } }, icon(symbol), t(title))), el('small', { class: 'version' }, `${t('邻桌')} ${data.version}`))
 }
 
 export async function refresh() {
@@ -82,6 +84,10 @@ async function renderWork({ command, heard }) {
 }
 
 // 她换装、换人时会通知过来；有输入框的几页不重画，免得没保存的字丢掉
-window.desk.on('settings:changed', () => { if (['habits', 'work'].includes(tab)) refresh(); else loadNav() })
+window.desk.on('settings:changed', async () => {
+  if (['habits', 'work'].includes(tab)) { refresh(); return }
+  await loadNav()
+  if (tab === 'abilities') abilitiesChanged()
+})
 onLanguage(refresh)
 refresh()

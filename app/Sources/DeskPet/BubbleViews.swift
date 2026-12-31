@@ -58,11 +58,18 @@ struct ChatView: View {
     @Bindable var controller: PetController
     @FocusState private var isInputFocused: Bool
     @State private var isDropping = false
+    /// 打 `/` 挑做法时，选中第几个
+    @State private var chosen = 0
+
+    private var choices: [Skill]? { controller.config.tools ? SkillPicker.choices(for: controller.typed, in: controller.abilities.callable) : nil }
+    /// 一样都没教过时，只在刚打出 `/` 时提一句
+    private var showsPicker: Bool { choices.map { !$0.isEmpty || (controller.typed == "/" && controller.abilities.callable.isEmpty) } ?? false }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             messages
+            if showsPicker { SkillPicker(choices: choices ?? [], chosen: chosen, onTeach: { controller.onOpenSettings?() }, onPick: pick).padding(.horizontal, 12).padding(.bottom, 6) }
             composer
         }
         .overlay { if isDropping { dropHint } }
@@ -102,7 +109,7 @@ struct ChatView: View {
                 ForEach(ChatTimeline.rows(controller.history.messages.suffix(60), now: Date())) { row in
                     switch row {
                     case let .time(_, label): Text(label).font(Theme.font(10, .medium)).foregroundStyle(Theme.ink.opacity(0.62)).frame(maxWidth: .infinity).padding(.top, 5)
-                    case let .message(message): if message.isNote { NoteRow(text: message.text) } else { MessageRow(role: message.role, text: SharedFile.shown(message.text)) }
+                    case let .message(message): if let trace = message.trace { TraceRow(text: message.text, trace: trace) } else if message.isNote { NoteRow(text: message.text) } else { MessageRow(role: message.role, text: SharedFile.shown(message.text)) }
                     }
                 }
                 if controller.isReplying, controller.ask == nil { replying }
@@ -143,6 +150,7 @@ struct ChatView: View {
             if let peek = controller.desk.peek { PeekPreview(peek: peek, controller: controller) }
             inputRow
         }
+        .onChange(of: controller.typed) { chosen = 0 }
         .padding(5)
         .raisedCard(19, style: .circular, stroke: isInputFocused ? Theme.accent.opacity(0.65) : Theme.ink.opacity(0.14))
         .animation(.easeOut(duration: 0.15), value: isInputFocused)
@@ -165,7 +173,8 @@ struct ChatView: View {
                 .tint(Theme.accent)
                 .lineLimit(1...5)
                 .focused($isInputFocused)
-                .onSubmit(submit)
+                .onSubmit { if let skill = highlighted { pick(skill) } else { submit() } }
+                .onKeyPress(keys: [.upArrow, .downArrow, .tab], phases: [.down, .repeat], action: pickerKey)
                 .onKeyPress(.return, phases: .down) { press in
                     guard press.modifiers.contains(.shift) else { return .ignored }
                     NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
@@ -199,6 +208,24 @@ struct ChatView: View {
 
     private var canSend: Bool {
         !controller.isReplying && !controller.desk.isBusy && (controller.desk.peek != nil || !controller.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private var highlighted: Skill? { choices.flatMap { $0.indices.contains(chosen) ? $0[chosen] : nil } }
+
+    private func pick(_ skill: Skill) {
+        controller.typed = "/\(skill.name) "
+        isInputFocused = true
+    }
+
+    /// 挑做法时的按键；拼音还没选好字时不抢
+    private func pickerKey(_ press: KeyPress) -> KeyPress.Result {
+        guard let choices, !choices.isEmpty, (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return .ignored }
+        switch press.key {
+        case .upArrow: chosen = (chosen - 1 + choices.count) % choices.count
+        case .downArrow: chosen = (chosen + 1) % choices.count
+        default: if let highlighted { pick(highlighted) }
+        }
+        return .handled
     }
 
     private func submit() {

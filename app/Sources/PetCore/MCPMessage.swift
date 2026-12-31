@@ -28,7 +28,7 @@ public enum MCPMessage {
         encode(id: id, result: ["protocolVersion": version, "capabilities": ["tools": [String: Any]()], "serverInfo": ["name": "desk", "version": "1"]])
     }
 
-    public static func tools(id: Any) -> Data { encode(id: id, result: ["tools": ToolCatalog.definitions]) }
+    public static func tools(id: Any, _ definitions: [ToolDefinition]) -> Data { encode(id: id, result: ["tools": definitions.map(\.mcp)]) }
     public static func pong(id: Any) -> Data { encode(id: id, result: [:]) }
 
     public static func outcome(id: Any, text: String, isError: Bool) -> Data {

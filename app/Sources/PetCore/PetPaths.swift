@@ -25,6 +25,13 @@ public struct PetPaths: Sendable {
     public var memory: URL { root.appending(path: "memory.json") }
     /// 她惦记着、到时候要问的事
     public var followUps: URL { root.appending(path: "follow-ups.json") }
+    /// 你接的外面的工具；密钥不在里面
+    public var servers: URL { root.appending(path: "servers.json") }
+    /// 本机运行的外接工具从这个空文件夹启动
+    public var serverHome: URL { root.appending(path: "server-home") }
+    /// 你教她的做法：清单，和说明文字的副本
+    public var skillList: URL { root.appending(path: "skills.json") }
+    public var skills: URL { root.appending(path: "skills") }
     /// 桌宠和聊天进程之间传工具请求的通道
     public var toolSocket: URL { root.appending(path: "tools.sock") }
     /// 闲聊进程的工作目录，空目录，不碰你的项目。
@@ -35,7 +42,7 @@ public struct PetPaths: Sendable {
     public var quitFlag: URL { root.appending(path: "quit-by-user") }
 
     public func prepare() throws {
-        for directory in [root, sessions, chatHome, chatPlugins, characters, person(CharacterStore.defaultID)] {
+        for directory in [root, sessions, chatHome, chatPlugins, characters, serverHome, skills, person(CharacterStore.defaultID)] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
         }

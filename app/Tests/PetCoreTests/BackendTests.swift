@@ -51,9 +51,9 @@ import Testing
 
     @Test func bodyCarriesToolsAndPicture() throws {
         let message = APIChat.userMessage("看看", jpeg: Data([1, 2]))
-        let root = try #require(try JSONSerialization.jsonObject(with: APIChat.body(model: "m", messages: [message], tools: true)) as? [String: Any])
+        let root = try #require(try JSONSerialization.jsonObject(with: APIChat.body(model: "m", messages: [message], tools: ToolCatalog.definitions)) as? [String: Any])
         #expect((root["tools"] as? [[String: Any]])?.count == ToolCatalog.names.count && root["stream"] as? Bool == true)
-        #expect(String(decoding: try APIChat.body(model: "m", messages: [message], tools: false), as: UTF8.self).contains("base64,AQI="))
+        #expect(String(decoding: try APIChat.body(model: "m", messages: [message]), as: UTF8.self).contains("base64,AQI="))
     }
 }
 
@@ -67,7 +67,7 @@ import Testing
 
     /// 走到核实那一步
     private func started(model: String = "") -> (CodexSession, ChatStep) {
-        var session = CodexSession(model: model, systemPrompt: "人设", directory: "/empty", tools: true)
+        var session = CodexSession(model: model, systemPrompt: "人设", directory: "/empty", tools: ToolCatalog.definitions)
         #expect(session.opening().count == 5 && session.asking("你好").isEmpty)
         #expect(read(&session, #"{"id":1,"result":{"config":{"mcp_servers":{"mono":{},"computer-use":{}}}}}"#) == ChatStep())
         let start = read(&session, #"{"id":2,"result":{"data":[{"id":"big"},{"id":"luna","isDefault":true}]}}"#)

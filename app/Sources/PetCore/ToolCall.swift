@@ -12,17 +12,23 @@ public struct ToolQuestion: Equatable, Sendable {
 
     public let title: String
     public let detail: String
+    /// 会发给谁；只在本机办的事没有
+    public let to: String?
+    /// 卡片上给不给「以后都行」
+    public let canAlways: Bool
 
-    public init(title: String, detail: String) {
+    public init(title: String, detail: String, to: String? = nil, canAlways: Bool = false) {
         self.title = title
         self.detail = detail
+        self.to = to
+        self.canAlways = canAlways
     }
 
     /// 一眼看不完时要告诉用户还有多少
     public var lengthNote: String? { detail.count > Self.longDetail ? L("共 {count} 字，往下滚动看完整内容", ["count": "\(detail.count)"]) : nil }
 }
 
-/// 桌宠能做的全部事情。没有列在这里的一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
+/// 桌宠自带的全部本事。没有列在这里的，除非你自己接了外面的工具，否则一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
 public enum ToolCall: Equatable, Sendable {
     case openApp(name: String)
     case findFiles(name: String)
@@ -119,19 +125,24 @@ extension ToolCall {
         return url
     }
 
-    /// 换行、制表，以及拼表情要用的连接符
-    private static let harmless: Set<Unicode.Scalar> = ["\n", "\t", "\u{200D}"]
+    private static let harmless: Set<Unicode.Scalar> = ["\n", "\t"]
     /// 显示成空白的韩文占位符
     private static let blankLetters: Set<Unicode.Scalar> = ["\u{115F}", "\u{1160}", "\u{3164}", "\u{FFA0}"]
     private static let hiddenKinds: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned, .surrogate]
 
     /// 去掉看不见的字符，免得有人把话藏在里面，你看到的和实际内容不一样
     public static func visible(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars.filter { scalar in
-            harmless.contains(scalar) || !(hiddenKinds.contains(scalar.properties.generalCategory) || blankLetters.contains(scalar)
-                || (0xE0100...0xE01EF).contains(scalar.value))
+        var joined = 0
+        return String(String.UnicodeScalarView(text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars.filter { scalar in
+            // 拼表情时最多连着两个，再多就是在藏东西
+            if isJoiner(scalar) { joined += 1; return joined <= 2 }
+            guard harmless.contains(scalar) || !(hiddenKinds.contains(scalar.properties.generalCategory) || blankLetters.contains(scalar) || (0xE0100...0xE01EF).contains(scalar.value)) else { return false }
+            joined = 0
+            return true
         }))
     }
+
+    private static func isJoiner(_ scalar: Unicode.Scalar) -> Bool { scalar == "\u{200D}" || scalar == "\u{034F}" || (0xFE00...0xFE0F).contains(scalar.value) }
 
     private struct Arguments {
         let values: [String: Any]

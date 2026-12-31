@@ -13,6 +13,8 @@ final class SettingsModel {
     }
 
     let controller: PetController
+    /// 「本事」那一页
+    let abilities: AbilityDesk
     private(set) var packs: [CharacterPack]
     private(set) var selected: String
     /// 正在改的这个角色
@@ -39,6 +41,7 @@ final class SettingsModel {
 
     init(controller: PetController) {
         self.controller = controller
+        abilities = AbilityDesk(abilities: controller.abilities)
         packs = controller.packs
         selected = controller.config.character
         draft = controller.sheet

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -100,3 +100,26 @@ export const codexSays = (text) => codexMessage({ type: 'message', role: 'assist
 export const codexUses = (name, args) => codexMessage({ type: 'function_call', id: 'fc_test', call_id: 'call_test', name, arguments: JSON.stringify(args) })
 /** 写一份指向假服务的 Codex 设置，不碰真的账号 */
 export const codexConfig = (base) => `model = "fake"\nmodel_provider = "fake"\n[model_providers.fake]\nname = "fake"\nbase_url = "${base}/v1"\nwire_api = "responses"\n`
+
+/** Claude Code 自己放的占位，说明里写着别调用，调用了也会被拒绝 */
+export const PLACEHOLDER = 'DeferredToolPlaceholder'
+/** 不能同步等：假接口就在这个进程里，一等就把它也堵住了 */
+export function runClaude(program, values, { input, ...options }) {
+  return new Promise((resolve) => {
+    const child = spawn(program, values, { ...options, timeout: 90_000 })
+    const said = { stdout: '', stderr: '' }
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => { said[name] += text })
+    child.on('error', (error) => resolve({ ...said, status: null, stderr: error.message }))
+    child.on('close', (status) => resolve({ ...said, status }))
+    child.stdin.end(input)
+  })
+}
+
+/** 命令行里带着这段字的程序还有几个在跑。只数个数，不打印内容 */
+export function countRunning(text) {
+  const script = `@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${text}*' }).Count`
+  const { stdout, stderr } = spawnSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30_000 })
+  const count = Number.parseInt(stdout, 10)
+  if (Number.isNaN(count)) throw new Error(`数不出来：${stderr}`)
+  return count
+}

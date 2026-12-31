@@ -71,6 +71,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     /// 藏起来的窗口也要把内容放掉，不然里面定时刷新的还在跑。
     func windowWillClose(_ notification: Notification) {
         window?.contentView = nil
+        // 接到一半的不要了
+        model?.abilities.go(.list)
         model = nil
     }
 }

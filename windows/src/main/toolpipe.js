@@ -53,7 +53,7 @@ export class ToolPipe {
   async #answer(socket, line, ticket) {
     const request = readRequest(line)
     if (!request || socket.destroyed) return
-    const reply = await respond(request, (name, args) => this.host.call(name, args, ticket))
+    const reply = await respond(request, { definitions: this.host.definitions, call: (name, args) => this.host.call(name, args, ticket) })
     if (!socket.destroyed) socket.write(reply)
   }
 

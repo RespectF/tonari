@@ -108,7 +108,7 @@ final class ChatEngine: ChatBackend {
 
     private func makeDialect(_ systemPrompt: String) throws -> any ChatDialect {
         if brain.kind == .codex {
-            return CodexDialect(session: CodexSession(model: brain.model, systemPrompt: systemPrompt, directory: workingDirectory.path, tools: tools != nil))
+            return CodexDialect(session: CodexSession(model: brain.model, systemPrompt: systemPrompt, directory: workingDirectory.path, tools: tools?.definitions() ?? []))
         }
         let toolCommand = tools == nil ? nil : Bundle.main.executablePath.map { [$0, "--mcp", toolSocket.path] }
         return try ClaudeDialect(model: brain.model, systemPrompt: systemPrompt, toolCommand: toolCommand)
@@ -123,8 +123,8 @@ final class ChatEngine: ChatBackend {
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = dialect.arguments
         process.currentDirectoryURL = workingDirectory
-        // `DESKPET_CHILD` 让插件 hook 忽略桌宠自己的聊天进程
-        process.environment = ChildEnvironment.make(beside: path, adding: ["DESKPET_CHILD": "1", "CLAUDE_CODE_PLUGIN_CACHE_DIR": plugins.path])
+        // `DESKPET_CHILD` 让插件 hook 忽略桌宠自己的聊天进程；外接工具带回来的内容可能有两万字，超过它默认的上限会被挪进文件，她就读不到了
+        process.environment = ChildEnvironment.make(beside: path, adding: ["DESKPET_CHILD": "1", "CLAUDE_CODE_PLUGIN_CACHE_DIR": plugins.path, "MAX_MCP_OUTPUT_TOKENS": "60000"])
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr

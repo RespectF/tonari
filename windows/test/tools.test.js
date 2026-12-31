@@ -13,14 +13,14 @@ import { cropBox, fit } from '../src/core/peek.js'
 import { isSharedNote, sharedNote } from '../src/core/label.js'
 import { decodeText, kindOf, looksSecret, mentionsSecret, plainName, sharedMessage, trimmed } from '../src/core/shared.js'
 import { addTimer, cancelTimer, describeTimers, fireTimers, tidyTimers } from '../src/core/timers.js'
-import { TOOL_NAMES, parseCall, questionFor, spoken, toolDefinitions, toolFunctions, visible } from '../src/core/tools.js'
+import { TOOL_NAMES, asFunctions, parseCall, questionFor, spoken, toolDefinitions, visible } from '../src/core/tools.js'
 
 const at = (text) => new Date(text).getTime()
 const bytes = (text) => new TextEncoder().encode(text)
 
 test('工具只有固定几样，参数不对就说清楚', () => {
   assert.equal(TOOL_NAMES.length, 14)
-  assert.deepEqual(toolFunctions.map((item) => item.function.name), toolDefinitions.map((item) => item.name))
+  assert.deepEqual(asFunctions(toolDefinitions).map((item) => item.function.name), toolDefinitions.map((item) => item.name))
   assert.deepEqual(toolDefinitions.find((item) => item.name === 'add_todo').inputSchema.required, ['title'])
   assert.deepEqual(parseCall('set_timer', { minutes: '10', text: ' 开会\n' }), { name: 'set_timer', input: { text: '开会', minutes: 10 } })
   assert.deepEqual(parseCall('add_todo', { title: '买奶', minutes_from_now: null }).input, { title: '买奶' })
@@ -185,7 +185,7 @@ test('接口流式给出的工具请求能拼完整', () => {
 })
 
 test('MCP：握手、列工具、调用，不认识的方法回错误', async () => {
-  const ask = async (message, call) => { const request = readRequest(JSON.stringify(message)); return request && JSON.parse(await respond(request, call)) }
+  const ask = async (message, call) => { const request = readRequest(JSON.stringify(message)); return request && JSON.parse(await respond(request, { definitions: toolDefinitions, call })) }
   assert.equal((await ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })).result.protocolVersion, '2025-11-25')
   assert.equal((await ask({ id: 0, method: 'tools/list' })).result.tools.length, 14)
   assert.deepEqual((await ask({ id: 2, method: 'tools/call', params: { name: 'x' } }, async (name) => ({ text: name, isError: true }))).result, { content: [{ type: 'text', text: 'x' }], isError: true })

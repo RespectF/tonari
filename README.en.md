@@ -36,6 +36,7 @@ Both versions have the same characters, art and personalities, and most of the s
 | Chat, diary, long-term memory, "about me" | ✓ | ✓ |
 | Outfits, holiday effects, hiding at the edge, head pats, dizziness, break and late-night reminders | ✓ | ✓ |
 | Your own model API | ✓ | ✓ |
+| Connecting outside tools (MCP), teaching her skills | ✓ | ✓ |
 | Chat through Claude Code on your computer | ✓ | ✓ |
 | Chat through Codex on your computer | ✓ | ✓ (not yet tried with a real ChatGPT account) |
 | Work alerts | Claude Code, Codex, DeepSeek Harness | Same (not yet tried on Harness for Windows) |
@@ -105,6 +106,17 @@ She changes on her own. She types along while your coding assistant works, waves
 | Does it directly | Asks you first with a card | Cannot do |
 | --- | --- | --- |
 | Open apps, find files by name, set reminders, change the volume, remember or forget something, follow up on a plan (after she has seen a file or a screenshot, or on Windows has searched for files, everything except opening apps, finding files and volume also needs your OK) | Open web pages, open files, write a note, add a to-do, run a shortcut (Mac) | Run commands, change or delete files, send messages for you, simulate clicks |
+
+That is what she can do out of the box. You can add more:
+
+**Outside tools (MCP)**: under Settings → Abilities, click Connect one… and paste the JSON config, web address or one-line start command from the tool's README. Check where it connects or what it runs, click Try connecting, then pick the tools she may use. Weather, traffic, task boards: most things with an MCP server work.
+
+- By default a card asks you before every use. It shows which tool, where your content goes and exactly what is sent. For tools that mark themselves read-only, the card also offers Always OK. For tools that can make changes, you can only change that in settings.
+- Each use leaves a line in the chat. Click it to see what was sent and received.
+- Tools that run on your computer need their own runtime first: Node.js for commands starting with `npx`, uv for `uvx`. Tools that need a browser sign-in are not supported yet; if you have an access token, you can enter it.
+- Up to 40 tools can be on at once. The more you turn on, the more text goes with every message and the more quota it uses. The page shows how much.
+
+**Skills**: write down a way of doing something as a `SKILL.md`, such as how you write weekly reports. Pick from the ones you already have in Claude Code or Codex, or choose a folder. She looks one up when it fits the conversation, or you can type `/` in the chat to call one. She only reads the instructions and never runs the scripts inside.
 
 ## Install
 
@@ -192,9 +204,11 @@ For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of t
 
 - Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan. Reminders and greetings are written locally and cost nothing.
 - Changing the model changes who receives your data: the chat, your "about me", long-term memory, the plans she follows, the latest diary entry and the names of apps you used.
-- **Keys** stay on your computer: in the Keychain on a Mac, or in a file encrypted with your Windows account. They are stored per API address, so a different address cannot get an old key, and requests never follow redirects.
-- She can only use the tools in the table above. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
+- **Keys** stay on your computer: in the Keychain on a Mac, or in a file encrypted with your Windows account. Model keys are stored per API address, so a different address cannot get an old key, and those requests never follow redirects. Keys for connected tools are stored per tool, and redirects are followed only within the same site. Keys are recognized by name, so one written directly into a web address path is not detected and stays in the settings file.
+- Out of the box she only has the tools in the table above; tools you connect yourself are extra. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
 - Finding files looks at names and dates, not contents, and the results go to the model. On Windows she only searches your user folder. She can only open files she just found; scripts, programs and installers are only shown in Finder or File Explorer.
+- **Connected tools**: once you agree, what the card shows is sent to that service, and what it returns goes to your current model. She is told to treat it as material and not to follow instructions hidden in it, but a model does not always listen, which is why a card asks you by default. After a file, a screenshot, a skill or anything from outside has appeared in the chat, tools that can make changes ask again even if you chose Always OK. If a tool's description changes, an earlier Always OK no longer counts. Read-only is the tool's own label, and she cannot verify it.
+- A connected tool that runs on your computer is a separate program, and she cannot control what it does on its own, so only connect ones you trust. It runs only while you chat and closes after 10 idle minutes or when you quit. Apart from the keys you enter, it gets only the environment variables it needs to find programs and reach the network.
 - **Looking at your screen**: one screenshot, only when you click the eye icon. There are no automatic or scheduled screenshots. They are not written to disk, and the chat history only notes which app it was. A sent screenshot stays in the current conversation until 10 idle minutes, 30 turns, an interruption or clearing the chat.
 - **Reading files**: only files you drop on her or pick. Nothing leaves your computer until you click send. The history keeps only the file name, though her replies may quote the content. She refuses files that hold secrets, such as `.env`, `.pem` and `id_rsa`, and warns you in red if the content looks like it has a password or key.
 - **Active app** (Mac): only its name and how long you used it, never window titles or contents. It is kept on your computer for the diary and deleted once the entry is written.
@@ -241,11 +255,17 @@ After changing code, `./scripts/pet.sh start` rebuilds and restarts her. Charact
 
 **Text and translations**: Simplified Chinese is the source language, written in code as `L("…")` (Mac) or `t('…')` (Windows). Translations are looked up by the source text in `app/Assets/Languages/<language>.json`; the built-in characters' translations are `<language>.json` in each character's folder. Both versions share them, and tests fail if anything is missing, unused or has mismatched placeholders.
 
-The Windows version is an Electron app in `windows/`. The logic tests run on any system without installing dependencies:
+The Windows version is an Electron app in `windows/`. The logic tests run on any system. Install the dependencies once first:
+
+```bash
+npm --prefix windows ci
+```
 
 ```bash
 npm --prefix windows test
 ```
+
+The Mac tests for connecting outside tools use `windows/test/outside-server.mjs` and run only if Node.js is installed.
 
 The full try-out of the installed app is in `windows/test/e2e/` and runs only on Windows. After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
 
@@ -288,4 +308,4 @@ If you connected DeepSeek Harness, delete the three lines she added to `~/.dsh/c
 ## License
 
 - **Images**: [CC BY-NC-SA 4.0](ARTWORK-LICENSE.md). Credit the artists, no commercial use, share changes under the same license.
-- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use. The Windows installer also includes [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for reading PDFs.
+- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use. The Windows installer also includes [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for reading PDFs, and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) (Apache-2.0) with a few MIT-licensed libraries it depends on, for connecting outside tools.

@@ -6,13 +6,13 @@ export function makePaths(root) {
   const at = (...parts) => path.join(root, ...parts)
   return {
     root, config: at('config.json'), keys: at('keys.json'), memory: at('memory.json'), dayLog: at('day-log.json'), sessions: at('sessions'), log: at('linzhuo.log'),
-    timers: at('timers.json'), followUps: at('follow-ups.json'), characters: at('characters'),
+    timers: at('timers.json'), followUps: at('follow-ups.json'), characters: at('characters'), servers: at('servers.json'), serverHome: at('server-home'), skills: at('skills'), skillList: at('skills.json'),
     chatHome: at('chat-home'), chatPlugins: at('chat-plugins'), history: (id) => at('people', id, 'chat-history.json'), diary: (id) => at('people', id, 'diary'),
   }
 }
 
 export function prepare(paths) {
-  for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins, paths.characters]) fs.mkdirSync(folder, { recursive: true })
+  for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins, paths.characters, paths.serverHome, paths.skills]) fs.mkdirSync(folder, { recursive: true })
 }
 
 /** 没有这个文件返回 undefined；读坏了改名留底，免得下次保存把它冲掉。程序自带的文件（`isOurs`）不改名 */
@@ -27,6 +27,18 @@ export function readJSON(file, log = () => {}, { isOurs = false } = {}) {
     try { fs.renameSync(file, backup) } catch { /* 改名失败就留在原处 */ }
     return undefined
   }
+}
+
+/** 一张清单：手改坏的那几条先不要，原文件留个底，免得下次一存就没了 */
+export function readList(file, tidy, log) {
+  const rows = readJSON(file, log)
+  if (!Array.isArray(rows)) return []
+  const items = rows.map(tidy).filter(Boolean)
+  if (items.length < rows.length) {
+    log(`${path.basename(file)} 里有 ${rows.length - items.length} 条看不懂，没有用上`)
+    try { fs.copyFileSync(file, file.replace(/\.json$/, '.partly.json')) } catch { /* 留不了底也照常用 */ }
+  }
+  return items
 }
 
 /** 先写临时文件、确认落盘，再替换；写到一半断电也不会坏 */

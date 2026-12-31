@@ -1,4 +1,4 @@
-import { askCard, previewCard } from './chat-parts.js'
+import { askCard, pickerRows, previewCard, skillChoices, traceRow } from './chat-parts.js'
 import { acceptDrops } from './drop.js'
 import { avatar, el, icon, iconButton } from './icons.js'
 import { momentLabel } from '../core/days.js'
@@ -49,7 +49,7 @@ function renderSpeech() {
 const header = (subtitle, ...buttons) => el('header', {}, avatar(view.person, 34), el('div', { class: 'who' }, el('b', {}, view.mode === 'diary' ? t('{name}的日记', { name: view.person.name }) : view.person.name), el('small', {}, subtitle)), ...buttons)
 
 function messageRow(message) {
-  if (message.isNote) return el('div', { class: 'note' }, message.text)
+  if (message.isNote) return message.got === undefined ? el('div', { class: 'note' }, message.text) : traceRow(message)
   const row = el('div', { class: `row ${message.role}` }, el('div', { class: 'words' }, ...linked(shownText(message.text))))
   if (message.role === 'pet' && message.date) {
     const copy = iconButton('copy', t('复制这句'), () => { send('text:copy', message.text); copy.replaceChildren(icon('check')); setTimeout(() => copy.replaceChildren(icon('copy')), 1200) })
@@ -87,6 +87,41 @@ function submit() {
   input.value = ''
   drafts.delete(view.person.id)
   resize(input)
+  renderPicker()
+}
+
+// —— 打 / 点名用哪个做法 ——
+
+let [choices, chosen] = [[], 0]
+const typedSlash = () => /^\/(\S*)$/.exec(document.getElementById('input').value)
+
+function pickSkill(name) {
+  const input = document.getElementById('input')
+  input.value = `/${name} `
+  drafts.set(view.person.id, input.value)
+  resize(input)
+  renderPicker()
+  input.focus()
+}
+
+function renderPicker(next = 0) {
+  const [, typed] = typedSlash() ?? []
+  choices = typed === undefined || !view.canAct ? [] : skillChoices(view, typed)
+  chosen = choices.length ? (next + choices.length) % choices.length : 0
+  const isNone = typed === '' && view.canAct && !view.skills.length
+  const picker = document.getElementById('picker')
+  picker.replaceChildren(...(isNone ? [el('button', { onclick: () => send('settings:open') }, el('b', {}, t('还没教过她做法')), el('small', {}, t('去「设置 → 本事」里教')))] : pickerRows(choices, chosen, pickSkill)))
+  picker.children[chosen]?.scrollIntoView({ block: 'nearest' })
+}
+
+/** 挑做法时的按键；用掉了返回 true */
+function pickerKey({ key }) {
+  if (!choices.length) return false
+  if (key === 'ArrowDown') renderPicker(chosen + 1)
+  else if (key === 'ArrowUp') renderPicker(chosen - 1)
+  else if (key === 'Enter' || key === 'Tab') pickSkill(choices[chosen].name)
+  else return false
+  return true
 }
 
 function resize(input) {
@@ -97,15 +132,16 @@ function resize(input) {
 }
 
 function buildChat() {
-  const input = el('textarea', { id: 'input', rows: 1, maxLength: 8000, 'aria-label': t('输入消息'), oninput: () => { drafts.set(view.person.id, input.value); resize(input) } })
+  const input = el('textarea', { id: 'input', rows: 1, maxLength: 8000, 'aria-label': t('输入消息'), oninput: () => { drafts.set(view.person.id, input.value); resize(input); renderPicker() } })
   input.value = drafts.get(view.person.id) ?? ''
   input.addEventListener('keydown', (event) => {
+    if (!event.isComposing && !event.shiftKey && pickerKey(event)) { event.preventDefault(); return }
     // 输入法选字时的回车不算发送
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
     event.preventDefault()
     submit()
   })
-  const panel = el('section', { class: 'panel entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'extra' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
+  const panel = el('section', { class: 'panel entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'extra' }), el('div', { id: 'picker', role: 'listbox' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
   root.replaceChildren(panel)
   acceptDrops(panel)
 }
@@ -128,6 +164,7 @@ function renderChat() {
   entered = key
   document.getElementById('top').replaceChildren(header(view.status, iconButton('eye', t('看一眼我正在用的窗口'), () => send('peek:take', 'window'), { disabled: view.isReplying || view.isBusy }), iconButton('book', t('看她的日记'), () => send('diary:open')), iconButton('more', t('更多'), () => send('chat:more')), iconButton('close', t('收起'), () => send('bubble:close'))))
   renderExtra(isNew)
+  if (isNew) renderPicker()
   const list = document.getElementById('messages')
   const isAtEnd = isNew || list.scrollHeight - list.scrollTop - list.clientHeight < 60 || view.messages.at(-1)?.role === 'user'
   const isEmpty = !view.messages.length && !view.isReplying && !view.notice

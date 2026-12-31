@@ -16,7 +16,10 @@ protocol ChatBackend: AnyObject {
 @MainActor
 enum ChatBackends {
     /// `tools` 为 nil 时只会聊天，什么都动不了。
-    static func make(_ brain: BrainConfig, paths: PetPaths, tools: ToolHost?) -> any ChatBackend {
-        brain.kind == .api ? APIEngine(brain: brain, tools: tools) : ChatEngine(brain: brain, paths: paths, tools: tools)
+    static func make(_ brain: BrainConfig, paths: PetPaths, tools: ToolHost?, onRefused: (() -> Void)? = nil) -> any ChatBackend {
+        guard brain.kind == .api else { return ChatEngine(brain: brain, paths: paths, tools: tools) }
+        let engine = APIEngine(brain: brain, tools: tools)
+        engine.onRefused = onRefused
+        return engine
     }
 }

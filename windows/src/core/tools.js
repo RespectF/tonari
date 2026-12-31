@@ -17,7 +17,7 @@ const whole = (description, low, high) => ({ ...number(description, low, high), 
 const optional = (param) => ({ ...param, isOptional: true })
 
 /**
- * 桌宠能做的全部事情。没列在这里的一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
+ * 桌宠自带的全部本事。没列在这里的，除非你自己接了外面的工具，否则一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
  * 有 `question` 的会先弹卡片问用户，卡片内容必须和实际执行的一字不差。
  */
 const TOOLS = {
@@ -64,7 +64,7 @@ const TOOLS = {
 
 export const TOOL_NAMES = Object.keys(TOOLS)
 
-/** MCP 的写法；OpenAI 兼容接口用的 `toolFunctions` 内容相同 */
+/** MCP 的写法；OpenAI 兼容接口用 `asFunctions` 换一种包法 */
 export const toolDefinitions = Object.entries(TOOLS).map(([name, { summary, params }]) => ({
   name, description: summary,
   inputSchema: {
@@ -72,10 +72,14 @@ export const toolDefinitions = Object.entries(TOOLS).map(([name, { summary, para
     required: Object.keys(params).filter((key) => !params[key].isOptional),
   },
 }))
-export const toolFunctions = toolDefinitions.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } }))
+export const asFunctions = (definitions) => definitions.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } }))
+/** 外接工具的名字都带着 `编号__`，自带的没有 */
+export const isOutsideName = (name) => name.includes('__')
 
 /** 换行、制表和拼表情的连接符留着，其余看不见的字去掉，免得有人把话藏在里面，你看到的和实际内容不一样 */
 export const visible = (raw) => String(raw ?? '').replace(/\r\n/g, '\n')
+  // 拼表情时最多连着两个，再多就是在藏东西
+  .replace(/[\u200D\u034F\uFE00-\uFE0F]{3,}/g, (run) => run.slice(0, 2))
   .replace(/(?![\n\t\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\u115F\u1160\u3164\uFFA0\u{E0100}-\u{E01EF}]/gu, '')
 
 /** 只放行普通网址，挡掉 file:、javascript: 和会唤起其他程序的自定义协议 */

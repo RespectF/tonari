@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var tab = Tab.character
 
     enum Tab: CaseIterable, Identifiable {
-        case character, me, memory, habits, work
+        case character, me, memory, abilities, habits, work
 
         var id: Self { self }
         var title: String {
@@ -16,6 +16,7 @@ struct SettingsView: View {
             case .character: L("角色和模型")
             case .me: L("关于我")
             case .memory: L("长期记忆")
+            case .abilities: L("本事")
             case .habits: L("日常")
             case .work: L("工作提醒")
             }
@@ -25,6 +26,7 @@ struct SettingsView: View {
             case .character: "person.crop.circle"
             case .me: "person.text.rectangle"
             case .memory: "text.book.closed"
+            case .abilities: "sparkles"
             case .habits: "sun.max"
             case .work: "bell.badge"
             }
@@ -45,6 +47,7 @@ struct SettingsView: View {
                 case .character: CharacterSettings(model: model)
                 case .me: ProfileSettings(model: model)
                 case .memory: MemorySettings(model: model)
+                case .abilities: AbilitySettings(model: model)
                 case .habits: HabitSettings(model: model)
                 case .work: WorkSettings(model: model)
                 }
@@ -74,6 +77,8 @@ struct SettingsView: View {
             ForEach(Tab.allCases) { item in SidebarRow(item: item, isSelected: item == tab) {
                 tab = item
                 model.dismissNotice()
+                // 点左边总是回到清单
+                model.abilities.go(.list)
             } }
             Spacer()
             Text(L("邻桌") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(Theme.font(11)).foregroundStyle(Theme.faint).padding(.leading, 10)

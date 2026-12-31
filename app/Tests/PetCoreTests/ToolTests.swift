@@ -52,7 +52,7 @@ import Testing
         guard case let .initialize(version) = start.request else { Issue.record("不是 initialize"); return }
         let hello = try answer(MCPMessage.welcome(id: start.id, version: version))
         #expect((hello["result"] as? [String: Any])?["protocolVersion"] as? String == "2025-11-25" && hello["id"] as? Int == 0)
-        let tools = try answer(MCPMessage.tools(id: "a"))
+        let tools = try answer(MCPMessage.tools(id: "a", ToolCatalog.definitions))
         #expect(((tools["result"] as? [String: Any])?["tools"] as? [Any])?.count == ToolCatalog.names.count)
         #expect(MCPMessage.parse(Data(#"{"method":"notifications/initialized"}"#.utf8)) == nil)
         #expect(try answer(MCPMessage.unsupported(id: 1, method: "x"))["error"] != nil)

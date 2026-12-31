@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
 import { claudeArguments, claudeCandidates } from '../../src/core/claude.js'
 import { docx, pdf, pdfLine, pdfPicture } from './samples.js'
-import { claudeSays, claudeUses, fakeServer, mouse, openAIStream, openAIUse, pause, runner, screenshot, shots, until } from './tools.js'
+import { PLACEHOLDER, claudeSays, claudeUses, fakeServer, mouse, openAIStream, openAIUse, pause, runClaude, runner, screenshot, shots, until } from './tools.js'
 
 const executablePath = process.env.LINZHUO_EXE
 if (!executablePath) throw new Error('先用 LINZHUO_EXE 指明程序位置')
@@ -222,20 +222,6 @@ await step('提醒到点会冒泡，安静模式也会', async () => {
   screenshot('27-提醒到点')
   await main(({ controller }) => { controller.update({ quiet: false }); controller.closeBubble() })
 })
-
-/** Claude Code 自己放的占位，说明里写着别调用，调用了也会被拒绝 */
-const PLACEHOLDER = 'DeferredToolPlaceholder'
-/** 不能同步等：假接口就在这个进程里，一等就把它也堵住了 */
-function runClaude(program, values, { input, ...options }) {
-  return new Promise((resolve) => {
-    const child = spawn(program, values, { ...options, timeout: 90_000 })
-    const said = { stdout: '', stderr: '' }
-    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => { said[name] += text })
-    child.on('error', (error) => resolve({ ...said, status: null, stderr: error.message }))
-    child.on('close', (status) => resolve({ ...said, status }))
-    child.stdin.end(input)
-  })
-}
 
 await step('真的 Claude Code 能用上她的工具，不带上你自己的设定', async () => {
   const program = claudeCandidates({ configured: '', env: process.env }).find((file) => fs.existsSync(file))

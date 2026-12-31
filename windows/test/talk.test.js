@@ -129,7 +129,7 @@ test('找 claude：只认 exe，填了位置就只用那个', () => {
   assert.deepEqual(claudeCandidates({ configured: 'E:\\c.exe', env }), ['E:\\c.exe'])
   assert.deepEqual(claudeCandidates({ configured: 'E:\\npm\\claude.cmd', env }), ['E:\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'], '填了 npm 的 .cmd，就找它旁边真正的程序')
   const child = childEnvironment({ Path: 'x', ANTHROPIC_API_KEY: '不能带', SECRET: '不能带' }, 'C:\\p')
-  assert.deepEqual(Object.keys(child).sort(), ['CLAUDE_CODE_PLUGIN_CACHE_DIR', 'DESKPET_CHILD', 'Path'])
+  assert.deepEqual(Object.keys(child).sort(), ['CLAUDE_CODE_PLUGIN_CACHE_DIR', 'DESKPET_CHILD', 'MAX_MCP_OUTPUT_TOKENS', 'Path'])
 })
 
 test('设置：写坏的项用默认值，改过的角色叠在预设上', () => {

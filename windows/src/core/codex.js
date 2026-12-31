@@ -1,7 +1,6 @@
 import path from 'node:path'
 import { isProgram, pathFolders, typedPath } from './claude.js'
 import { t } from './lang.js'
-import { toolDefinitions } from './tools.js'
 
 export const CODEX_ARGUMENTS = ['app-server']
 
@@ -47,11 +46,12 @@ const isEmpty = (tools) => Boolean(tools) && typeof tools === 'object' && Object
  *
  * Codex 本来是编程工具，会带上命令行和你装的其他工具。这里只要它聊天，所以先关掉这些，
  * 再向它核实确实关干净了；核实不了就不发任何消息。
+ * `tools` 是桌宠给她的工具，没有就只聊天。
  * 每读一行得到 `{ lines: 要写回去的, event?, call?, refused?: 不能再聊的原因 }`。
  */
 export class CodexTalk {
-  constructor({ model, system, folder, hasTools }) {
-    Object.assign(this, { model: model.trim(), system, folder, hasTools, servers: null, chosen: null, thread: null, isReady: false, waiting: null, turn: ID.firstTurn, said: '' })
+  constructor({ model, system, folder, tools = [] }) {
+    Object.assign(this, { model: model.trim(), system, folder, tools, servers: null, chosen: null, thread: null, isReady: false, waiting: null, turn: ID.firstTurn, said: '' })
   }
 
   opening() {
@@ -120,7 +120,7 @@ export class CodexTalk {
     return { lines: [line({ method: 'thread/start', id: ID.start, params: {
       model, cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, environments: [], isolatedDynamicTools: true, config,
       baseInstructions, developerInstructions: '只用声明给你的工具，不写代码，不提你是编程助手。',
-      dynamicTools: this.hasTools ? toolDefinitions.map((tool) => ({ type: 'function', ...tool })) : [],
+      dynamicTools: this.tools.map((tool) => ({ type: 'function', ...tool })),
     } })] }
   }
 

@@ -18,11 +18,11 @@ export const tip = (text) => ({ text, isError: false })
 export class Conversation extends EventEmitter {
   /**
    * `briefing(聊天记录, 能不能动手)` 返回 `{ brain, system }`；`host` 是工具，`toolServer()` 是给 Claude Code 的工具通道，
-   * `canAct()` 是「动手帮忙」开没开
+   * `canAct()` 是「动手帮忙」开没开，`definitions()` 是她这会儿能用的全部工具
    */
-  constructor({ paths, vault, fetch, desk, host, toolServer, canAct, briefing, log }) {
+  constructor({ paths, vault, fetch, desk, host, toolServer, canAct, definitions, briefing, log }) {
     super()
-    Object.assign(this, { paths, vault, fetch, desk, host, toolServer, canAct, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false, metOutside: false })
+    Object.assign(this, { paths, vault, fetch, desk, host, toolServer, canAct, definitions, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false, metOutside: false })
     desk.on('change', () => this.emit('change'))
     desk.on('problem', (error) => this.say({ text: error.message, isError: true }))
   }
@@ -56,10 +56,10 @@ export class Conversation extends EventEmitter {
     return kept
   }
 
-  /** 程序留的一行小字，不算谁说的话 */
-  note(text) {
+  /** 程序留的一行小字，不算谁说的话。`more` 是点开能看的：发了什么、收到什么 */
+  note(text, more = {}) {
     this.markActed()
-    this.remember({ role: 'pet', text, isNote: true })
+    this.remember({ role: 'pet', text, isNote: true, ...more })
   }
 
   /** 这句话已经让她动过手了，没说成也不能原样再来一遍 */
@@ -91,7 +91,7 @@ export class Conversation extends EventEmitter {
     if (hadPeek || !this.notice?.isError) this.notice = null
   }
 
-  /** 看了文件、截图，或者找到了文件：里面的话不是你说的 */
+  /** 看了文件、截图，找到了文件，或者外接工具带了东西回来：里面的话不是你说的 */
   meetOutside() { Object.assign(this, { hasOutsideContent: true, metOutside: true }) }
 
   // —— 对话的开始和结束 ——
@@ -133,13 +133,17 @@ export class Conversation extends EventEmitter {
     if (needsServer && !server) return null
     const { host } = this
     const { ticket } = host
-    return { server, call: (name, args) => host.call(name, args, ticket) }
+    host.definitions = this.definitions()
+    return {
+      server, definitions: host.definitions, call: (name, args) => host.call(name, args, ticket),
+      onRefused: () => this.say(tip(t('这个模型的接口不收外接工具的写法，这段聊天先不带它们'))),
+    }
   }
 
   // —— 一问一答 ——
 
-  /** `wrap(文字)` 给这句话加上时间、心情这些 */
-  async send(raw, wrap) {
+  /** `wrap(文字)` 给这句话加上时间、心情这些；`hasLesson` 是带上了点名的做法 */
+  async send(raw, wrap, { hasLesson = false } = {}) {
     const typed = String(raw ?? '').trim().slice(0, MAX_TYPED)
     const { peek, isBusy } = this.desk
     if ((!typed && !peek) || this.isReplying || isBusy) return
@@ -150,9 +154,9 @@ export class Conversation extends EventEmitter {
     let failure = null
     try { session = this.ready() } catch (error) { failure = error }
     Object.assign(this, { isReplying: true, draft: '', notice: null })
-    this.attempt = { typed, peek, wrap, hasActed: false, messages: [this.remember({ role: 'user', text })] }
+    this.attempt = { typed, peek, wrap, hasLesson, hasActed: false, messages: [this.remember({ role: 'user', text })] }
     this.desk.put(null)
-    if (peek) this.meetOutside()
+    if (peek || hasLesson) this.meetOutside()
     try {
       if (failure) throw failure
       const asked = wrap(text)
@@ -205,7 +209,7 @@ export class Conversation extends EventEmitter {
     if (!attempt || this.isReplying || this.desk.isBusy) return undefined
     this.#save(this.history.filter((item) => !attempt.messages.includes(item)))
     if (attempt.peek) this.desk.put(attempt.peek)
-    return this.send(attempt.typed, attempt.wrap)
+    return this.send(attempt.typed, attempt.wrap, attempt)
   }
 
   view() {

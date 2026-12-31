@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, shell } from 'electron'
 import { CHARACTER_IDS } from '../core/config.js'
 import { t, wording } from '../core/lang.js'
+import { registerAbilities } from './ability-calls.js'
 import { Connectors } from './connectors.js'
 import { PetController } from './controller.js'
 import { makeLog, makePaths, prepare } from './files.js'
@@ -17,6 +18,7 @@ import { Peeker } from './peeker.js'
 import { scriptRunner } from './powershell.js'
 import { fileReader } from './reader.js'
 import { registerSettings } from './settings.js'
+import { siteFetch } from './site-fetch.js'
 import { ToolPipe } from './toolpipe.js'
 import { KeyVault } from './vault.js'
 import { PetWindows, guideWindow, settingsWindow } from './windows.js'
@@ -58,7 +60,7 @@ function listen(controller, windows, settings) {
     'bubble:tap': () => controller.tapSpeech(), 'bubble:close': () => controller.closeBubble(),
     'chat:send': (text) => controller.send(text), 'chat:stop': () => controller.stopReply(), 'chat:retry': () => controller.retry(), 'chat:dismiss': () => controller.dismissNotice(), 'chat:open': () => controller.openChat(),
     'chat:more': () => Menu.buildFromTemplate([{ label: t('清空聊天记录…'), click: () => confirmClearing(controller, windows) }, { label: t('设置…'), click: () => settings.show() }]).popup({ window: windows.bubble }),
-    'chat:answer': ({ isAllowed, id } = {}) => controller.answer(isAllowed, id),
+    'chat:answer': ({ isAllowed, id, isAlways } = {}) => controller.answer(isAllowed, id, isAlways),
     'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
     'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
     'file:drop': ({ name, bytes, hasMore } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes, hasMore: hasMore === true }) },
@@ -104,9 +106,9 @@ async function launch() {
   const script = scriptRunner(toolFolder)
   const peeker = new Peeker({ script, hide: (isHidden) => windows.hideFromCapture(isHidden) })
   const controller = new PetController({
-    paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options),
+    paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options), outsideFetch: siteFetch(net),
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
-    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command,
+    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, home: app.getPath('home'), env: process.env,
   })
   const pipe = new ToolPipe({ host: controller.host, relay: path.join(toolFolder, 'relay.cjs'), program: process.execPath, log })
   await pipe.open()
@@ -114,6 +116,7 @@ async function launch() {
   const [settings, guide] = [settingsWindow(), guideWindow()]
   listen(controller, windows, settings)
   registerSettings({ controller, vault, settings, connector, parse: parseInPage })
+  registerAbilities({ controller, settings })
   registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })
   ipcMain.handle('language', () => wording())
   controller.on('language', () => { for (const window of [windows, settings, guide]) window.send('language', wording()) })

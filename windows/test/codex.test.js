@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { childEnvironment } from '../src/core/claude.js'
 import { CodexTalk, codexCandidates } from '../src/core/codex.js'
 import { sheetWith } from '../src/core/config.js'
-import { TOOL_NAMES } from '../src/core/tools.js'
+import { TOOL_NAMES, toolDefinitions } from '../src/core/tools.js'
 import { settled } from '../src/core/work.js'
 
 const read = (talk, message) => talk.reading(typeof message === 'string' ? message : JSON.stringify(message))
@@ -13,8 +13,8 @@ const SAFE = { id: 3, result: { thread: { id: 't1', environments: [] }, approval
 const NO_TOOLS = { id: 4, result: { data: [{ name: 'computer-use', tools: {} }, { name: 'mono', tools: {} }], nextCursor: null } }
 
 /** 走到核实那一步 */
-function begin({ model = '', hasTools = true } = {}) {
-  const talk = new CodexTalk({ model, system: '人设', folder: 'C:\\empty', hasTools })
+function begin({ model = '', tools = toolDefinitions } = {}) {
+  const talk = new CodexTalk({ model, system: '人设', folder: 'C:\\empty', tools })
   assert.deepEqual(talk.opening().map((line) => JSON.parse(line).method), ['initialize', 'initialized', 'account/read', 'config/read', 'model/list'])
   assert.deepEqual(talk.asking('你好'), [], '核实完之前一个字都不发')
   assert.deepEqual(sent(read(talk, { id: 1, result: { config: { mcp_servers: { mono: {}, 'computer-use': {} } } } })), [])
@@ -36,7 +36,7 @@ test('Codex：开聊前先把别的本事都关掉', () => {
   assert.ok(params.config.features.shell_tool === false && params.config.features.plugins === false && params.config.web_search === 'disabled')
   assert.deepEqual(params.dynamicTools.map((tool) => tool.name), TOOL_NAMES)
   assert.equal(sent(begin({ model: 'mine' }).start)[0].params.model, 'mine')
-  assert.deepEqual(sent(begin({ hasTools: false }).start)[0].params.dynamicTools, [])
+  assert.deepEqual(sent(begin({ tools: [] }).start)[0].params.dynamicTools, [])
 })
 
 test('Codex：核实干净了才把攒着的话发出去', () => {
@@ -89,7 +89,7 @@ test('Codex：没登录、没模型、出错，都说清楚', () => {
   assert.ok(!read(begin().talk, { id: 5, error: { message: '旧版没有这个' } }).refused, '问不出来就照常往下走')
   assert.match(read(begin().talk, { id: 3, error: { message: 'no login' } }).refused, /Codex 没接上：no login/)
   assert.deepEqual(read(ready(), { method: 'turn/completed', params: { turn: { status: 'failed', error: { message: 'limit' } } } }).event, { error: 'Codex：limit' })
-  const empty = new CodexTalk({ model: '', system: '', folder: '', hasTools: false })
+  const empty = new CodexTalk({ model: '', system: '', folder: '' })
   read(empty, { id: 1, result: {} })
   assert.match(read(empty, { id: 2, result: { data: [] } }).refused, /没有可用的模型/)
 })

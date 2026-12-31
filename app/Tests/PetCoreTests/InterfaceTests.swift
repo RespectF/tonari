@@ -132,10 +132,10 @@ private func date(_ text: String) -> Date {
         let filler = (0..<40).map { ChatMessage(role: .pet, text: "第 \($0) 句") }
         let file = ChatMessage(role: .user, text: SharedFile.note("合同.pdf", text: "看看"))
         let shot = ChatMessage(role: .user, text: PromptBuilder.peekNote("「Xcode」窗口", text: "怎么了"))
-        #expect(PromptBuilder.recallsAttachment(ChatHistory(messages: filler + [file])) && PromptBuilder.recallsAttachment(ChatHistory(messages: [shot])))
+        #expect(PromptBuilder.recallsOutside(ChatHistory(messages: filler + [file])) && PromptBuilder.recallsOutside(ChatHistory(messages: [shot])))
         // 早就滚出提示词的不算，她自己说的也不算
-        #expect(!PromptBuilder.recallsAttachment(ChatHistory(messages: [file] + filler)))
-        #expect(!PromptBuilder.recallsAttachment(ChatHistory(messages: [ChatMessage(role: .pet, text: file.text)])))
+        #expect(!PromptBuilder.recallsOutside(ChatHistory(messages: [file] + filler)))
+        #expect(!PromptBuilder.recallsOutside(ChatHistory(messages: [ChatMessage(role: .pet, text: file.text)])))
     }
 
     @Test func memoryLengthMatchesTheLimit() {

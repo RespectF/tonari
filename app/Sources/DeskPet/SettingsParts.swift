@@ -3,14 +3,25 @@ import SwiftUI
 
 /// 设置里的一页：标题、一句说明，下面是一组组卡片
 struct SettingsPage<Content: View>: View {
+    /// 里面一层的页，标题上方有个返回
+    struct Back {
+        let title: String
+        let action: () -> Void
+    }
+
     let title: String
     let summary: String
+    var back: Back?
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
+                    if let back {
+                        Button(action: back.action) { Label(back.title, systemImage: "chevron.left").font(Theme.font(12, .medium)).foregroundStyle(Theme.deep).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).padding(.bottom, 6)
+                    }
                     Text(title).font(Theme.font(20, .bold))
                     Text(summary).font(Theme.font(12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                 }

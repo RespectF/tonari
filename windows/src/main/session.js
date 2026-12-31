@@ -1,11 +1,11 @@
 import { apiBase, callValues, describeFailure, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
-import { toolFunctions } from '../core/tools.js'
+import { asFunctions, isOutsideName } from '../core/tools.js'
 import { t } from '../core/lang.js'
 import { ClaudeSession, CodexSession } from './command-session.js'
 import { Stopped, stallTimer } from './stall.js'
 
-/** 一句话里最多来回用几轮工具，防止绕圈烧钱 */
-const MAX_ROUNDS = 6
+/** 一句话里最多来回用几轮工具，防止绕圈烧钱。外接的工具常要先搜、再翻、再查 */
+const MAX_ROUNDS = 10
 
 /** 掐断时立刻报错。不能只靠 fetch 自己停：连接卡住时，读取可能一直等下去 */
 function orAborted(signal, work) {
@@ -22,7 +22,7 @@ class NoTools extends Error {}
 
 /** OpenAI 兼容接口。一次对话一个实例，记着前面几轮。 */
 class ApiSession {
-  /** `tools.call(名字, 参数)` 去办事，返回 `{ text }`；`plainSystem` 是不带工具时的提示词 */
+  /** `tools` 是 `{ definitions: 她能用的, call(名字, 参数) → { text }, onRefused: 接口不收外接工具时 }`；`plainSystem` 是不带工具时的提示词 */
   constructor({ brain, system, plainSystem = system, tools = null, vault, fetch, stallMs }) {
     this.base = apiBase(brain.baseURL)
     this.key = vault.read(brain.baseURL)
@@ -48,13 +48,8 @@ class ApiSession {
   async #converse(start, abort, onDelta) {
     let messages = start
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const { reply, calls } = await this.#round(messages, abort, onDelta).catch((error) => {
-        if (!(error instanceof NoTools)) throw error
-        this.tools = null
-        messages = [{ role: 'system', content: this.plainSystem }, ...messages.slice(1)]
-        return this.#round(messages, abort, onDelta)
-      })
-      messages = [...messages, replyMessage(reply, calls)]
+      const { reply, calls, sent } = await this.#roundWithTools(messages, abort, onDelta)
+      messages = [...sent, replyMessage(reply, calls)]
       if (!calls.length) {
         if (!reply.trim()) throw new Error(t('没有收到回复'))
         return { reply, messages }
@@ -65,6 +60,21 @@ class ApiSession {
       }
     }
     throw new Error(t('来回试了好几次都没做成，先停下了'))
+  }
+
+  /** 接口不收这些工具：可能是哪个外接工具的写法它不认，先去掉外接的；还不行就只聊天 */
+  async #roundWithTools(messages, abort, onDelta) {
+    let sent = messages
+    for (;;) {
+      try { return { ...await this.#round(sent, abort, onDelta), sent } } catch (error) {
+        if (!(error instanceof NoTools)) throw error
+        const { definitions, onRefused } = this.tools
+        const own = definitions.filter(({ name }) => !isOutsideName(name))
+        if (own.length < definitions.length) onRefused?.()
+        this.tools = own.length < definitions.length ? { ...this.tools, definitions: own } : null
+        if (!this.tools) sent = [{ role: 'system', content: this.plainSystem }, ...sent.slice(1)]
+      }
+    }
   }
 
   async #round(messages, abort, onDelta) {
@@ -84,7 +94,7 @@ class ApiSession {
 
   async #stream(messages, signal, timer, onDelta) {
     const response = await orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
-      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.tools ? { tools: toolFunctions } : {}) }),
+      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.tools ? { tools: asFunctions(this.tools.definitions) } : {}) }),
       headers: { 'content-type': 'application/json', ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
     }))
     if (!response.ok) {

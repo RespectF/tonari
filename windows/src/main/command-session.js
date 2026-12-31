@@ -91,7 +91,7 @@ export class CodexSession extends CommandSession {
     if (!program) throw new Error(t('没找到 codex.exe。先装好 Codex，或在设置里填它的位置'))
     super({ name: 'Codex', program, values: CODEX_ARGUMENTS, paths })
     this.tools = tools
-    this.talk = new CodexTalk({ model: brain.model, system, folder: paths.chatHome, hasTools: tools !== null })
+    this.talk = new CodexTalk({ model: brain.model, system, folder: paths.chatHome, tools: tools?.definitions })
     this.write(this.talk.opening())
   }
 

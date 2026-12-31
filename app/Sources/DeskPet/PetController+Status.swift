@@ -17,7 +17,7 @@ extension PetController {
     }
 
     func systemPrompt(history: ChatHistory) -> String {
-        PromptBuilder.systemPrompt(sheet, tools: config.tools, history: history, memories: config.memory ? memory.book.lines : [],
+        PromptBuilder.systemPrompt(sheet, tools: config.tools, hasOutside: abilities.definitions.contains(where: \.isOutside), skills: abilities.lines, history: history, memories: config.memory ? memory.book.lines : [],
                                    followUps: config.care ? care.book.lines : nil, diary: diary.latest, me: config.me)
     }
 

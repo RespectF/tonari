@@ -36,14 +36,20 @@ final class PetController {
     @ObservationIgnored let diary: DiaryKeeper
     @ObservationIgnored let memory: MemoryKeeper
     @ObservationIgnored let care: CareKeeper
+    /// 接了哪些外面的工具、教过哪些做法
+    @ObservationIgnored let abilities: Abilities
+    /// 她会的变了，下一句话换段新对话她才知道
+    @ObservationIgnored private var isOutdated = false
     /// 换人、换衣服后要换立绘
     @ObservationIgnored var onLookChanged: ((CharacterPack, Outfit?) -> Void)?
     @ObservationIgnored var onFestival: ((Festival) -> Void)?
     @ObservationIgnored let wardrobe = Wardrobe()
     /// 刚才主动问过什么，下一句话顺便告诉她
     @ObservationIgnored private var askedNews: String?
-    /// 眼下这段对话里有没有你给的文件或截图
-    @ObservationIgnored private var hasOutsideContent = false
+    /// 眼下这段对话里有没有外来的内容：你给的文件、截图，或外接工具带回来的
+    @ObservationIgnored private(set) var hasOutsideContent = false
+    /// 是这段对话里才有的，不是从聊天记录里带来的
+    @ObservationIgnored private var metOutside = false
     /// 节日祝福说完之前，别的提醒先等等
     @ObservationIgnored private var greetingUntil = Date.distantPast
     /// 刚发出去的那句，没成时可以原样再试一次
@@ -54,7 +60,7 @@ final class PetController {
     @ObservationIgnored var onOpenGuide: (() -> Void)?
     @ObservationIgnored private var engine: any ChatBackend
     @ObservationIgnored private var lines = PetLines()
-    @ObservationIgnored private let tools: ToolHost
+    @ObservationIgnored let tools: ToolHost
     @ObservationIgnored private var toolSocket: ToolSocket?
     @ObservationIgnored private let errands: Errands
     @ObservationIgnored private var timerNoticeUntil = Date.distantPast
@@ -81,7 +87,8 @@ final class PetController {
     @ObservationIgnored var clock: () -> Date = { Date() }
     @ObservationIgnored var idleTime: () -> Double = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
 
-    init(paths: PetPaths, peeker: any Peeking = ScreenPeeker(), runner: (any ToolRunning)? = nil) {
+    /// 自检时把会碰钥匙串、连外面、读你个人文件夹的都换成假的
+    init(paths: PetPaths, peeker: any Peeking = ScreenPeeker(), runner: (any ToolRunning)? = nil, vault: ServerVault = KeyVault.servers, openLink: OutsideTools.Open? = nil, home: URL = URL(fileURLWithPath: NSHomeDirectory())) {
         self.paths = paths
         desk = AttachmentDesk(peeker: peeker)
         diary = DiaryKeeper(paths: paths)
@@ -90,6 +97,10 @@ final class PetController {
         care = CareKeeper(paths: paths)
         errands = Errands(paths: paths, memory: memory, care: care)
         engine = ChatBackends.make(BrainConfig(), paths: paths, tools: nil)
+        let switches = Switches()
+        abilities = Abilities(outside: OutsideTools(paths: paths, vault: vault, open: openLink, log: Log.note), shelf: SkillShelf(paths: paths, home: home, log: Log.note)) { switches.canAct() }
+        switches.canAct = { [weak self] in self?.config.tools == true }
+        learn()
         tools.onActivity = { [weak self] in self?.showActivity($0) }
         tools.onAsk = { [weak self] in self?.showAsk($0) }
         tools.handleLocally = { [weak self] call in
@@ -131,6 +142,7 @@ final class PetController {
     func stop() {
         timer?.invalidate()
         engine.shutdown()
+        abilities.outside.quit()
         diary.stop()
         memory.stop()
         care.stop()
@@ -197,6 +209,7 @@ final class PetController {
     private func everySecond() {
         let now = clock()
         idleSeconds = idleTime()
+        abilities.outside.closeIfIdle()
         updateFrontApp()
         focus = focus.observing(config.appAwareness ? frontApp?.name : nil, now: now, idleSeconds: idleSeconds)
         expireSpeech(now: now)
@@ -285,10 +298,20 @@ final class PetController {
         comeOut()
         bubble = .chat
         warmUp()
+        if config.tools { abilities.outside.warm() }
     }
+
+    /// 会的变了：正说着就等说完，下一句换段新对话。
+    func renew() {
+        isOutdated = isReplying
+        if !isReplying { engine.shutdown() }
+    }
+
+    private func freshen() { if isOutdated, !isReplying { renew() } }
 
     /// 先把对话准备好，发第一句时不用等
     private func warmUp() {
+        freshen()
         do { try engine.warmUp { startConversation(history: history) } } catch { notice = ChatNotice(text: error.localizedDescription, actions: wayOut) }
     }
 
@@ -425,22 +448,6 @@ final class PetController {
         speak(text, seconds: 40)
     }
 
-    // MARK: 看文件
-
-    /// 拖来或选中的文件：先放在输入框上方，你点发送才会传出去。
-    func take(_ items: [DroppedItem]) {
-        guard !items.isEmpty else { return }
-        if bubble != .chat { openChat() }
-        guard !desk.isBusy, !isReplying else {
-            notice = .tip(L("等这句说完再给我看"))
-            return
-        }
-        notice = nil
-        desk.read(items)
-    }
-
-    func chooseFile() { AttachmentDesk.choose(for: sheet.name) { [weak self] in self?.take([.file($0)]) } }
-
     // MARK: 看一眼
 
     /// 记住最近在用的 App；桌宠自己弹确认框时不算。
@@ -472,7 +479,10 @@ final class PetController {
         }
     }
 
-    func answer(_ isAllowed: Bool, to ask: ToolAsk) { tools.answer(isAllowed, to: ask.id) }
+    func answer(_ isAllowed: Bool, to ask: ToolAsk, isAlways: Bool = false) { tools.answer(isAllowed, to: ask.id, isAlways: isAlways) }
+
+    /// 这段对话里进来了外面的内容，之后的话可能复述它。
+    func meetOutside() { (hasOutsideContent, metOutside) = (true, true) }
 
     private func showActivity(_ text: String?) {
         activity = text
@@ -524,7 +534,7 @@ final class PetController {
     /// 后端开始一段新对话时才会来要提示词，之前看过的文件它已经没有了。
     /// 不过她复述过的内容还在聊天记录里，会跟着提示词带进去，那就还算有外来内容。
     private func startConversation(history: ChatHistory) -> String {
-        hasOutsideContent = PromptBuilder.recallsAttachment(history)
+        (hasOutsideContent, metOutside) = (PromptBuilder.recallsOutside(history), false)
         return systemPrompt(history: history)
     }
 
@@ -535,6 +545,7 @@ final class PetController {
         let question = typed.isEmpty ? L("你看看这个") : typed
         let text = shot.map { $0.scope == nil ? SharedFile.note($0.label, text: question) : PromptBuilder.peekNote($0.label, text: question) } ?? question
         let (earlier, said) = (history, ChatMessage(role: .user, text: text))
+        freshen()
         notice = nil
         rawDraft = ""
         remember(said)
@@ -543,11 +554,14 @@ final class PetController {
             let now = clock()
             let isForgiving = Temper.isApology(typed) && soothe(byApology: true) == .forgiven
             let feeling = isForgiving ? "你刚才在赌气，对方这句道歉让你消气了" : temper.line(at: now)
-            let message = PromptBuilder.userMessage(text, now: now, work: summary.line(coder: sheet.coder), focus: focus.line(at: now), feeling: feeling, news: [wardrobe.news, askedNews].compactMap { $0 })
+            let plain = PromptBuilder.userMessage(text, now: now, work: summary.line(coder: sheet.coder), focus: focus.line(at: now), feeling: feeling, news: [wardrobe.news, askedNews].compactMap { $0 })
+            // 打了 `/名字` 的，把那个做法一起给她
+            let lesson = try abilities.lesson(for: typed)
+            let message = [plain, lesson].compactMap { $0 }.joined(separator: "\n\n")
             try engine.send(shot?.text.map { SharedFile.message(message, content: $0) } ?? message, jpeg: shot?.jpeg) { startConversation(history: earlier) }
             // 没发出去就留着，不用重新拖一遍
             desk.put(nil)
-            if shot != nil { hasOutsideContent = true }
+            if shot != nil || lesson != nil { meetOutside() }
             askedNews = nil
             wardrobe.newsTold()
             isReplying = true
@@ -631,8 +645,10 @@ final class PetController {
         }
     }
 
-    private func remember(_ message: ChatMessage) { replaceHistory(history.appending(message)) }
-    private func remember(note: String) { remember(ChatMessage(role: .pet, text: note, isNote: true)) }
+    private func remember(_ message: ChatMessage) { replaceHistory(history.appending(metOutside ? message.markedOutside : message)) }
+    func remember(note: String, trace: ChatMessage.Trace? = nil) { remember(ChatMessage(role: .pet, text: note, isNote: true, trace: trace)) }
+    /// 聊天窗里的一句小提醒；nil 是收起来
+    func tip(_ text: String?) { notice = text.map { .tip($0) } }
 
     func clearHistory() {
         endChatProcess()
@@ -703,7 +719,8 @@ final class PetController {
         lines = PetLines(own: pack.preset.lines)
         Theme.use(sheet.accent)
         engine.onEvent = nil
-        engine = ChatBackends.make(sheet.brain, paths: paths, tools: config.tools ? tools : nil)
+        engine = ChatBackends.make(sheet.brain, paths: paths, tools: config.tools ? tools : nil) { [weak self] in self?.tip(L("这个模型的接口不收外接工具的写法，这段聊天先不带它们")) }
+        isOutdated = false
         engine.onEvent = { [weak self] in self?.receive($0) }
         try? FileManager.default.createDirectory(at: historyFile.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         loadHistory()
@@ -729,6 +746,7 @@ final class PetController {
         let wasReplying = isReplying
         if isChanged { cutOff() }
         config = tidy
+        if !tidy.tools { abilities.outside.closeAll() }
         if isNewLanguage {
             useLanguage(tidy.language)
             if case .speech = bubble { bubble = .hidden }
@@ -742,13 +760,6 @@ final class PetController {
         if isNewPerson { bubble = .hidden }
         enterCharacter(isSamePerson: !isNewPerson)
         if isNewPerson { speak(lines.greeting(name: sheet.name)) } else if wasReplying { fail(L("设置改了，刚才那句没说完")) }
-    }
-
-    func switchTo(_ id: String) {
-        guard id != config.character else { return }
-        var next = config
-        next.character = id
-        do { try apply(next) } catch { speak(L("没换成，设置存不上：{reason}", ["reason": error.localizedDescription])) }
     }
 
     /// 先重读文件再改，避免覆盖用户手动编辑的内容；文件坏了就不写。

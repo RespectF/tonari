@@ -21,10 +21,25 @@ final class ToolSocket: Sendable {
         source.setEventHandler {
             let client = accept(descriptor, nil, nil)
             guard client >= 0 else { return }
+            guard Self.isOurs(client) else { close(client); return }
             Self.serve(FileHandle(fileDescriptor: client, closeOnDealloc: true), session, handler)
         }
         source.setCancelHandler { close(descriptor) }
         source.resume()
+    }
+
+    /// 只认桌宠自己开的聊天进程叫起来的：往上找几层，找得到桌宠才算。别的程序连上来，就能不经你点头用她的工具
+    private static func isOurs(_ client: Int32) -> Bool {
+        var (pid, size) = (pid_t(0), socklen_t(MemoryLayout<pid_t>.size))
+        guard getsockopt(client, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 else { return false }
+        for _ in 0..<8 where pid > 1 && pid != getpid() { pid = parent(of: pid) }
+        return pid == getpid()
+    }
+
+    private static func parent(of pid: pid_t) -> pid_t {
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        var info = proc_bsdinfo()
+        return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size ? pid_t(info.pbi_ppid) : 0
     }
 
     /// 上次异常退出会留下通道文件。能连上说明另一只桌宠正在用，不抢；连不上才清掉。

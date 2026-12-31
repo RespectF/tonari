@@ -4,7 +4,8 @@ import Security
 
 /// 接口密钥只存在系统钥匙串里，不进设置文件。
 enum KeyVault {
-    private static let service = "local.desk-pet.api-key"
+    /// 跟着 App 的标识走，试用版和正式版各存各的
+    private static let service = "\(Bundle.main.bundleIdentifier ?? "local.desk-pet").api-key"
 
     struct Failure: LocalizedError {
         let status: OSStatus
@@ -37,6 +38,13 @@ enum KeyVault {
         let status = SecItemDelete(base(origin) as CFDictionary)
         guard [errSecSuccess, errSecItemNotFound].contains(status) else { throw Failure(status: status) }
     }
+
+    /// 外接工具的密钥：一家一份，几个密钥放在一起
+    static let servers = ServerVault { id in
+        try read("mcp:\(id)").map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
+    } save: { id, values in
+        try save(String(decoding: JSONEncoder().encode(values), as: UTF8.self), for: "mcp:\(id)")
+    } remove: { try delete("mcp:\($0)") }
 
     private static func base(_ origin: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: origin]

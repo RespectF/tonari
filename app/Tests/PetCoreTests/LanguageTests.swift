@@ -103,7 +103,7 @@ func speaking<T>(_ language: Language, _ table: [String: String] = [:], _ work: 
             let stored = SharedFile.note("a.txt", text: "what's this")
             #expect(stored == "（看文件：a.txt）\nwhat's this" && SharedFile.shown(stored) == "(File: a.txt)\nwhat's this")
             #expect(SharedFile.shown(PromptBuilder.peekNote("Xcode", text: "?")) == "(Peek: Xcode)\n?")
-            #expect(PromptBuilder.recallsAttachment(ChatHistory(messages: [ChatMessage(role: .user, text: stored)])))
+            #expect(PromptBuilder.recallsOutside(ChatHistory(messages: [ChatMessage(role: .user, text: stored)])))
             #expect(SharedFile.shown("说到（看文件：a.txt）\n不算") == "说到（看文件：a.txt）\n不算")
         }
     }

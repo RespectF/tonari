@@ -7,14 +7,18 @@ final class APIEngine: ChatBackend {
     private static let replyTimeout: TimeInterval = 90
     private static let idleReset: TimeInterval = 600
     private static let turnsPerConversation = 30
-    /// 一句话里最多来回用几轮工具，防止绕圈烧钱
-    private static let maxRounds = 6
+    /// 一句话里最多来回用几轮工具，防止绕圈烧钱。外接的工具常要先搜、再翻、再查
+    private static let maxRounds = 10
     private static let maxErrorBytes = 4096
 
     var onEvent: ((StreamEvent) -> Void)?
+    /// 接口不收外接工具的写法，这段对话先不带它们
+    var onRefused: (() -> Void)?
 
     private let brain: BrainConfig
     private let tools: ToolHost?
+    /// 这段对话开始时她能用的
+    private var offered: [ToolDefinition] = []
     /// 自检时可以换掉，不碰钥匙串
     private let readKey: (URL) throws -> String?
     private var messages: [[String: Any]] = []
@@ -47,7 +51,10 @@ final class APIEngine: ChatBackend {
         if turns >= Self.turnsPerConversation || Date().timeIntervalSince(lastUsed) > Self.idleReset { shutdown() }
         if key == nil { key = try readKey(base) }
         guard key != nil || APIChat.isLocal(base) else { throw APIChat.Failure(L("还没填这个接口的密钥，在设置里填一下")) }
-        if messages.isEmpty { messages = [["role": "system", "content": systemPrompt()]] }
+        if messages.isEmpty {
+            messages = [["role": "system", "content": systemPrompt()]]
+            offered = tools?.definitions() ?? []
+        }
         messages.append(APIChat.userMessage(text, jpeg: jpeg))
         turns += 1
         lastUsed = Date()
@@ -58,7 +65,7 @@ final class APIEngine: ChatBackend {
     private func converse(base: URL, ticket: UUID?) async {
         do {
             for _ in 0..<Self.maxRounds {
-                let answer = try await ask(base: base)
+                let answer = try await askWithTools(base: base)
                 guard !Task.isCancelled else { return }
                 messages.append(answer.message)
                 guard !answer.toolRequests.isEmpty, let tools, let ticket else {
@@ -78,17 +85,32 @@ final class APIEngine: ChatBackend {
         }
     }
 
+    /// 对方报错里提到了工具
+    private struct Refused: Error { let reason: String }
+
+    /// 可能是哪个外接工具的写法它不认，先去掉外接的再试一次。
+    private func askWithTools(base: URL) async throws -> APIReply {
+        do { return try await ask(base: base) } catch let error as Refused {
+            guard offered.contains(where: \.isOutside) else { throw APIChat.Failure(error.reason) }
+            offered = offered.filter { !$0.isOutside }
+            onRefused?()
+            do { return try await ask(base: base) } catch let error as Refused { throw APIChat.Failure(error.reason) }
+        }
+    }
+
     private func ask(base: URL) async throws -> APIReply {
         var request = Self.request(base.appending(path: "chat/completions"), key: key)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try APIChat.body(model: brain.model, messages: messages, tools: tools != nil)
+        request.httpBody = try APIChat.body(model: brain.model, messages: messages, tools: offered)
         let (bytes, response) = try await Self.network.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             var body = Data()
             for try await byte in bytes.prefix(Self.maxErrorBytes) { body.append(byte) }
-            throw APIChat.Failure(APIChat.reason(status: status, body: body))
+            let reason = APIChat.reason(status: status, body: body)
+            if !offered.isEmpty, APIChat.isAboutTools(status: status, body: body) { throw Refused(reason: reason) }
+            throw APIChat.Failure(reason)
         }
         onEvent?(.began)
         var reply = APIReply()

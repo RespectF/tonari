@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 enum Snapshot {
     /// 开跑前已经确认过是临时目录
-    private static let paths = PetPaths.standard
+    static let paths = PetPaths.standard
     private static var config = PetConfig()
 
     static func run(to directory: URL, language: String) {
@@ -21,6 +21,10 @@ enum Snapshot {
                 try saveOutfits(to: directory.appending(path: "outfits.png"))
                 try saveFestivals(to: directory.appending(path: "festivals.png"))
             }
+            try save(abilitySheet(), to: directory.appending(path: "abilities.png"))
+            try save(abilityChatSheet(), to: directory.appending(path: "abilities-chat.png"))
+            // 只看「本事」时设成 abilities，几秒就画完
+            if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "abilities" { return }
             try save(bubbleSheet(), to: directory.appending(path: "bubbles.png"))
             try save(settingsSheet(), to: directory.appending(path: "settings.png"))
             try save(guideSheet(), to: directory.appending(path: "guide.png"))
@@ -185,9 +189,9 @@ enum Snapshot {
     }
 
     /// 每一张都从头来，前一张换过的人、改过的设置不带过去
-    private static func makeController() -> PetController {
+    static func makeController(openLink: OutsideTools.Open? = nil) -> PetController {
         try? config.save(to: paths.config)
-        let controller = PetController(paths: paths)
+        let controller = PetController(paths: paths, vault: ServerVault { _ in [:] } save: { _, _ in } remove: { _ in }, openLink: openLink, home: paths.root)
         controller.loadConfig()
         return controller
     }
@@ -222,7 +226,7 @@ enum Snapshot {
         }, columns: 3)
     }
 
-    private static func grid(_ views: [NSView], columns: Int) -> NSView {
+    static func grid(_ views: [NSView], columns: Int) -> NSView {
         let rows = stride(from: 0, to: views.count, by: columns).map { NSStackView(views: Array(views[$0..<min($0 + columns, views.count)])) }
         let sheet = NSStackView(views: rows)
         sheet.orientation = .vertical

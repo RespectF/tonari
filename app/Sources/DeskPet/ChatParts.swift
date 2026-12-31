@@ -219,6 +219,7 @@ struct AskCard: View {
                 Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.deep)
                 Text(L("{name}想{action}", ["name": controller.sheet.name, "action": ask.question.title])).font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
             }
+            if let to = ask.question.to { Text(to).font(Theme.font(11.5)).foregroundStyle(Theme.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, -4) }
             ScrollView {
                 Text(ask.question.detail)
                     .font(Theme.font(12))
@@ -234,15 +235,31 @@ struct AskCard: View {
                 Label(note, systemImage: "arrow.down").font(Theme.font(11, .semibold)).foregroundStyle(Theme.danger)
             }
             // 故意不设回车键：你正打着字时弹出来，不能一按就同意了
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                Button(L("不用")) { controller.answer(false, to: ask) }.buttonStyle(SoftButtonStyle(size: 12))
-                Button(L("好，去吧")) { controller.answer(true, to: ask) }.buttonStyle(PrimaryButtonStyle(size: 12))
+            ViewThatFits(in: .horizontal) {
+                buttons(size: 12)
+                buttons(size: 11)
+                buttons(size: 10)
             }
         }
         .foregroundStyle(Theme.ink)
         .padding(12)
         .raisedCard(16, stroke: Theme.accent.opacity(0.45))
+    }
+}
+
+extension AskCard {
+    /// 有的语言字多，一行放不下就用小一号的
+    private func buttons(size: CGFloat) -> some View {
+        HStack(spacing: ask.question.canAlways ? 5 : 8) {
+            if !ask.question.canAlways { Spacer(minLength: 0) }
+            Button(L("不用")) { controller.answer(false, to: ask) }.buttonStyle(SoftButtonStyle(size: size))
+            if ask.question.canAlways {
+                Spacer(minLength: 0)
+                Button(L("以后都行")) { controller.answer(true, to: ask, isAlways: true) }.buttonStyle(SoftButtonStyle(size: size)).help(L("这个工具以后不再问，在「设置 → 本事」里能改回来"))
+            }
+            Button(L("好，去吧")) { controller.answer(true, to: ask) }.buttonStyle(PrimaryButtonStyle(size: size))
+        }
+        .lineLimit(1)
     }
 }
 

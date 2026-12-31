@@ -60,6 +60,8 @@ public enum ClaudeStream {
 /// 把管道里零碎的数据拼成整行；汉字可能被切在两块数据中间，所以按字节攒。
 public struct LineSplitter: Sendable {
     private let pending: Data
+    /// 还没凑成一行的有多少字节
+    public var waiting: Int { pending.count }
 
     public init() { pending = Data() }
     private init(pending: Data) { self.pending = pending }

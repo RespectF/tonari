@@ -27,7 +27,7 @@ public struct CodexSession: Sendable {
     private let model: String
     private let systemPrompt: String
     private let directory: String
-    private let tools: Bool
+    private let tools: [ToolDefinition]
     private var stage = Stage.connecting
     private var servers: [String]?
     private var chosenModel: String?
@@ -35,7 +35,7 @@ public struct CodexSession: Sendable {
     private var turn = RequestID.firstTurn
     private var lastText = ""
 
-    public init(model: String, systemPrompt: String, directory: String, tools: Bool) {
+    public init(model: String, systemPrompt: String, directory: String, tools: [ToolDefinition] = []) {
         (self.model, self.systemPrompt, self.directory, self.tools) = (model, systemPrompt, directory, tools)
     }
 
@@ -128,7 +128,7 @@ public struct CodexSession: Sendable {
             "model": chosenModel, "cwd": directory, "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": true,
             "environments": [Any](), "isolatedDynamicTools": true, "config": config,
             "baseInstructions": systemPrompt, "developerInstructions": "只用声明给你的工具，不写代码，不提你是编程助手。",
-            "dynamicTools": tools ? ToolCatalog.definitions.map { $0.merging(["type": "function"]) { $1 } } : [],
+            "dynamicTools": tools.map { $0.mcp.merging(["type": "function"]) { $1 } },
         ] as [String: Any]])])
     }
 

@@ -57,8 +57,8 @@ const PASSED = [
   'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'LANG', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH', 'CODEX_HOME', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'HOME',
 ]
 
-/** 只传必要的环境变量；`DESKPET_CHILD` 让插件忽略桌宠自己的聊天进程 */
+/** 只传必要的环境变量；`DESKPET_CHILD` 让插件忽略桌宠自己的聊天进程；外接工具带回来的内容可能有两万字，超过它默认的上限会被挪进文件，她就读不到了 */
 export function childEnvironment(env, plugins) {
   const kept = Object.entries(env).filter(([name]) => PASSED.includes(name.toUpperCase()))
-  return { ...Object.fromEntries(kept), DESKPET_CHILD: '1', CLAUDE_CODE_PLUGIN_CACHE_DIR: plugins }
+  return { ...Object.fromEntries(kept), DESKPET_CHILD: '1', CLAUDE_CODE_PLUGIN_CACHE_DIR: plugins, MAX_MCP_OUTPUT_TOKENS: '60000' }
 }

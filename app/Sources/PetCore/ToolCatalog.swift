@@ -1,6 +1,6 @@
 import Foundation
 
-/// 告诉模型有哪些工具、参数怎么填。
+/// 告诉模型自带哪些工具、参数怎么填。
 public enum ToolCatalog {
     private struct Entry {
         let name: String
@@ -31,20 +31,14 @@ public enum ToolCatalog {
 
     public static var names: [String] { entries.map(\.name) }
 
-    public static var definitions: [[String: Any]] {
+    /// 自带的全部工具；你自己接的另外加进来。
+    public static var definitions: [ToolDefinition] {
         entries.map { entry in
-            let properties = entry.texts.mapValues { ["type": "string", "description": $0] }
-                .merging(entry.numbers.mapValues { ["type": "number", "description": $0] }) { first, _ in first }
-            return [
-                "name": entry.name,
-                "description": entry.summary,
-                "inputSchema": ["type": "object", "properties": properties, "required": properties.keys.filter { !entry.optional.contains($0) }.sorted()],
-            ]
+            func properties(_ type: String, _ items: [String: String]) -> [String: JSONValue] { items.mapValues { .object(["type": .string(type), "description": .string($0)]) } }
+            let all = properties("string", entry.texts).merging(properties("number", entry.numbers)) { first, _ in first }
+            return ToolDefinition(name: entry.name, summary: entry.summary, schema: .object([
+                "type": .string("object"), "properties": .object(all), "required": .array(all.keys.filter { !entry.optional.contains($0) }.sorted().map(JSONValue.string)),
+            ]))
         }
-    }
-
-    /// OpenAI 兼容接口用的写法，内容和 `definitions` 相同。
-    public static var functions: [[String: Any]] {
-        definitions.map { ["type": "function", "function": ["name": $0["name"] ?? "", "description": $0["description"] ?? "", "parameters": $0["inputSchema"] ?? [:]]] }
     }
 }

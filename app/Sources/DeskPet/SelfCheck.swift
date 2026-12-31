@@ -361,6 +361,22 @@ enum SelfCheck {
         return event.flatMap(NSEvent.init(cgEvent:))
     }
 
+    /// 贴一行配置接上，工具全开；走和设置里一样的流程
+    private static func connect(_ line: String, to outside: OutsideTools) {
+        var result = "没连完"
+        let work = Task {
+            do {
+                guard let draft = try ServerDraft.read(line) else { return result = "是空的" }
+                try await outside.tryOut(name: draft.name, how: draft.how, secrets: draft.secrets)
+                try outside.keep((outside.candidate?.tools ?? []).map { tool in var next = tool; next.isOn = true; return next })
+                result = "接上了 \(draft.name)：\(outside.definitions.map(\.name).joined(separator: " "))"
+            } catch { result = "没接上：\(error.localizedDescription)" }
+        }
+        wait(120) { result != "没连完" }
+        work.cancel()
+        print(result)
+    }
+
     static func converse(_ lines: [String]) {
         do {
             let environment = ProcessInfo.processInfo.environment
@@ -372,6 +388,8 @@ enum SelfCheck {
             controller.memory.load()
             controller.care.load()
             controller.openTools()
+            if let line = environment["DESKPET_CONNECT"] { connect(line, to: controller.abilities.outside) }
+            if let folder = environment["DESKPET_TEACH"] { print("教了：\(try controller.abilities.shelf.teach(from: URL(fileURLWithPath: folder)))") }
             if let file = environment["DESKPET_FILE"] {
                 controller.take([.file(URL(fileURLWithPath: file))])
                 wait(20) { !controller.desk.isBusy }
@@ -383,19 +401,20 @@ enum SelfCheck {
                 while controller.desk.isBusy { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
             }
             for line in lines {
-                let start = Date()
+                let (start, before) = (Date(), controller.history.messages.count)
                 controller.send(line)
                 while controller.isReplying {
                     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
                     guard let ask = controller.ask else { continue }
-                    let isAllowed = environment["DESKPET_ANSWER"] == "yes"
-                    print("  〔卡片〕\(ask.question.title) · \(ask.question.detail.replacingOccurrences(of: "\n", with: " | ")) → \(isAllowed ? "好" : "不用")")
-                    controller.answer(isAllowed, to: ask)
+                    let (isAllowed, isAlways) = (["yes", "always"].contains(environment["DESKPET_ANSWER"]), environment["DESKPET_ANSWER"] == "always")
+                    print("  〔卡片〕\(ask.question.title) · \(ask.question.to.map { "\($0) · " } ?? "")\(ask.question.detail.replacingOccurrences(of: "\n", with: " | ")) → \(isAlways && ask.question.canAlways ? "以后都行" : isAllowed ? "好" : "不用")")
+                    controller.answer(isAllowed, to: ask, isAlways: isAlways)
                 }
                 if let notice = controller.notice, notice.isError {
                     print("出错：\(notice.text)")
                     exit(1)
                 }
+                for case let (note, trace?) in controller.history.messages.dropFirst(before).map({ ($0.text, $0.trace) }) { print("  〔记录〕\(note)｜发 \(trace.sent.prefix(80))｜收 \(trace.got.prefix(80))") }
                 let reply = controller.history.messages.last?.text ?? ""
                 print("你：\(line)\n\(controller.sheet.name)：\(reply)  [\(String(format: "%.1f", Date().timeIntervalSince(start))) 秒]")
             }

@@ -43,9 +43,9 @@ public enum APIChat {
         "\(url.scheme ?? "")://\(url.host()?.lowercased() ?? "")" + (url.port.map { ":\($0)" } ?? "")
     }
 
-    public static func body(model: String, messages: [[String: Any]], tools: Bool) throws -> Data {
+    public static func body(model: String, messages: [[String: Any]], tools: [ToolDefinition] = []) throws -> Data {
         var root: [String: Any] = ["model": model, "messages": messages, "stream": true]
-        if tools { root["tools"] = ToolCatalog.functions }
+        if !tools.isEmpty { root["tools"] = tools.map(\.function) }
         return try JSONSerialization.data(withJSONObject: root)
     }
 
@@ -54,6 +54,9 @@ public enum APIChat {
         let image: [String: Any] = ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"]]
         return ["role": "user", "content": [image, ["type": "text", "text": text]]]
     }
+
+    /// 不是接口坏了，是它不收我们带的工具
+    public static func isAboutTools(status: Int, body: Data) -> Bool { [400, 404, 422].contains(status) && String(decoding: body, as: UTF8.self).contains(#/(?i)tool|function.?call/#) }
 
     /// 出错时对方返回的说明，截短了给用户看。
     public static func reason(status: Int, body: Data) -> String {
