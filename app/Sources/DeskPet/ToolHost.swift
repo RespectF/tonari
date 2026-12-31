@@ -34,6 +34,8 @@ final class ToolHost {
     var jobFor: ((_ name: String, _ arguments: JSONValue) throws -> (job: AbilityJob, report: Report)?)?
 
     private(set) var session = UUID()
+    /// 这段聊天里用自带工具带回过外面的内容
+    private(set) var hasBroughtOutside = false
     private let runner: any ToolRunning
     private var waiting: (ask: ToolAsk, continuation: CheckedContinuation<Answer, Never>)?
     /// 正在外面办的，聊天中断时喊停
@@ -65,6 +67,8 @@ final class ToolHost {
                 report(outcome, ticket == session)
                 return (outcome.text, outcome.isError)
             }
+            // 只在后台办事时有的，聊天里不认
+            guard ToolCatalog.names.contains(name) else { throw ToolError("没有「\(name)」这个工具") }
             return (try await perform(ToolCall(name: name, arguments: arguments), ticket), false)
         } catch {
             return ("没做成：\(error.localizedDescription)", true)
@@ -96,6 +100,7 @@ final class ToolHost {
         defer { if ticket == session { onActivity?(nil) } }
         if let question = call.question ?? extraQuestion?(call) { _ = try await agreed(question, ticket) }
         guard ticket == session else { throw ToolError("聊天已中断") }
+        if call.bringsOutside { hasBroughtOutside = true }
         onActivity?(call.activity)
         if let result = try handleLocally?(call) { return result }
         return try await runner.run(call)
@@ -141,6 +146,7 @@ final class ToolHost {
     /// 聊天中断时调用：没回答的卡片撤掉，排队的请求作废，正在外面办的喊停。
     func endSession() {
         session = UUID()
+        hasBroughtOutside = false
         running.values.forEach { $0.cancel() }
         finish(.noResponse)
     }

@@ -38,7 +38,7 @@ public struct UserProfile: Codable, Equatable, Sendable {
     }
 
     /// 放进提示词的介绍；什么都没填就是 nil
-    var card: String? {
+    public var card: String? {
         guard !isEmpty else { return nil }
         let lines = [
             name.isEmpty ? nil : "名字：\(name)",

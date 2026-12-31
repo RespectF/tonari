@@ -16,16 +16,25 @@ public struct ToolQuestion: Equatable, Sendable {
     public let to: String?
     /// 卡片上给不给「以后都行」
     public let canAlways: Bool
+    /// 卡片上写不下、但动手前也得对得上的：哪家服务、工具说明是哪一版
+    public let mark: String?
 
-    public init(title: String, detail: String, to: String? = nil, canAlways: Bool = false) {
+    public init(title: String, detail: String, to: String? = nil, canAlways: Bool = false, mark: String? = nil) {
         self.title = title
         self.detail = detail
         self.to = to
         self.canAlways = canAlways
+        self.mark = mark
+    }
+
+    /// 卡片一屏放得下七行，一行二十来个汉字，字母窄、算半个。字不多、行很多的，后面的也会被挡住
+    private var isLong: Bool {
+        let lines = detail.split(separator: "\n", omittingEmptySubsequences: false).map { line in max(1, (line.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } + 45) / 46) }
+        return detail.count > Self.longDetail || lines.reduce(0, +) > 7
     }
 
     /// 一眼看不完时要告诉用户还有多少
-    public var lengthNote: String? { detail.count > Self.longDetail ? L("共 {count} 字，往下滚动看完整内容", ["count": "\(detail.count)"]) : nil }
+    public var lengthNote: String? { isLong ? L("共 {count} 字，往下滚动看完整内容", ["count": "\(detail.count)"]) : nil }
 }
 
 /// 桌宠自带的全部本事。没有列在这里的，除非你自己接了外面的工具，否则一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
@@ -44,6 +53,8 @@ public enum ToolCall: Equatable, Sendable {
     // 以下会先弹卡片问用户
     case openWebsite(URL)
     case openFile(path: String)
+    /// 只在后台办事时有；聊天里要她看文件，是你自己拖给她
+    case readFile(path: String)
     case addNote(title: String, content: String)
     case addTodo(title: String, minutesFromNow: Double?)
     case runShortcut(name: String)
@@ -59,9 +70,18 @@ public enum ToolCall: Equatable, Sendable {
         case .openApp, .findFiles, .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp, .setVolume, .listShortcuts: nil
         case let .openWebsite(url): ToolQuestion(title: L("打开网页 {host}", ["host": url.host() ?? ""]), detail: url.absoluteString)
         case let .openFile(path): ToolQuestion(title: L("打开文件 {name}", ["name": (path as NSString).lastPathComponent]), detail: (path as NSString).abbreviatingWithTildeInPath)
+        case let .readFile(path): ToolQuestion(title: L("看文件 {name}", ["name": (path as NSString).lastPathComponent]), detail: (path as NSString).abbreviatingWithTildeInPath)
         case let .addNote(title, content): ToolQuestion(title: L("写进备忘录：{title}", ["title": title]), detail: content)
         case let .addTodo(title, minutes): ToolQuestion(title: L("加一条待办"), detail: title + (minutes.map { "\n" + L("{time}后提醒", ["time": Self.spoken(minutes: $0)]) } ?? ""))
         case let .runShortcut(name): ToolQuestion(title: L("运行快捷指令"), detail: name)
+        }
+    }
+
+    /// 带回来的内容是别人写的，文件名也算
+    public var bringsOutside: Bool {
+        switch self {
+        case .findFiles, .readFile: true
+        default: false
         }
     }
 
@@ -75,6 +95,7 @@ public enum ToolCall: Equatable, Sendable {
         case .listShortcuts: L("正在看快捷指令…")
         case .openWebsite: L("正在打开网页…")
         case .openFile: L("正在打开文件…")
+        case .readFile: L("正在看文件…")
         case .addNote: L("正在写备忘录…")
         case .addTodo: L("正在加待办…")
         case let .runShortcut(name): L("正在运行「{name}」…", ["name": name])
@@ -107,6 +128,7 @@ extension ToolCall {
         case "list_shortcuts": self = .listShortcuts
         case "open_website": self = .openWebsite(try Self.webAddress(input.text("url", limit: Self.maxAddressLength)))
         case "open_file": self = .openFile(path: try input.text("path"))
+        case "read_file": self = .readFile(path: try Self.fullPath(input.text("path")))
         case "add_note": self = .addNote(title: try input.text("title", limit: Self.maxShortText), content: try input.text("content"))
         case "add_todo":
             let minutes = arguments["minutes_from_now"] == nil ? nil : try input.number("minutes_from_now", in: 0.1...(366 * 24 * 60))
@@ -114,6 +136,13 @@ extension ToolCall {
         case "run_shortcut": self = .runShortcut(name: try input.text("name"))
         default: throw ToolError("没有「\(name)」这个工具")
         }
+    }
+
+    /// 卡片上要看得出是哪个文件，所以只收完整路径；是替身的，换成它真正指向的那个
+    private static func fullPath(_ text: String) throws -> String {
+        let path = (text as NSString).standardizingPath
+        guard path.hasPrefix("/") else { throw ToolError("path 要写完整路径，先用 find_files 找") }
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
     /// 只放行普通网址，挡掉 file:、javascript: 和会唤起其他 App 的自定义协议。

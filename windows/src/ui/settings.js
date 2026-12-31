@@ -67,7 +67,8 @@ function renderHabits({ config, sizes, outfits }) {
   show([...lead(t('日常'), t('她平时怎么陪你。这里改了马上生效。')),
     ...group(null, choose(t('语言 Language'), t('界面和她说的话一起换，聊过的不变'), 'language', languageChoices())),
     ...group(t('什么时候开口'), toggle(t('安静一会儿'), t('不主动说话，只在你点她时聊。你定的提醒到点还是会响'), 'quiet'), choose(t('久坐提醒'), t('连着用电脑多久，叫你起来走走'), 'breakMinutes', [[t('不提醒'), 0], [t('25 分钟'), 25], [t('50 分钟'), 50], [t('90 分钟'), 90]], Number), toggle(t('过节送祝福'), t('春节、中秋、圣诞这些日子，说句话放个特效'), 'festivals'), toggle(t('每晚写日记'), t('10 点以后写一篇，会用一次模型'), 'diary')),
-    ...group(t('能做什么'), toggle(t('动手帮忙'), t('打开应用、找文件、定提醒、记事。有影响的事会先问你'), 'tools')),
+    ...group(t('能做什么'), toggle(t('动手帮忙'), t('打开应用、找文件、定提醒、记事。有影响的事会先问你'), 'tools'),
+      toggle(t('在后台办交代的事'), t('要好几步的事，她接下来慢慢办，办完告诉你。要留下东西的步骤会先问你'), 'tasks'), choose(t('每天最多接几件'), t('每件最多用 30 次工具，都算你的模型额度'), 'tasksPerDay', [3, 10, 30].map((count) => [t('{count} 件', { count }), count]), Number)),
     ...group(t('样子'), choose(t('大小'), '', 'height', sizes.map(([name, value]) => [t(name), value]), Number), closet.length > 0 && choose(t('换装'), t('自动会跟着节日、早晚和季节换'), 'outfit', [[t('自动'), 'auto'], [t('平时那身'), 'usual'], ...closet]), toggle(t('没事时躲到屏幕边上'), t('一会儿没理她，就缩到右边只露个脑袋。也可以直接把她拖到边上'), 'autoHide')),
     ...group(t('启动'), toggle(t('开机自动出现'), t('登录 Windows 后她自己出来'), 'openAtLogin')),
     ...group(null, option(t('新人引导'), t('换人、接模型、接编程助手，一步步带你走'), el('button', { class: 'soft', onclick: () => window.desk.send('guide:open') }, t('再看一遍'))))])

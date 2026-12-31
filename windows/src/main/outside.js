@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { t } from '../core/lang.js'
 import { MAX_OPEN, checkInput, definitionOf, firstChoice, framed, headline, idFor, kept, mergeTools, publicNames, resultText, showInput, tidyTools } from '../core/outside.js'
@@ -32,6 +33,8 @@ function tidyServer(raw) {
 }
 
 const hostOf = ({ url }) => new URL(url).hostname
+/** 点头时是哪家服务、工具说明是哪一版。卡片上写不下，动手前拿它对 */
+const markOf = ({ id, how }, { print }) => createHash('sha256').update(JSON.stringify([id, how, print])).digest('hex')
 /** 常见的启动程序是哪个软件带的，没装时好告诉你装什么 */
 const makerOf = (command) => ({ npx: 'Node.js', node: 'Node.js', uvx: 'uv', uv: 'uv', docker: 'Docker', python: 'Python', bunx: 'Bun' })[command.split(/[\\/]/).at(-1).replace(/\.(exe|cmd)$/i, '').toLowerCase()]
 
@@ -92,8 +95,9 @@ export class OutsideTools extends EventEmitter {
     const isSettled = tool.mode === 'always' && !(tool.kind === 'change' && hasOutsideContent)
     const title = t('用「{server}」的「{tool}」', { server: server.name, tool: tool.title })
     const to = server.how.url ? t('会发给：{place}', { place: hostOf(server.how) }) : t('会交给：你电脑上的 {program}', { program: server.how.command.split(/[\\/]/).at(-1) })
+    const question = { title, to: tool.title === tool.name ? to : `${to}（${tool.name}）`, detail, canAlways: tool.kind === 'look' }
     return {
-      question: isSettled ? null : { title, to: tool.title === tool.name ? to : `${to}（${tool.name}）`, detail, canAlways: tool.kind === 'look' }, activity: t('正在用「{server}」…', { server: server.name }), isOutside: true,
+      question: isSettled ? null : question, again: isSettled && tool.kind === 'change' ? question : null, mark: markOf(server, tool), activity: t('正在用「{server}」…', { server: server.name }), isOutside: true,
       // 答应的是卡片上那个；等你点的时候说明变了，就不算
       always: () => this.setTool(server.id, tool.name, { mode: 'always', print: tool.print }),
       run: (signal) => this.#use(server.id, tool, input, signal),

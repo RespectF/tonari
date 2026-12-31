@@ -10,7 +10,7 @@ import { cleanProfile, parseAge } from '../core/profile.js'
 import { LANGUAGE_IDS, t } from '../core/lang.js'
 import { answerCalls } from './calls.js'
 
-const CHOICES = { language: (value) => value === 'auto' || LANGUAGE_IDS.includes(value), breakMinutes: (value) => [0, 25, 50, 90].includes(value), outfit: (value) => ['auto', 'usual', ...Object.keys(OUTFITS)].includes(value), height: (value) => SIZES.some(([, height]) => height === value) }
+const CHOICES = { language: (value) => value === 'auto' || LANGUAGE_IDS.includes(value), breakMinutes: (value) => [0, 25, 50, 90].includes(value), outfit: (value) => ['auto', 'usual', ...Object.keys(OUTFITS)].includes(value), tasksPerDay: (value) => [3, 10, 30].includes(value), height: (value) => SIZES.some(([, height]) => height === value) }
 const text = (value, limit) => String(value ?? '').trim().slice(0, limit)
 
 /** 只留下和预设不同的，以后预设更新了没改过的部分能跟着变 */

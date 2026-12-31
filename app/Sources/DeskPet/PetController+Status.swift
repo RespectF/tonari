@@ -13,6 +13,8 @@ extension PetController {
     var statusLine: String {
         if isReplying { return activity ?? (ask != nil ? L("等你点头") : draft.isEmpty ? L("正在想……") : L("正在说……")) }
         if isSulky { return L("还在赌气，哄哄她") }
+        if tasks.needsYou { return L("等你点头") }
+        if let task = tasks.tasks.first(where: { $0.state == .running }) { return L("在后台办「{title}」", ["title": task.title]) }
         return summary.news ?? L("在旁边陪着你")
     }
 

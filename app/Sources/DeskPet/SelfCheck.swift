@@ -7,7 +7,7 @@ enum SelfCheck {
     /// 不带这些参数就返回 false，照常启动。
     nonisolated static func runIfAsked(_ arguments: [String]) -> Bool {
         #if DEBUG
-        let known = ["--snapshot", "--say", "--write-diary", "--add-character", "--read", "--festival", "--care", "--midnight", "--shake", "--ui"]
+        let known = ["--snapshot", "--say", "--write-diary", "--add-character", "--read", "--festival", "--care", "--midnight", "--shake", "--ui", "--core", "--task"]
         guard let flag = arguments.firstIndex(where: known.contains) else { return false }
         let rest = Array(arguments[(flag + 1)...])
         MainActor.assumeIsolated {
@@ -24,6 +24,8 @@ enum SelfCheck {
             case ("--midnight", _): midnight()
             case ("--shake", _): shake()
             case ("--ui", _): interface(rest)
+            case let ("--core", app?): watchCore(in: app)
+            case ("--task", _?): handOver(rest)
             default: fail("缺参数")
             }
         }
@@ -41,6 +43,23 @@ enum SelfCheck {
     static func fail(_ reason: String) -> Never {
         print("没通过：\(reason)")
         exit(1)
+    }
+
+    /// 用一个打好的 App 里的核心，等电脑真的睡一次再醒来，看核心还在不在。醒来 45 秒后自己结束。
+    static func watchCore(in path: String) {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let paths = PetPaths.standard
+        guard let app = Bundle(path: path), (try? paths.prepare()) != nil else { fail("打不开 \(path)") }
+        let core = SharedCore(app: app, folder: paths.coreHome, talk: CoreTalk { ["folder": .string(paths.tasks.path), "perDay": .integer(1)] })
+        var isAwake = false
+        let observer = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { isAwake = true } }
+        core.start()
+        print("看着核心，等电脑睡一次")
+        while !isAwake { wait(1) { isAwake } }
+        wait(45)
+        NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        core.stop()
+        print("看完了")
     }
 
     static func writeDiary() {

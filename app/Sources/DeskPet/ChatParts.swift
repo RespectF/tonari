@@ -208,20 +208,39 @@ struct PeekPreview: View {
     }
 }
 
-/// 她想做一件有影响的事，先问你。
+/// 她想做一件有影响的事，先问你。聊天时和在后台办事时都用这一张。
 struct AskCard: View {
-    let ask: ToolAsk
-    let controller: PetController
+    let question: ToolQuestion
+    let name: String
+    /// 是办哪件交代的事时要做的；聊天里没有
+    var task: HandedTask?
+    let onAnswer: (_ isAllowed: Bool, _ isAlways: Bool) -> Void
+    /// 点过了，等它送到，别点两下
+    @State private var isAnswered = false
+    @State private var shownAt = Date()
+
+    private func answer(_ isAllowed: Bool, isAlways: Bool = false) {
+        // 后台的卡片一张接一张，刚换上来的先点不动，免得连点两下把没看过的也同意了
+        guard !isAnswered, task == nil || Date().timeIntervalSince(shownAt) > 0.6 else { return }
+        isAnswered = true
+        onAnswer(isAllowed, isAlways)
+        // 没送到的话卡片还在，过一会儿能再点
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            isAnswered = false
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            if let task { Text(L("在后台办「{title}」", ["title": task.title])).font(Theme.font(11, .medium)).foregroundStyle(Theme.faint).lineLimit(1).padding(.bottom, -4) }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.deep)
-                Text(L("{name}想{action}", ["name": controller.sheet.name, "action": ask.question.title])).font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
+                Text(L("{name}想{action}", ["name": name, "action": question.title])).font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
             }
-            if let to = ask.question.to { Text(to).font(Theme.font(11.5)).foregroundStyle(Theme.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, -4) }
+            if let to = question.to { Text(to).font(Theme.font(11.5)).foregroundStyle(Theme.faint).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.top, -4) }
             ScrollView {
-                Text(ask.question.detail)
+                Text(question.detail)
                     .font(Theme.font(12))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,8 +250,11 @@ struct AskCard: View {
             .frame(maxHeight: 130)
             .fixedSize(horizontal: false, vertical: true)
             .sunken()
-            if let note = ask.question.lengthNote {
+            if let note = question.lengthNote {
                 Label(note, systemImage: "arrow.down").font(Theme.font(11, .semibold)).foregroundStyle(Theme.danger)
+            }
+            if task?.ask?.isAgain == true {
+                Label(L("上次正好断在这一步，可能已经做过了。先去看一眼，没做过再让她做"), systemImage: "exclamationmark.triangle.fill").font(Theme.font(11, .semibold)).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
             }
             // 故意不设回车键：你正打着字时弹出来，不能一按就同意了
             ViewThatFits(in: .horizontal) {
@@ -250,14 +272,14 @@ struct AskCard: View {
 extension AskCard {
     /// 有的语言字多，一行放不下就用小一号的
     private func buttons(size: CGFloat) -> some View {
-        HStack(spacing: ask.question.canAlways ? 5 : 8) {
-            if !ask.question.canAlways { Spacer(minLength: 0) }
-            Button(L("不用")) { controller.answer(false, to: ask) }.buttonStyle(SoftButtonStyle(size: size))
-            if ask.question.canAlways {
+        HStack(spacing: question.canAlways ? 5 : 8) {
+            if !question.canAlways { Spacer(minLength: 0) }
+            Button(L("不用")) { answer(false) }.buttonStyle(SoftButtonStyle(size: size))
+            if question.canAlways {
                 Spacer(minLength: 0)
-                Button(L("以后都行")) { controller.answer(true, to: ask, isAlways: true) }.buttonStyle(SoftButtonStyle(size: size)).help(L("这个工具以后不再问，在「设置 → 本事」里能改回来"))
+                Button(L("以后都行")) { answer(true, isAlways: true) }.buttonStyle(SoftButtonStyle(size: size)).help(L("这个工具以后不再问，在「设置 → 本事」里能改回来"))
             }
-            Button(L("好，去吧")) { controller.answer(true, to: ask) }.buttonStyle(PrimaryButtonStyle(size: size))
+            Button(L("好，去吧")) { answer(true) }.buttonStyle(PrimaryButtonStyle(size: size))
         }
         .lineLimit(1)
     }

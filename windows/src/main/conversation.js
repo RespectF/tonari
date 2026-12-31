@@ -142,8 +142,8 @@ export class Conversation extends EventEmitter {
 
   // —— 一问一答 ——
 
-  /** `wrap(文字)` 给这句话加上时间、心情这些；`hasLesson` 是带上了点名的做法 */
-  async send(raw, wrap, { hasLesson = false } = {}) {
+  /** `wrap(文字)` 给这句话加上时间、心情这些；`bringsOutside` 是带上了外面的内容，例如点名的做法 */
+  async send(raw, wrap, { bringsOutside = false } = {}) {
     const typed = String(raw ?? '').trim().slice(0, MAX_TYPED)
     const { peek, isBusy } = this.desk
     if ((!typed && !peek) || this.isReplying || isBusy) return
@@ -154,9 +154,9 @@ export class Conversation extends EventEmitter {
     let failure = null
     try { session = this.ready() } catch (error) { failure = error }
     Object.assign(this, { isReplying: true, draft: '', notice: null })
-    this.attempt = { typed, peek, wrap, hasLesson, hasActed: false, messages: [this.remember({ role: 'user', text })] }
+    this.attempt = { typed, peek, wrap, bringsOutside, hasActed: false, messages: [this.remember({ role: 'user', text })] }
     this.desk.put(null)
-    if (peek || hasLesson) this.meetOutside()
+    if (peek || bringsOutside) this.meetOutside()
     try {
       if (failure) throw failure
       const asked = wrap(text)

@@ -96,6 +96,13 @@ private final class Bench {
         #expect(bench.changes == before, "只改问不问，不用重开对话")
         #expect(try question("tool__look", seen: true) == nil && question("tool__add") == nil)
         #expect(try question("tool__add", seen: true) != nil, "看过外面的内容后，会改东西的还是要问")
+        // 在后台办时：会改东西的，断在动手那一下要有卡片可问；只是查东西的重来就好
+        #expect(try outside.job("tool__look", .object([:]), hasOutsideContent: false)?.again == nil)
+        let again = try #require(try outside.job("tool__add", .object([:]), hasOutsideContent: false)?.again)
+        // 地址、说明都算在里面，换了哪样都对不上
+        #expect(again.title == "用「仓库」的「add」" && again.mark?.count == 64 && again.mark != look.mark)
+        let elsewhere = try await Bench(.success(FakeLink(shop))).joined(how: .web(#require(URL(string: "https://stock.example.com/other"))))
+        #expect(try elsewhere.job("tool__add", .object([:]), hasOutsideContent: false)?.question?.mark != again.mark)
         #expect(try outside.job("open_app", .object([:]), hasOutsideContent: false) == nil && outside.job("tool__nope", .object([:]), hasOutsideContent: false) == nil)
     }
 

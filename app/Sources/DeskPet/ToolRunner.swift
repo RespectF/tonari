@@ -20,6 +20,7 @@ final class ToolRunner: ToolRunning {
             return "已在浏览器打开"
         case let .findFiles(name): return try await findFiles(name)
         case let .openFile(path): return try openFile(path)
+        case let .readFile(path): return try await Self.readFile(path)
         case let .setVolume(percent):
             _ = try await Self.script("on run argv\nset volume output volume (item 1 of argv as integer)\nend run", ["\(percent)"], app: "系统音量")
             return "音量已调到 \(percent)"
@@ -73,6 +74,13 @@ final class ToolRunner: ToolRunning {
         return "已打开"
     }
 
+    /// 你在卡片上点过头的那一个。一看就是放密钥的，`FileReader` 会拒绝
+    private static func readFile(_ path: String) async throws -> String {
+        let peek = try await Task.detached { try FileReader.read(.file(URL(fileURLWithPath: path))) }.value
+        guard let text = peek.text else { throw ToolError("这是图片或扫描件，在后台看不了") }
+        return OutsideResult.framed("\(text)\n（\(peek.note ?? "")）", from: peek.label)
+    }
+
     // MARK: 系统自带 App
 
     private func addTodo(_ title: String, _ minutes: Double?) async throws -> String {
@@ -122,6 +130,7 @@ struct DryToolRunner: ToolRunning {
         print("  〔演练〕\(call)")
         if case .findFiles = call { return "/Users/me/定价方案.md（改于 2026-12-30 05:17，UTC 时间）" }
         if case .listShortcuts = call { return "专注模式\n下班" }
+        if case .readFile = call { return OutsideResult.framed("定价方案（12 月 30 日）\n个人版每月 29 元，团队版每人每月 59 元，年付打八折。\n学生凭学信网认证半价。\n1 月 15 日上线，上线首周所有版本再减 10 元。\n风险：竞品刚降到 25 元，团队版的退款率还没有数据。", from: "定价方案.md") }
         return "已完成"
     }
 }

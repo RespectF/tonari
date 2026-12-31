@@ -29,10 +29,17 @@ public enum ToolCatalog {
         Entry(name: "run_shortcut", summary: "运行其中一个快捷指令，会先问对方", texts: ["name": "list_shortcuts 里的完整名字"]),
     ]
 
+    /// 在后台办事时多出来的
+    private static let reading = Entry(name: "read_file", summary: "看一个文件里写了什么，会先问对方。图片看不了；PDF、Word 和纯文本都行，最多看前两万字", texts: ["path": "find_files 返回的完整路径"])
+
     public static var names: [String] { entries.map(\.name) }
 
     /// 自带的全部工具；你自己接的另外加进来。
-    public static var definitions: [ToolDefinition] {
+    public static var definitions: [ToolDefinition] { define(entries) }
+    /// 在后台办事时能用的，具体给哪些由共用核心挑
+    public static var taskDefinitions: [ToolDefinition] { define(entries + [reading]) }
+
+    private static func define(_ entries: [Entry]) -> [ToolDefinition] {
         entries.map { entry in
             func properties(_ type: String, _ items: [String: String]) -> [String: JSONValue] { items.mapValues { .object(["type": .string(type), "description": .string($0)]) } }
             let all = properties("string", entry.texts).merging(properties("number", entry.numbers)) { first, _ in first }

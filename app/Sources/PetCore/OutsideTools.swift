@@ -105,8 +105,8 @@ public final class OutsideTools {
         case let .program(command, _): L("会交给：你电脑上的 {program}", ["program": (command as NSString).lastPathComponent])
         }
         let words = ["server": server.name, "tool": tool.title]
-        let question = ToolQuestion(title: L("用「{server}」的「{tool}」", words), detail: detail, to: tool.hasTitle ? "\(to)（\(tool.name)）" : to, canAlways: tool.kind == .look)
-        return AbilityJob(question: isSettled ? nil : question, activity: L("正在用「{server}」…", words), isOutside: true) { [weak self] in
+        let question = ToolQuestion(title: L("用「{server}」的「{tool}」", words), detail: detail, to: tool.hasTitle ? "\(to)（\(tool.name)）" : to, canAlways: tool.kind == .look, mark: server.mark(of: tool))
+        return AbilityJob(question: isSettled ? nil : question, again: isSettled && tool.kind == .change ? question : nil, activity: L("正在用「{server}」…", words), isOutside: true) { [weak self] in
             // 答应的是卡片上那个；等你点的时候说明变了，就不算
             try self?.editTool(tool.name, in: server.id) { if $0.print == tool.print { $0.mode = .always } }
         } run: { [weak self] in

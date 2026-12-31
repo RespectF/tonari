@@ -1,4 +1,4 @@
-import { askCard, pickerRows, previewCard, skillChoices, traceRow } from './chat-parts.js'
+import { askCard, pickerRows, previewCard, renderTasks, skillChoices, traceRow } from './chat-parts.js'
 import { acceptDrops } from './drop.js'
 import { avatar, el, icon, iconButton } from './icons.js'
 import { momentLabel } from '../core/days.js'
@@ -141,7 +141,7 @@ function buildChat() {
     event.preventDefault()
     submit()
   })
-  const panel = el('section', { class: 'panel entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'extra' }), el('div', { id: 'picker', role: 'listbox' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
+  const panel = el('section', { class: 'panel entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'tasks', role: 'status' }), el('div', { id: 'extra' }), el('div', { id: 'picker', role: 'listbox' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
   root.replaceChildren(panel)
   acceptDrops(panel)
 }
@@ -150,11 +150,13 @@ let extra = ''
 
 /** 输入框上面那块：要你点头的卡片、等着发的附件。没变就不重画，免得正点着的按钮没了 */
 function renderExtra(isNew) {
-  const { ask, peek, isBusy } = view
-  const key = JSON.stringify([ask?.id, peek?.label, peek?.scope, peek?.image?.length, peek?.text, isBusy])
+  const { ask, peek, isBusy, person } = view
+  // 后台的一次只放一张，点完再出下一张
+  const task = view.tasks.find((item) => item.ask)
+  const key = JSON.stringify([ask?.id, task?.ask.id, peek?.label, peek?.scope, peek?.image?.length, peek?.text, isBusy])
   if (key === extra && !isNew) return
   extra = key
-  document.getElementById('extra').replaceChildren(...[askCard(view), previewCard(view)].filter(Boolean))
+  document.getElementById('extra').replaceChildren(...[askCard(view), task && askCard({ ask: task.ask, person, task }), previewCard(view)].filter(Boolean))
 }
 
 function renderChat() {
@@ -163,6 +165,7 @@ function renderChat() {
   if (isNew) buildChat()
   entered = key
   document.getElementById('top').replaceChildren(header(view.status, iconButton('eye', t('看一眼我正在用的窗口'), () => send('peek:take', 'window'), { disabled: view.isReplying || view.isBusy }), iconButton('book', t('看她的日记'), () => send('diary:open')), iconButton('more', t('更多'), () => send('chat:more')), iconButton('close', t('收起'), () => send('bubble:close'))))
+  renderTasks(document.getElementById('tasks'), view.tasks)
   renderExtra(isNew)
   if (isNew) renderPicker()
   const list = document.getElementById('messages')

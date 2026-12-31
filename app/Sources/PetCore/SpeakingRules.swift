@@ -30,7 +30,7 @@ extension Language {
     }
 
     /// 聊天
-    var speakRule: String? {
+    public var speakRule: String? {
         described.map { "用\($0)说话\(manner)；对方换了语言就跟着换。用工具记事、定提醒、写笔记时，里面的话也用\($0)。" }
     }
 

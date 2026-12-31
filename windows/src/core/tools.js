@@ -62,18 +62,28 @@ const TOOLS = {
   set_volume: { summary: '调系统音量', params: { percent: whole('0 到 100，0 是静音', 0, 100) }, activity: () => t('正在调音量…') },
 }
 
+/** 只在后台办事时有；聊天里要她看文件，是你自己拖给她 */
+const TASK_TOOLS = {
+  read_file: {
+    summary: '看一个文件里写了什么，会先问对方。图片看不了；PDF、Word 和纯文本都行，最多看前两万字', params: { path: { ...line('find_files 返回的完整路径', 1000), read: fullPath } }, activity: () => t('正在看文件…'),
+    question: ({ path }) => ({ title: t('看文件 {name}', { name: path.split(/[\\/]/).at(-1) }), detail: path }),
+  },
+}
+const ALL = { ...TOOLS, ...TASK_TOOLS }
+
 export const TOOL_NAMES = Object.keys(TOOLS)
 
 /** MCP 的写法 */
-export const toolDefinitions = Object.entries(TOOLS).map(([name, { summary, params }]) => ({
+const define = (tools) => Object.entries(tools).map(([name, { summary, params }]) => ({
   name, description: summary,
   inputSchema: {
     type: 'object', properties: Object.fromEntries(Object.entries(params).map(([key, param]) => [key, { type: param.kind === 'number' ? 'number' : 'string', description: param.description }])),
     required: Object.keys(params).filter((key) => !params[key].isOptional),
   },
 }))
-/** 外接工具的名字都带着 `编号__`，自带的没有 */
-export const isOutsideName = (name) => name.includes('__')
+export const toolDefinitions = define(TOOLS)
+/** 在后台办事时能用的，具体给哪些由共用核心挑 */
+export const taskDefinitions = define(ALL)
 
 /** 没在拼表情、也没在拼印度那边文字的连接符：别处用不上，出现就是在藏东西 */
 const STRAY = /(?<![\p{Emoji}--\p{ASCII}])\uFE0F(?!\u20E3)|(?<![\p{Emoji}--\p{ASCII}]\uFE0F?|[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA])\u200D|(?<![\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA])\u200D(?![\p{Emoji}--\p{ASCII}])/gv
@@ -87,6 +97,12 @@ function webAddress(raw) {
   const isPlain = url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && (url.hostname.includes('.') || url.hostname === 'localhost')
   if (!isPlain) throw new ToolError('网址不对，只能打开 http 或 https 开头的网页')
   return url.href
+}
+
+/** 卡片上要看得出是哪个文件，所以只收完整路径。网络上的地址不收：光是去看一眼，就会把登录信息报给对方的电脑 */
+function fullPath(raw) {
+  if (!/^([a-z]:[\\/]|\/(?![\\/]))/i.test(raw) || raw.split(/[\\/]/).includes('..')) throw new ToolError('path 要写本机的完整路径，先用 find_files 找')
+  return raw
 }
 
 function readText(key, param, raw) {
@@ -105,17 +121,20 @@ function readNumber(key, param, raw) {
   return param.isWhole ? Math.trunc(value) : value
 }
 
-/** 校验模型给的参数，返回 `{ name, input }`；不对就抛出说明 */
-export function parseCall(name, args) {
-  const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null
+/** 校验模型给的参数，返回 `{ name, input }`；不对就抛出说明。`isOnTask` 是在后台办事 */
+export function parseCall(name, args, { isOnTask = false } = {}) {
+  const tools = isOnTask ? ALL : TOOLS
+  const tool = Object.hasOwn(tools, name) ? tools[name] : null
   if (!tool) throw new ToolError(`没有「${name}」这个工具`)
   const given = args && typeof args === 'object' ? args : {}
   const present = Object.entries(tool.params).filter(([key, param]) => !param.isOptional || (given[key] !== undefined && given[key] !== null))
   return { name, input: Object.fromEntries(present.map(([key, param]) => [key, param.kind === 'number' ? readNumber(key, param, given[key]) : readText(key, param, given[key])])) }
 }
 
-export const questionFor = ({ name, input }) => TOOLS[name].question?.(input) ?? null
-export const activityOf = ({ name, input }) => TOOLS[name].activity(input)
+export const questionFor = ({ name, input }) => ALL[name].question?.(input) ?? null
+export const activityOf = ({ name, input }) => ALL[name].activity(input)
+/** 带回来的内容是别人写的，文件名也算 */
+export const bringsOutside = ({ name }) => ['find_files', 'read_file'].includes(name)
 
 export function spoken(minutes) {
   if (minutes < 1) return t('{count} 秒', { count: Math.round(minutes * 60) })

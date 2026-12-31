@@ -69,6 +69,7 @@ struct ChatView: View {
         VStack(spacing: 0) {
             header
             messages
+            if !controller.tasks.tasks.isEmpty { TaskStrip(tasks: controller.tasks.tasks, controller: controller).padding(.horizontal, 12).padding(.bottom, 6) }
             if showsPicker { SkillPicker(choices: choices ?? [], chosen: chosen, onTeach: { controller.onOpenSettings?() }, onPick: pick).padding(.horizontal, 12).padding(.bottom, 6) }
             composer
         }
@@ -113,7 +114,11 @@ struct ChatView: View {
                     }
                 }
                 if controller.isReplying, controller.ask == nil { replying }
-                if let ask = controller.ask { AskCard(ask: ask, controller: controller) }
+                if let ask = controller.ask { AskCard(question: ask.question, name: controller.sheet.name) { controller.answer($0, to: ask, isAlways: $1) }.id(ask.id) }
+                // 一次只放一张，点完再出下一张
+                if let task = controller.tasks.tasks.first(where: { $0.ask != nil }), let ask = task.ask {
+                    AskCard(question: ask.question, name: controller.sheet.name, task: task) { controller.tasks.answer($0, to: task, isAlways: $1) }.id(ask.id)
+                }
                 if let notice = controller.notice { NoticeCard(notice: notice, controller: controller) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
