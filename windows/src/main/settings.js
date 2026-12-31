@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, dialog, net, shell } from 'electron'
-import { PROVIDERS, apiBase, describeStatus, endpoint } from '../core/api.js'
+import { PROVIDERS, apiBase, describeFailure, describeStatus, endpoint } from '../core/api.js'
 import { SIZES, SWITCHES, sheetWith, tidyBrain } from '../core/config.js'
 import { whenOf } from '../core/followup.js'
 import { addNote, clearNotes, removeNote, updateNote } from '../core/memory.js'
@@ -24,9 +24,12 @@ function changesFrom(preset, form) {
 async function listModels(vault, baseURL, typedKey) {
   const base = apiBase(baseURL)
   const key = text(typedKey, 400) || vault.read(baseURL)
-  const response = await net.fetch(endpoint(base, 'models'), { redirect: 'error', headers: key ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(15_000) })
-  if (!response.ok) throw new Error(describeStatus(response.status))
-  const list = (await response.json()).data
+  const read = async () => {
+    const response = await net.fetch(endpoint(base, 'models'), { redirect: 'error', headers: key ? { authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(15_000) })
+    if (!response.ok) throw new Error(describeStatus(response.status))
+    return (await response.json())?.data
+  }
+  const list = await read().catch((error) => { throw new Error(describeFailure(error)) })
   return (Array.isArray(list) ? list : []).map((item) => String(item?.id ?? '')).filter(Boolean).sort().slice(0, 300)
 }
 

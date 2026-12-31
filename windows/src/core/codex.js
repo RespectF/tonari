@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { pathFolders, typedPath } from './claude.js'
+import { isProgram, pathFolders, typedPath } from './claude.js'
 import { t } from './lang.js'
 import { toolDefinitions } from './tools.js'
 
@@ -12,10 +12,11 @@ const PLATFORMS = [['codex-win32-x64', 'x86_64-pc-windows-msvc'], ['codex-win32-
  * 商店安装目录（WindowsApps）里那份别的程序跑不了，跳过。
  */
 export function codexCandidates({ configured, env, builds = [] }) {
-  const chosen = typedPath(configured)
-  if (chosen) return [chosen]
   const { APPDATA = '', LOCALAPPDATA = '' } = env
   const inPackages = (modules) => PLATFORMS.flatMap(([name, target]) => [[modules, '@openai', 'codex', 'node_modules'], [modules]].map((parts) => path.win32.join(...parts, '@openai', name, 'vendor', target, 'bin', 'codex.exe')))
+  const chosen = typedPath(configured)
+  // 填了 npm 生成的 `codex.cmd`，用它旁边包里的程序
+  if (chosen) return isProgram(chosen) ? [chosen] : inPackages(path.win32.join(path.win32.dirname(chosen), 'node_modules'))
   const known = [
     ...(LOCALAPPDATA ? [path.win32.join(LOCALAPPDATA, 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe'), ...builds.map((build) => path.win32.join(LOCALAPPDATA, 'OpenAI', 'Codex', 'bin', build, 'codex.exe'))] : []),
     ...(APPDATA ? inPackages(path.win32.join(APPDATA, 'npm', 'node_modules')) : []),

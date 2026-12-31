@@ -1,4 +1,5 @@
 import { call, field } from './form.js'
+import { addressOf, whileSame } from './fresh.js'
 import { t } from './i18n.js'
 import { el } from './icons.js'
 
@@ -17,6 +18,9 @@ export const canReach = ({ brain, key, hasKey }) => Boolean(brain.baseURL.trim()
 
 /** 填全了没有 */
 export const isFilled = (form) => form.brain.kind !== 'api' || Boolean(canReach(form) && form.brain.model.trim())
+
+/** 读这一家有哪些模型；等的时候换了地址或密钥就返回 null */
+export const readModels = (form) => whileSame(form, () => call('settings:models', { baseURL: form.brain.baseURL, key: form.key }), addressOf)
 
 /** 把读到的模型名放进模型框的下拉里 */
 export const offerModels = (names) => document.getElementById('models')?.replaceChildren(...names.map((name) => el('option', { value: name })))
@@ -46,7 +50,9 @@ export function apiFields(form, providers, rerender, tell, modelAt = () => '') {
   const load = el('button', { class: 'soft', onclick: async () => {
     tell(t('正在读取模型列表……'))
     try {
-      const names = await call('settings:models', { baseURL: form.brain.baseURL, key: form.key })
+      const names = await readModels(form)
+      if (!names) { tell(''); return }
+      if (!list.isConnected) return
       offerModels(names)
       tell(names.length ? t('读到 {count} 个模型，点模型框挑一个', { count: names.length }) : t('这个接口没有给出模型列表，手动填一下'))
     } catch (error) { tell(error.message, true) }

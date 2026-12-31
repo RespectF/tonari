@@ -2,7 +2,7 @@ import { call } from './form.js'
 import { msg, t } from './i18n.js'
 import { el } from './icons.js'
 
-const DONE = { claude: msg('接好了，新开的会话生效'), codex: msg('接好了。还差一步：在 Codex 的「设置 → Hooks」里信任 desk-pet'), deepseek: msg('接好了，几秒后生效；没反应就重开 DeepSeek Harness') }
+const DONE = { claude: msg('接好了，新开的会话生效'), codex: msg('接好了。还差一步：在 Codex 里输入 /hooks 信任 desk-pet，桌面版在「设置 → Hooks」'), deepseek: msg('接好了，几秒后生效；没反应就重开 DeepSeek Harness') }
 
 /** 每个编程助手一行：装没装、接没接，一键接上。设置和引导共用 */
 export function connectRows(apps) {

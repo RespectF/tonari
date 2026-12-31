@@ -29,6 +29,8 @@ export function parseClaudeLine(line) {
 /** 资源管理器的「复制文件地址」会带上引号 */
 export const typedPath = (raw) => (raw ?? '').trim().replace(/^"(.*)"$/, '$1')
 
+export const isProgram = (file) => /\.exe$/i.test(file)
+
 export const pathFolders = ({ PATH = '', Path = '' }) => (PATH || Path).split(';').map(typedPath).filter(Boolean)
 
 /**
@@ -38,14 +40,16 @@ export const pathFolders = ({ PATH = '', Path = '' }) => (PATH || Path).split(';
 export function claudeCandidates({ configured, env }) {
   const { USERPROFILE = '', APPDATA = '', LOCALAPPDATA = '' } = env
   const inPackage = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe']
+  const chosen = typedPath(configured)
+  // 填了 npm 生成的 `claude.cmd`，用它旁边包里的程序
+  if (chosen) return [isProgram(chosen) ? chosen : path.win32.join(path.win32.dirname(chosen), ...inPackage)]
   const fromPath = pathFolders(env).flatMap((folder) => [path.win32.join(folder, 'claude.exe'), path.win32.join(folder, ...inPackage)])
   const known = [
     USERPROFILE && path.win32.join(USERPROFILE, '.local', 'bin', 'claude.exe'),
     APPDATA && path.win32.join(APPDATA, 'npm', ...inPackage),
     LOCALAPPDATA && path.win32.join(LOCALAPPDATA, 'Programs', 'claude', 'claude.exe'),
   ].filter(Boolean)
-  const chosen = typedPath(configured)
-  return chosen ? [chosen] : [...new Set([...known, ...fromPath])]
+  return [...new Set([...known, ...fromPath])]
 }
 
 const PASSED = [

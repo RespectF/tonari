@@ -107,7 +107,7 @@ final class APIEngine: ChatBackend {
         let (body, response) = try await network.data(for: request(base.appending(path: "models"), key: key))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw APIChat.Failure(APIChat.hiding(key, in: APIChat.reason(status: status, body: body))) }
-        return APIChat.models(from: body)
+        return try APIChat.models(from: body)
     }
 
     static func explain(_ error: any Error) -> String {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { apiBase, describeStatus, endpoint, lineReader, parseSSE } from '../src/core/api.js'
+import { apiBase, describeFailure, describeStatus, endpoint, lineReader, parseSSE } from '../src/core/api.js'
 import { childEnvironment, claudeArguments, claudeCandidates, encodeUserLine, parseClaudeLine } from '../src/core/claude.js'
 import { DEFAULTS, sheetWith, tidyConfig } from '../src/core/config.js'
 import { acceptDiary, diaryDay, diaryMaterial, diaryTitle, dueLog, isWorthWriting, recordEvent } from '../src/core/diary.js'
@@ -9,6 +9,7 @@ import { duration, pickLine, readingMs } from '../src/core/lines.js'
 import { EMPTY_BOOK, addNote, applyTidying, clearNotes, describeChanges, freshLines, markTidied, memoryMaterial, noteLines } from '../src/core/memory.js'
 import { cleanProfile, parseAge, profileCard } from '../src/core/profile.js'
 import { cleanReply, systemPrompt, userMessage } from '../src/core/prompt.js'
+import { addressOf, whileSame } from '../src/ui/fresh.js'
 import { heardFrom, isStale, parseStatus, plainProject, summarize, trackWork, workNews } from '../src/core/work.js'
 
 const preset = JSON.parse(readFileSync(new URL('../../app/Assets/Characters/deepseek/character.json', import.meta.url), 'utf8'))
@@ -92,6 +93,33 @@ test('Claude Code：工具全关、不读用户设置，输出能读懂', () => 
   assert.equal(parseClaudeLine('乱码'), null)
 })
 
+test('连不上时说看得懂的话，不把系统的英文报错直接摆出来', () => {
+  const timeout = AbortSignal.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')).reason
+  assert.match(describeFailure(timeout), /等太久没有回音/)
+  for (const error of [new Error('net::ERR_NAME_NOT_RESOLVED'), new TypeError('fetch failed'), new Error("Attempted to redirect, but redirect policy was 'error'")]) assert.match(describeFailure(error), /连不上这个接口/)
+  let page
+  try { JSON.parse('<!doctype html>') } catch (error) { page = error }
+  assert.match(describeFailure(page), /不是模型接口的内容/)
+  assert.equal(describeFailure(new Error('账户余额不足')), '账户余额不足')
+})
+
+test('等结果的时候改了地址或接法，问到的就不算了，报错也不提', async () => {
+  const make = () => ({ brain: { kind: 'api', baseURL: 'https://a', model: '' }, key: 'k' })
+  const during = async (change, outcome, watched) => { const form = make(); return whileSame(form, async () => { change(form); return outcome() }, watched) }
+  const fail = () => { throw new Error('甲家的报错') }
+  const names = () => ['甲家的模型']
+  assert.deepEqual(await during(() => {}, names), ['甲家的模型'])
+  await assert.rejects(during(() => {}, fail), /甲家的报错/)
+  for (const change of [(form) => { form.brain.baseURL = 'https://b' }, (form) => { form.key = '' }, (form) => { form.brain = { ...form.brain, kind: 'codex' } }]) {
+    assert.equal(await during(change, names, addressOf), null)
+    assert.equal(await during(change, fail, addressOf), null)
+    assert.equal(await during(change, names), null)
+  }
+  const typeModel = (form) => { form.brain.model = 'x' }
+  assert.deepEqual(await during(typeModel, names, addressOf), ['甲家的模型'], '只是填了模型名，列表照样有用')
+  assert.equal(await during(typeModel, names), null)
+})
+
 test('找 claude：只认 exe，填了位置就只用那个', () => {
   const env = { USERPROFILE: 'C:\\Users\\me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming', Path: 'D:\\tools;C:\\Windows' }
   const found = claudeCandidates({ configured: '', env })
@@ -99,6 +127,7 @@ test('找 claude：只认 exe，填了位置就只用那个', () => {
   assert.ok(found.includes('C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'))
   assert.ok(found.includes('D:\\tools\\claude.exe') && found.every((file) => file.endsWith('.exe')))
   assert.deepEqual(claudeCandidates({ configured: 'E:\\c.exe', env }), ['E:\\c.exe'])
+  assert.deepEqual(claudeCandidates({ configured: 'E:\\npm\\claude.cmd', env }), ['E:\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'], '填了 npm 的 .cmd，就找它旁边真正的程序')
   const child = childEnvironment({ Path: 'x', ANTHROPIC_API_KEY: '不能带', SECRET: '不能带' }, 'C:\\p')
   assert.deepEqual(Object.keys(child).sort(), ['CLAUDE_CODE_PLUGIN_CACHE_DIR', 'DESKPET_CHILD', 'Path'])
 })

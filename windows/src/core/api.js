@@ -55,6 +55,14 @@ export function describeStatus(status, detail) {
   return detail ? t('接口返回 {status}：{detail}', { status, detail: detail.slice(0, 120) }) : t('接口返回 {status}', { status })
 }
 
+/** 没连上时系统给的是英文术语，换成看得懂的话 */
+export function describeFailure(error) {
+  if (error.name === 'TimeoutError') return t('等太久没有回音，检查一下网络再试')
+  if (error instanceof SyntaxError) return t('这个地址返回的不是模型接口的内容，检查一下接口地址')
+  if (error instanceof TypeError || /net::|fetch failed|^Attempted to redirect/i.test(error.message)) return t('连不上这个接口，检查一下网络和地址')
+  return error.message
+}
+
 const MAX_CALLS = 8
 
 /** 有的接口不给 `index`：编号换了就是新的一个，否则接着上一个 */

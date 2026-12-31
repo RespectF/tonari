@@ -1,6 +1,7 @@
-import { apiFields, blankBrain, canReach, isFilled, offerModels, switchKind } from './api-fields.js'
+import { apiFields, blankBrain, canReach, isFilled, offerModels, readModels, switchKind } from './api-fields.js'
 import { connectRows } from './connect-rows.js'
 import { call, field, foot, group, option } from './form.js'
+import { whileSame } from './fresh.js'
 import { languageChoices, msg, onLanguage, t } from './i18n.js'
 import { el } from './icons.js'
 
@@ -109,14 +110,14 @@ const modelAt = (address) => data.people.map(({ brain }) => brain).find((brain) 
 
 /** 没填模型名也能先看地址和密钥通不通：读一遍列表给你选。只有一个就直接用，返回真表示能接着试了 */
 async function findModel(tell) {
-  const { brain, key } = form
-  const names = await call('settings:models', { baseURL: brain.baseURL, key })
   const field = document.querySelector('[list=models]')
-  if (form.brain !== brain || !field) return false
+  const names = await readModels(form)
+  if (!names) tell('')
+  if (!names || !field.isConnected) return false
   offerModels(names)
   if (names.length === 1) {
-    [brain.model] = names
-    field.value = brain.model
+    [form.brain.model] = names
+    field.value = form.brain.model
     return true
   }
   if (names.length) tell(t('能连上，找到 {count} 个模型。选一个，再测一次', { count: names.length }), 'good')
@@ -131,13 +132,16 @@ function giveBrain() {
   const way = (kind, title, detail, state) => el('button', { class: 'way', role: 'radio', 'aria-checked': form.brain.kind === kind, onclick: () => { switchKind(form, kind); draw() } },
     el('span', { class: 'text' }, el('b', {}, title), el('small', {}, detail)), state)
   const isAPI = form.brain.kind === 'api'
+  const ask = () => whileSame(form, () => call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } }))
   const button = el('button', { class: 'soft', onclick: async () => {
     if (isAPI && form.brain.baseURL.trim() && !canReach(form)) { tell(t('先填上密钥，再测试'), true); return }
     button.disabled = true
     tell(t('正在试…'))
     try {
-      const reply = isAPI && !form.brain.model.trim() && !await findModel(tell) ? null : await call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } })
-      // 等的时候换了接法、翻了页或者换了人，这句就不算了
+      const canAsk = !isAPI || form.brain.model.trim() || await findModel(tell)
+      const reply = canAsk ? await ask() : null
+      if (canAsk && !reply) tell('')
+      // 翻了页或者换了人，这句也不算了
       if (reply && button.isConnected) {
         saying = reply
         drawHer()

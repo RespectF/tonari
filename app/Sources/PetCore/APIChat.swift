@@ -76,9 +76,10 @@ public enum APIChat {
         return text.replacingOccurrences(of: key, with: L("[密钥]"))
     }
 
-    public static func models(from body: Data) -> [String] {
-        let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
-        return ((root?["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.sorted()
+    /// 地址填成了网页时给的不是 JSON，直接说地址不对
+    public static func models(from body: Data) throws(Failure) -> [String] {
+        guard let root = try? JSONSerialization.jsonObject(with: body) else { throw Failure(L("这个地址返回的不是模型接口的内容，检查一下接口地址")) }
+        return (((root as? [String: Any])?["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.sorted()
     }
 }
 

@@ -38,13 +38,15 @@ import Testing
         #expect((reply.message["tool_calls"] as? [[String: Any]])?.first?["id"] as? String == "c1")
     }
 
-    @Test func explainsFailures() {
+    @Test func explainsFailures() throws {
         #expect(APIReply().reading(#"data: {"error":{"message":"overloaded"}}"#).reply.failure == "overloaded")
         #expect(APIChat.reason(status: 401, body: Data(#"{"error":{"message":"bad key"}}"#.utf8)) == "密钥不对或没有权限（401）：bad key")
         #expect(APIChat.hiding("sk-12345678", in: "Incorrect API key: sk-12345678.") == "Incorrect API key: [密钥].")
         #expect(APIChat.hiding(nil, in: "x") == "x" && APIChat.hiding("", in: "x") == "x")
         #expect(APIChat.reason(status: 502, body: Data("<html>".utf8)) == "对方服务出错了（502）")
-        #expect(APIChat.models(from: Data(#"{"data":[{"id":"b"},{"id":"a"}]}"#.utf8)) == ["a", "b"])
+        #expect(try APIChat.models(from: Data(#"{"data":[{"id":"b"},{"id":"a"}]}"#.utf8)) == ["a", "b"])
+        #expect(try APIChat.models(from: Data("{}".utf8)) == [])
+        #expect(throws: APIChat.Failure.self) { try APIChat.models(from: Data("<!doctype html>".utf8)) }
     }
 
     @Test func bodyCarriesToolsAndPicture() throws {

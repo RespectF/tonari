@@ -1,5 +1,6 @@
 import { el, icon } from './icons.js'
 import { apiFields, switchKind } from './api-fields.js'
+import { whileSame } from './fresh.js'
 import { bar, call, field, foot, group, lead } from './form.js'
 import { msg, t } from './i18n.js'
 import { refresh, show } from './settings.js'
@@ -44,7 +45,7 @@ function draw(data, person, form, active) {
   }
   const { node, tell } = bar(
     person.isChanged && el('button', { class: 'soft', onclick: act(() => call('settings:reset-character', person.id), refresh) }, t('恢复预设')),
-    el('button', { class: 'soft', onclick: act(() => call('settings:try', payload()), (reply) => tell(t('{name}：{reply}', { name: form.name, reply }))) }, t('测试连接')),
+    el('button', { class: 'soft', onclick: act(() => whileSame(form, () => call('settings:try', payload())), (reply) => tell(reply ? t('{name}：{reply}', { name: form.name, reply }) : '')) }, t('测试连接')),
     el('button', { class: 'primary', onclick: act(() => call('settings:save-character', payload()), async () => { await refresh() }) }, isActive ? t('保存') : t('保存并换她上桌')))
   const area = (key, rows) => { const input = el('textarea', { rows, oninput: () => { form[key] = input.value } }); input.value = form[key]; return input }
   const name = el('input', { type: 'text', value: form.name, maxLength: 20, oninput: () => { form.name = name.value } })

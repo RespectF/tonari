@@ -1,4 +1,4 @@
-import { apiBase, callValues, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
+import { apiBase, callValues, describeFailure, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
 import { toolFunctions } from '../core/tools.js'
 import { t } from '../core/lang.js'
 import { ClaudeSession, CodexSession } from './command-session.js'
@@ -77,9 +77,9 @@ class ApiSession {
   }
 
   #explain(error) {
-    if (error instanceof TypeError || /net::|fetch failed/i.test(error.message)) return new Error(t('连不上这个接口，检查一下网络和地址'))
+    const reason = describeFailure(error)
     // 有的服务会把密钥原样写进报错里
-    return this.key.length >= 8 && error.message.includes(this.key) ? new Error(error.message.replaceAll(this.key, t('[密钥]'))) : error
+    return new Error(this.key.length >= 8 ? reason.replaceAll(this.key, t('[密钥]')) : reason)
   }
 
   async #stream(messages, signal, timer, onDelta) {

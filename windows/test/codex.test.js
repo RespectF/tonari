@@ -101,6 +101,8 @@ test('找 codex：只认能直接运行的 exe，商店里那份别的程序跑�
   assert.ok(found.includes('C:\\R\\npm\\node_modules\\@openai\\codex\\node_modules\\@openai\\codex-win32-x64\\vendor\\x86_64-pc-windows-msvc\\bin\\codex.exe'))
   assert.ok(found.includes('D:\\tools\\codex.exe') && found.includes('E:\\带 引号\\codex.exe') && !found.some((file) => file.includes('WindowsApps')) && found.every((file) => file.endsWith('.exe')))
   assert.deepEqual(codexCandidates({ configured: ' "F:\\c.exe" ', env }), ['F:\\c.exe'])
+  const beside = codexCandidates({ configured: 'F:\\npm\\codex.cmd', env })
+  assert.ok(beside.length && beside.every((file) => file.startsWith('F:\\npm\\node_modules\\@openai\\') && file.endsWith('.exe')), '填了 npm 的 .cmd，就找它旁边真正的程序')
   assert.equal(childEnvironment({ CODEX_HOME: 'x', OPENAI_API_KEY: '不能带' }, 'p').OPENAI_API_KEY, undefined)
   assert.equal(childEnvironment({ CODEX_HOME: 'x' }, 'p').CODEX_HOME, 'x')
 })

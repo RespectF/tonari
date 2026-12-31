@@ -170,7 +170,7 @@ Keep the folder where it is: the work alerts use scripts inside it. Connect your
 
 Settings → Work alerts shows when she last heard from them.
 
-- Codex: type `/hooks` in Codex once to trust the plugin (Settings → Hooks in the desktop app), and again after each plugin update.
+- Codex: update it first, since old versions may report inaccurately. Then type `/hooks` in Codex once to trust the plugin (Settings → Hooks in the desktop app), and again after each plugin update.
 - DeepSeek Harness: this adds three lines to the end of `~/.dsh/cordis.patch.yml` after backing the file up, and takes effect in a few seconds. Delete them to undo it.
 
 In Claude Code you can also run `/desk-pet:pet start|stop|status|rebuild`. After you quit or `stop` her, she stays away until you `start` her again.
@@ -272,6 +272,18 @@ claude plugin uninstall desk-pet@opc-local
 ```bash
 claude plugin marketplace remove opc-local
 ```
+
+If you connected Codex:
+
+```bash
+codex plugin remove desk-pet@opc-local
+```
+
+```bash
+codex plugin marketplace remove opc-local
+```
+
+If you connected DeepSeek Harness, delete the three lines she added to `~/.dsh/cordis.patch.yml`.
 
 ## License
 

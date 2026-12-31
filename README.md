@@ -172,7 +172,7 @@ cd tonari
 
 接没接上，看「设置 → 工作提醒」里最近一次收到消息的时间。
 
-- Codex 装完要在 Codex 里输入 `/hooks` 信任一次（桌面版在「设置 → Hooks」），插件更新后要重新信任。
+- Codex 先更新到最新版，太旧的可能报得不准。装完要在 Codex 里输入 `/hooks` 信任一次（桌面版在「设置 → Hooks」），插件更新后要重新信任。
 - DeepSeek Harness 是在 `~/.dsh/cordis.patch.yml` 末尾加三行，原文件会先备份，几秒后生效；不想要就删掉那三行。
 
 Claude Code 里可以用 `/desk-pet:pet start|stop|status|rebuild` 控制。右键退出或 `stop` 之后，她不会再自动出现，直到你手动 `start`。
@@ -274,6 +274,18 @@ claude plugin uninstall desk-pet@opc-local
 ```bash
 claude plugin marketplace remove opc-local
 ```
+
+接过 Codex 的运行：
+
+```bash
+codex plugin remove desk-pet@opc-local
+```
+
+```bash
+codex plugin marketplace remove opc-local
+```
+
+接过 DeepSeek Harness 的，删掉 `~/.dsh/cordis.patch.yml` 里桌宠加的那三行。
 
 ## 授权
 

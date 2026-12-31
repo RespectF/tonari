@@ -28,7 +28,7 @@ public enum Coder: String, CaseIterable, Identifiable, Sendable {
     public var success: String {
         switch self {
         case .claude: L("接好了，新开的会话生效")
-        case .codex: L("接好了。还差一步：在 Codex 的「设置 → Hooks」里信任 desk-pet")
+        case .codex: L("接好了。还差一步：在 Codex 里输入 /hooks 信任 desk-pet，桌面版在「设置 → Hooks」")
         case .deepseek: L("接好了，几秒后生效；没反应就重开 DeepSeek Harness")
         }
     }
