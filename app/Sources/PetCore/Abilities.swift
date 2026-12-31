@@ -9,12 +9,16 @@ public struct AbilityJob {
         /// 给你看的
         public let plain: String
         public let isError: Bool
+        /// 说不准会不会带回外面的内容、做完才知道的，用这个说
+        public let isOutside: Bool
 
-        public init(text: String, plain: String, isError: Bool) { (self.text, self.plain, self.isError) = (text, plain, isError) }
+        public init(text: String, plain: String, isError: Bool, isOutside: Bool = false) { (self.text, self.plain, self.isError, self.isOutside) = (text, plain, isError, isOutside) }
     }
 
     /// nil 是不用问
     public let question: ToolQuestion?
+    /// 不用问、但会改东西的：在后台办时正好断在动手那一下，拿这张卡片问你要不要再做
+    public let again: ToolQuestion?
     public let activity: String
     /// 带回来的是不是外面的内容。做法也是别处拿来的文字，一样算
     public let isOutside: Bool
@@ -23,6 +27,10 @@ public struct AbilityJob {
     public let run: @MainActor () async throws -> Outcome
     /// 聊天里留的那行小字，和点开能看的
     public let note: @MainActor (Outcome) -> (text: String, trace: ChatMessage.Trace)
+
+    public init(question: ToolQuestion?, again: ToolQuestion? = nil, activity: String, isOutside: Bool, always: @escaping @MainActor () throws -> Void, run: @escaping @MainActor () async throws -> Outcome, note: @escaping @MainActor (Outcome) -> (text: String, trace: ChatMessage.Trace)) {
+        (self.question, self.again, self.activity, self.isOutside, self.always, self.run, self.note) = (question, again, activity, isOutside, always, run, note)
+    }
 }
 
 /// 「本事」：你接的外面的工具，加上你教的做法。「动手帮忙」关着时全停。

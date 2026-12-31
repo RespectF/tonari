@@ -35,8 +35,8 @@ const root = process.env.DESKPET_HOME || path.join(app.getPath('appData'), 'Desk
 const paths = makePaths(root)
 const log = makeLog(paths.log)
 
-app.setAppUserModelId('local.desk-pet')
 speakWith(t)
+app.setAppUserModelId('local.desk-pet')
 // 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件
 app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU')
 app.commandLine.appendSwitch('disable-dawn-features', 'use_dxc')
@@ -63,6 +63,7 @@ function listen(controller, windows, settings) {
     'chat:send': (text) => controller.send(text), 'chat:stop': () => controller.stopReply(), 'chat:retry': () => controller.retry(), 'chat:dismiss': () => controller.dismissNotice(), 'chat:open': () => controller.openChat(),
     'chat:more': () => Menu.buildFromTemplate([{ label: t('清空聊天记录…'), click: () => confirmClearing(controller, windows) }, { label: t('设置…'), click: () => settings.show() }]).popup({ window: windows.bubble }),
     'chat:answer': ({ isAllowed, id, isAlways } = {}) => controller.answer(isAllowed, id, isAlways),
+    'task:answer': (answer) => controller.tasks.answer(answer), 'task:stop': (id) => controller.tasks.cancel(id), 'task:retry': (id) => controller.tasks.retry(id), 'task:dismiss': (id) => controller.tasks.dismiss(id),
     'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
     'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
     'file:drop': ({ name, bytes, hasMore } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes, hasMore: hasMore === true }) },
@@ -110,7 +111,7 @@ async function launch() {
   const controller = new PetController({
     paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options), outsideFetch: siteFetch(net),
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
-    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, home: app.getPath('home'), env: process.env,
+    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, makePipe: (options) => new ToolPipe(options), home: app.getPath('home'), env: process.env,
   })
   const pipe = new ToolPipe({ host: controller.host, log })
   await pipe.open()

@@ -19,6 +19,7 @@ struct LanguagePicker: View {
 /// 她平时怎么陪你：什么时候开口、能做什么、长多大、穿什么。改了马上生效。
 struct HabitSettings: View {
     private static let breaks = [0, 25, 50, 90]
+    private static let dailyTasks = [3, 10, 30]
 
     let model: SettingsModel
 
@@ -43,6 +44,7 @@ struct HabitSettings: View {
             }
             SettingsGroup(title: L("能做什么")) {
                 SettingsToggle(title: L("动手帮忙"), note: L("打开应用、找文件、定提醒、记事。有影响的事会先问你"), isOn: Binding(get: { config.tools }, set: { isOn in model.change { $0.tools = isOn } }))
+                if model.controller.tasks.isAvailable { background }
                 toggle(L("知道我在用哪个 App"), L("只看名字和用了多久，不看内容，也不截屏"), \.appAwareness)
             }
             SettingsGroup(title: L("样子")) {
@@ -68,6 +70,19 @@ struct HabitSettings: View {
             }
             SettingsGroup(title: "") {
                 SettingsRow(title: L("新人引导")) { Button(L("再看一遍")) { model.controller.onOpenGuide?() }.buttonStyle(SoftButtonStyle(size: 12)) }
+            }
+        }
+    }
+
+    @ViewBuilder private var background: some View {
+        toggle(L("在后台办交代的事"), L("要好几步的事，她接下来慢慢办，办完告诉你。要留下东西的步骤会先问你"), \.tasks).disabled(!config.tools)
+        if config.tools, config.tasks {
+            SettingsRow(title: L("每天最多接几件"), note: L("每件最多用 30 次工具，都算你的模型额度")) {
+                Picker(L("每天最多接几件"), selection: Binding(get: { config.tasksPerDay }, set: { count in model.change { $0.tasksPerDay = count } })) {
+                    ForEach(Set(Self.dailyTasks + [config.tasksPerDay]).sorted(), id: \.self) { Text(L("{count} 件", ["count": "\($0)"])).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
         }
     }

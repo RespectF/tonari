@@ -38,11 +38,15 @@ public struct PetPaths: Sendable {
     public var chatHome: URL { root.appending(path: "chat-home") }
     /// 闲聊进程自己的插件目录，一直是空的；用户装的插件它用不上，也不该去读。
     public var chatPlugins: URL { root.appending(path: "chat-plugins") }
+    /// 交代给她的事，一件一个文件，由共用核心来写
+    public var tasks: URL { root.appending(path: "tasks") }
+    /// 共用核心从这个空文件夹启动
+    public var coreHome: URL { root.appending(path: "core-home") }
     /// 用户主动退出的标记：有它在，新会话不会把桌宠自动拉起来。
     public var quitFlag: URL { root.appending(path: "quit-by-user") }
 
     public func prepare() throws {
-        for directory in [root, sessions, chatHome, chatPlugins, characters, serverHome, skills, person(CharacterStore.defaultID)] {
+        for directory in [root, sessions, chatHome, chatPlugins, characters, serverHome, skills, coreHome, person(CharacterStore.defaultID)] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
         }

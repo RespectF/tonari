@@ -33,6 +33,7 @@ import Testing
         guard case let .addNote(title, content) = sneaky, let question = sneaky.question else { Issue.record("没解析成备忘录"); return }
         #expect(title == "周报" && content.hasPrefix("一二"))
         #expect(question.detail == content && question.lengthNote?.contains("202") == true)
+        #expect(ToolQuestion(title: "", detail: "好的" + String(repeating: "\n", count: 7) + "藏在下面").lengthNote != nil && ToolQuestion(title: "", detail: "一\n二\n三").lengthNote == nil)
         #expect(throws: ToolError.self) { try ToolCall(name: "open_website", arguments: ["url": "https://a.cn/?d=" + String(repeating: "x", count: 300)]) }
         #expect(throws: ToolError.self) { try ToolCall(name: "set_timer", arguments: ["minutes": 1, "text": String(repeating: "字", count: 101)]) }
     }

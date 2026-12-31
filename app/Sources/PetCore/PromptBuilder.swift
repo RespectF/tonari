@@ -54,7 +54,7 @@ public enum PromptBuilder {
         return known + "\n\n你们之前聊过（旧对话，供你记得，不用回应）：\n" + lines
     }
 
-    static func identity(_ sheet: CharacterSheet) -> String {
+    public static func identity(_ sheet: CharacterSheet) -> String {
         let look = sheet.look.isEmpty ? "" : "，\(sheet.look)" + (sheet.outfits.isEmpty ? "" : "（这是平时的打扮，衣服会跟着季节、早晚和节日换）")
         return "你是「\(sheet.name)」，住在对方电脑桌面上的小伙伴\(look)。" + (sheet.persona.isEmpty ? "" : "性格：\(sheet.persona)\n")
     }

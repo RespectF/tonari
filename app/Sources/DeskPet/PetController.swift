@@ -38,6 +38,8 @@ final class PetController {
     @ObservationIgnored let care: CareKeeper
     /// 接了哪些外面的工具、教过哪些做法
     @ObservationIgnored let abilities: Abilities
+    /// 交代给她、在后台办的事
+    let tasks: TaskKeeper
     /// 她会的变了，下一句话换段新对话她才知道
     @ObservationIgnored private var isOutdated = false
     /// 换人、换衣服后要换立绘
@@ -62,7 +64,13 @@ final class PetController {
     @ObservationIgnored private var lines = PetLines()
     @ObservationIgnored let tools: ToolHost
     @ObservationIgnored private var toolSocket: ToolSocket?
-    @ObservationIgnored private let errands: Errands
+    @ObservationIgnored let errands: Errands
+    /// 真正动手的地方，聊天和后台办事共用
+    @ObservationIgnored private let runner: any ToolRunning
+    /// 后台办事时留下的小记录，不算在正聊着的这句头上
+    @ObservationIgnored private var isOnTask = false
+    /// 该顺便告诉她的那几句里，有没有外面来的内容
+    @ObservationIgnored private var isNewsOutside = false
     @ObservationIgnored private var timerNoticeUntil = Date.distantPast
     @ObservationIgnored private var frontApp: FrontApp?
     @ObservationIgnored private var focus = AppFocus()
@@ -88,11 +96,13 @@ final class PetController {
     @ObservationIgnored var idleTime: () -> Double = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
 
     /// 自检时把会碰钥匙串、连外面、读你个人文件夹的都换成假的
-    init(paths: PetPaths, peeker: any Peeking = ScreenPeeker(), runner: (any ToolRunning)? = nil, vault: ServerVault = KeyVault.servers, openLink: OutsideTools.Open? = nil, home: URL = URL(fileURLWithPath: NSHomeDirectory())) {
+    init(paths: PetPaths, peeker: any Peeking = ScreenPeeker(), runner: (any ToolRunning)? = nil, vault: ServerVault = KeyVault.servers, openLink: OutsideTools.Open? = nil, home: URL = URL(fileURLWithPath: NSHomeDirectory()), core: Bundle = .main) {
         self.paths = paths
+        self.runner = runner ?? ToolRunner()
+        tasks = TaskKeeper(paths: paths, app: core)
         desk = AttachmentDesk(peeker: peeker)
         diary = DiaryKeeper(paths: paths)
-        tools = ToolHost(runner: runner ?? ToolRunner())
+        tools = ToolHost(runner: self.runner)
         memory = MemoryKeeper(paths: paths)
         care = CareKeeper(paths: paths)
         errands = Errands(paths: paths, memory: memory, care: care)
@@ -101,6 +111,7 @@ final class PetController {
         abilities = Abilities(outside: OutsideTools(paths: paths, vault: vault, open: openLink, log: Log.note), shelf: SkillShelf(paths: paths, home: home, log: Log.note)) { switches.canAct() }
         switches.canAct = { [weak self] in self?.config.tools == true }
         learn()
+        handOver()
         tools.onActivity = { [weak self] in self?.showActivity($0) }
         tools.onAsk = { [weak self] in self?.showAsk($0) }
         tools.handleLocally = { [weak self] call in
@@ -110,7 +121,7 @@ final class PetController {
         // 这段对话里没有外来内容时，这些小事不用问
         tools.extraQuestion = { [weak self] call in self.flatMap { $0.hasOutsideContent ? $0.errands.question(for: call) : nil } }
         errands.onNote = { [weak self] in
-            self?.attempt?.hasActed = true
+            if self?.isOnTask == false { self?.attempt?.hasActed = true }
             self?.remember(note: $0)
         }
         desk.onNotice = { [weak self] in self?.notice = $0 }
@@ -129,6 +140,7 @@ final class PetController {
         memory.load()
         care.load()
         openTools()
+        arrangeTasks()
         let timer = Timer(timeInterval: 1 / Double(PoseBook.ticksPerSecond), repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.step() }
         }
@@ -142,6 +154,7 @@ final class PetController {
     func stop() {
         timer?.invalidate()
         engine.shutdown()
+        tasks.stop()
         abilities.outside.quit()
         diary.stop()
         memory.stop()
@@ -198,8 +211,8 @@ final class PetController {
         input.isThinking = isReplying && draft.isEmpty && activity == nil
         input.isCelebrating = now < celebratingUntil
         input.isCaring = now < caringUntil
-        input.someoneWaiting = !summary.waiting.isEmpty || ask != nil || now < timerNoticeUntil
-        input.someoneWorking = !summary.working.isEmpty || activity != nil
+        input.someoneWaiting = !summary.waiting.isEmpty || ask != nil || tasks.needsYou || now < timerNoticeUntil
+        input.someoneWorking = !summary.working.isEmpty || activity != nil || tasks.isBusy
         input.temper = temper.phase(at: now)
         input.isWriting = diary.isWriting || bubble == .diary
         input.userIdleSeconds = idleSeconds
@@ -268,8 +281,8 @@ final class PetController {
 
     private static let speechGrace: Double = 6
 
-    /// 引导走完，她在桌面上接一句。
-    func say(_ text: String) { speak(text) }
+    /// 引导走完、后台有了消息，她在桌面上说一句。
+    func say(_ text: String, seconds: Double = 10) { speak(text, seconds: seconds) }
 
     /// 正在聊天或翻日记时不打断，工作情况在聊天窗顶部能看到。
     private func speak(_ text: String, hostApp: String? = nil, opensDiary: Bool = false, seconds: Double = 10) {
@@ -444,8 +457,30 @@ final class PetController {
     /// 她主动问的也写进聊天，你点开就能接着说。
     private func askAbout(_ text: String) {
         remember(ChatMessage(role: .pet, text: text))
-        askedNews = "你刚才主动问了对方：\(text)"
+        addNews("你刚才主动问了对方：\(text)")
         speak(text, seconds: 40)
+    }
+
+    private func addNews(_ line: String) { askedNews = [askedNews, line].compactMap { $0 }.joined(separator: "；") }
+
+    /// 后台有了结果：写进聊天，下一句话顺便让她知道自己说过。
+    func tellNews(_ text: String, title: String, isTainted: Bool) {
+        let message = ChatMessage(role: .pet, text: text)
+        remember(isTainted ? message.markedOutside : message)
+        addNews("对方之前交代的「\(title)」你在后台办过了，已经跟对方说了：\(text)")
+        if isTainted { isNewsOutside = true }
+    }
+
+    /// 后台办事用自带的工具，已经问过你了。
+    func handle(_ call: ToolCall) async throws -> String {
+        let result: String?
+        do {
+            isOnTask = true
+            defer { isOnTask = false }
+            result = try errands.run(call, config: config, now: clock())
+        }
+        if let result { return result }
+        return try await runner.run(call)
     }
 
     // MARK: 看一眼
@@ -561,8 +596,8 @@ final class PetController {
             try engine.send(shot?.text.map { SharedFile.message(message, content: $0) } ?? message, jpeg: shot?.jpeg) { startConversation(history: earlier) }
             // 没发出去就留着，不用重新拖一遍
             desk.put(nil)
-            if shot != nil || lesson != nil { meetOutside() }
-            askedNews = nil
+            if shot != nil || lesson != nil || (askedNews != nil && isNewsOutside) { meetOutside() }
+            (askedNews, isNewsOutside) = (nil, false)
             wardrobe.newsTold()
             isReplying = true
         } catch {
@@ -654,6 +689,7 @@ final class PetController {
         endChatProcess()
         dropPeek()
         (notice, attempt) = (nil, nil)
+        (askedNews, isNewsOutside) = (nil, false)
         replaceHistory(ChatHistory())
     }
 
@@ -689,6 +725,7 @@ final class PetController {
         let next = LanguageTables.use(choice)
         guard next != language else { return }
         language = next
+        tasks.refresh()
         onLanguageChanged?()
     }
 
@@ -728,7 +765,7 @@ final class PetController {
         memory.stop()
         care.stop()
         putOn(pack)
-        askedNews = nil
+        (askedNews, isNewsOutside) = (nil, false)
     }
 
     private func putOn(_ pack: CharacterPack) {
@@ -747,6 +784,8 @@ final class PetController {
         if isChanged { cutOff() }
         config = tidy
         if !tidy.tools { abilities.outside.closeAll() }
+        arrangeTasks()
+        tasks.refresh()
         if isNewLanguage {
             useLanguage(tidy.language)
             if case .speech = bubble { bubble = .hidden }
@@ -771,6 +810,8 @@ final class PetController {
             guard next.character == config.character, next.tidied(for: packs).changes == config.changes, next.tools == config.tools, next.me == config.me, next.language == config.language else { return try apply(next) }
             try next.save(to: paths.config)
             config = next
+            arrangeTasks()
+            tasks.refresh()
         } catch {
             speak(L("设置没存上，先检查一下设置文件的格式"))
         }

@@ -9,10 +9,10 @@ export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
 export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)
 
 /** 只有开和关的设置 */
-export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'care', 'autoHide', 'openAtLogin']
+export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'tasks', 'care', 'autoHide', 'openAtLogin']
 
 export const DEFAULTS = Object.freeze({
-  character: 'claude', language: 'auto', guided: true, changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, care: true,
+  character: 'claude', language: 'auto', guided: true, changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, tasks: true, tasksPerDay: 10, care: true,
   outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null,
 })
 
@@ -28,6 +28,7 @@ export function tidyConfig(raw) {
     guided: typeof source.guided === 'boolean' ? source.guided : DEFAULTS.guided,
     me: cleanProfile(source.me),
     breakMinutes: Number.isInteger(source.breakMinutes) && source.breakMinutes >= 0 ? source.breakMinutes : DEFAULTS.breakMinutes,
+    tasksPerDay: Number.isInteger(source.tasksPerDay) ? Math.min(100, Math.max(1, source.tasksPerDay)) : DEFAULTS.tasksPerDay,
     outfit: ['auto', 'usual', ...Object.keys(OUTFITS)].includes(source.outfit) ? source.outfit : 'auto',
     height: Number.isInteger(source.height) && source.height >= 100 && source.height <= 400 ? source.height : DEFAULTS.height,
     origin: Number.isFinite(source.origin?.x) && Number.isFinite(source.origin?.y) ? { x: Math.round(source.origin.x), y: Math.round(source.origin.y) } : null,

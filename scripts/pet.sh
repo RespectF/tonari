@@ -16,8 +16,15 @@ running_pid() { pgrep -xf "$PET_BIN" | head -1 || true; }
 # 不管是自己编译的还是下载的，只要有一只在桌面上就算
 any_pid() { pgrep -f '/Contents/MacOS/DeskPet$' | head -1 || true; }
 
+# 本机芯片对应的 Node 取过没有。没取过就不带共用核心，别的都一样
+chip() { [ "$(uname -m)" = arm64 ] && echo arm64 || echo x64; }
+has_node() { [ -x "$(node_folder "$(chip)")/node" ]; }
+
 source_hash() {
-  (cd "$source_dir" && find Package.swift Sources Assets -type f ! -name '.*' -print0 | LC_ALL=C sort -z | xargs -0 shasum | shasum | cut -d' ' -f1)
+  (cd "$source_dir" && {
+    find Package.swift Sources Assets -type f ! -name '.*' -print0
+    if has_node; then find ../core/package.json ../core/src -type f ! -name '.*' -print0; fi
+  } | LC_ALL=C sort -z | xargs -0 shasum | { cat; if has_node; then echo "$NODE_VERSION"; fi; } | shasum | cut -d' ' -f1)
 }
 
 is_current() { [ -x "$PET_BIN" ] && [ "$(cat "$stamp" 2>/dev/null || true)" = "$(source_hash)" ]; }
@@ -59,6 +66,8 @@ build() {
 
   local staging="$PET_HOME/DeskPet.app.new"
   assemble_app "$staging" "$scratch/release/DeskPet" "$source_dir/Assets"
+  if has_node; then add_core "$staging" "$(chip)"
+  elif [ -d "$project/.build/node" ]; then echo "没有这一版要用的 Node（${NODE_VERSION}），这次不带共用核心。运行 scripts/fetch-node.sh 取来再编译" >&2; fi
   # 设置里“复制安装命令”要知道脚本在哪
   plutil -insert LinzhuoSource -string "$(cd "$here/.." && pwd)" "$staging/Contents/Info.plist"
   sign "$staging"

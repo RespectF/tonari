@@ -19,10 +19,13 @@ const files = fs.mkdtempSync(path.join(os.tmpdir(), 'linzhuo-files-'))
 const put = (name, content) => { const file = path.join(files, name); fs.writeFileSync(file, content); return file }
 /** 排好的回复，一次用一个；用完了就说“好” */
 let replies = []
+/** 后台办事时的，和聊天分开排，两边是同时在说的 */
+let chores = []
+const isChore = (body) => Boolean(body?.messages?.[0]?.content?.includes?.('你正在后台一个人办'))
 const server = await fakeServer(({ body, path: address }) => {
   if (address.startsWith('/v1/messages')) return { stream: JSON.stringify(body.messages).includes('tool_result') ? claudeSays('定好了') : claudeUses('mcp__desk__set_timer', { minutes: 30, text: '该起来走走了' }) }
   // 整理记忆这些不带工具的请求，不占排好的回复
-  return { stream: (body?.tools ? replies.shift() : null) ?? openAIStream('好') }
+  return { stream: (isChore(body) ? chores : body?.tools ? replies : []).shift() ?? openAIStream('好') }
 })
 const brain = { kind: 'api', model: 'fake', path: '', baseURL: `${server.base}/v1` }
 fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ language: 'zh-Hans', changes: { claude: { brain } }, autoHide: false, festivals: false }))
@@ -56,7 +59,11 @@ async function use(text, name, args, { card } = {}) {
     await chat.locator('.ask').waitFor({ timeout: 20_000 })
     await card()
   }
-  await until('她说完', async () => { const now = await state(); return !now.isReplying && now.history.length >= length + 2 && now.history.at(-1).text === '办好啦' }, { timeout: 45_000 })
+  const isOver = (now) => !now.isReplying && now.history.length >= length + 2 && now.history.at(-1).text === '办好啦'
+  await until('她说完', async () => isOver(await state()), { timeout: 45_000 }).catch(async (error) => {
+    const { ask, isReplying } = await state()
+    throw new Error(`${error.message}，还在回：${isReplying}，卡片：${ask?.title ?? '没有'}`)
+  })
   return lastResult().content
 }
 async function look(file) {
@@ -275,6 +282,49 @@ await step('用自己的图：选图、换上桌、躲到边上，再删掉', as
   await settings.getByRole('button', { name: '删除形象' }).click()
   await until('删掉了，换回小克', () => main(({ controller }, value) => controller.config.character === 'claude' && !controller.people.has(value), id))
   assert.ok(!fs.existsSync(path.join(home, 'characters', id)))
+})
+
+await step('交代一件事：她在后台看文件、写笔记，每步先点头，聊天不耽误，办完告诉你', async () => {
+  const file = put('后台要看的方案.txt', '定价：个人版每月 29 元')
+  chores = [openAIUse('read_file', { path: file }), openAIUse('add_note', { title: '后台小结', content: '个人版每月 29 元' }), openAIStream('笔记写好了')]
+  await use('帮我看看方案，写篇小结，后台慢慢弄', 'start_task', { title: '小结方案', brief: '看完方案写一篇小结' })
+  const card = chat.locator('.ask')
+  await card.getByText('看文件 后台要看的方案.txt').waitFor({ timeout: 20_000 })
+  await chat.locator('.task.waiting', { hasText: '小结方案' }).waitFor()
+  screenshot('31-后台等点头')
+  await chat.locator('#input').fill('顺便聊一句')
+  await chat.locator('#input').press('Enter')
+  await until('聊天照常回', async () => (await state()).history.at(-1).text === '好')
+  await pause(700)
+  await card.getByRole('button', { name: '好，去吧' }).click()
+  await card.getByText('写一篇笔记：后台小结').waitFor({ timeout: 20_000 })
+  assert.ok(server.seen.filter((item) => isChore(item.body)).some((item) => JSON.stringify(item.body.messages).includes('定价：个人版每月 29 元')))
+  await pause(700)
+  await card.getByRole('button', { name: '好，去吧' }).click()
+  await until('办完告诉你', async () => (await state()).history.some((item) => item.text === '笔记写好了'))
+  await until('列表里收走了', () => main(({ controller }) => controller.tasks.tasks.length === 0))
+  screenshot('32-后台办完')
+  const documents = await app.evaluate(({ app: electron }) => electron.getPath('documents'))
+  const notes = path.join(documents, '邻桌笔记')
+  const written = fs.readdirSync(notes).filter((name) => name.includes('后台小结'))
+  assert.equal(written.length, 1)
+  assert.match(fs.readFileSync(path.join(notes, written[0]), 'utf8'), /29 元/)
+})
+
+await step('不办了：点一下就停，卡片也收走，没有动手', async () => {
+  chores = [openAIUse('add_note', { title: '不该有的笔记', content: '不该写' })]
+  // 上一件看过文件，这段聊天就算碰过外面的内容，再接活要先问
+  const accept = async () => {
+    await chat.locator('.ask').getByText('在后台办一件事').waitFor()
+    await chat.getByRole('button', { name: '好，去吧' }).click()
+  }
+  await use('再写一篇，后台慢慢弄', 'start_task', { title: '再写一篇', brief: '写一篇笔记' }, { card: accept })
+  await chat.locator('.ask').getByText('写一篇笔记：不该有的笔记').waitFor({ timeout: 20_000 })
+  await chat.locator('.task').getByRole('button', { name: '不办了' }).click()
+  await until('收走', () => main(({ controller }) => controller.tasks.tasks.length === 0))
+  await until('卡片收走', async () => (await chat.locator('.ask').count()) === 0)
+  const documents = await app.evaluate(({ app: electron }) => electron.getPath('documents'))
+  assert.ok(!fs.readdirSync(path.join(documents, '邻桌笔记')).some((name) => name.includes('不该有的笔记')))
 })
 
 await step('日志里没有报错', async () => {

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// 怎么连一个 MCP 服务：一个网址，或在这台电脑上运行一条命令。
@@ -119,6 +120,16 @@ public struct OutsideServer: Codable, Equatable, Identifiable, Sendable {
             taken.insert(name)
             return (name, tool)
         }
+    }
+
+    /// 点头时是哪家服务、工具说明是哪一版。卡片上写不下，动手前拿它对
+    func mark(of tool: OutsideTool) -> String {
+        let place = switch how {
+        case let .web(url): ["web", url.absoluteString]
+        case let .program(command, arguments): ["program", command] + arguments
+        }
+        let content = JSONValue.array(([id, tool.print] + place).map(JSONValue.string)).encoded()
+        return SHA256.hash(data: Data(content.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     public var definitions: [ToolDefinition] { publicTools.map { ToolDefinition(name: $0.name, summary: "「\(name)」\($0.tool.summary)", schema: $0.tool.modelSchema) } }

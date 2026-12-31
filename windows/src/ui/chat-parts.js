@@ -1,4 +1,4 @@
-import { el, icon } from './icons.js'
+import { el, icon, iconButton } from './icons.js'
 import { t } from './i18n.js'
 
 const { send } = window.desk
@@ -14,18 +14,57 @@ export function previewCard({ peek, isBusy }) {
     peek.warning && el('div', { class: 'warning' }, peek.warning))
 }
 
-/** 她想做一件有影响的事，先问你。故意不设回车键：你正打着字时弹出来，不能一按就同意了 */
-export function askCard({ ask, person }) {
+/** 后台的卡片刚换上来时先点不动，免得连点两下把没看过的也同意了 */
+const SETTLE_MS = 600
+
+/**
+ * 她想做一件有影响的事，先问你。聊天时和在后台办事时都用这一张，`task` 是哪件交代的事。
+ * 故意不设回车键：你正打着字时弹出来，不能一按就同意了
+ */
+export function askCard({ ask, person, task = null }) {
   if (!ask) return null
-  const answer = (isAllowed, isAlways = false) => () => send('chat:answer', { isAllowed, id: ask.id, isAlways })
+  const buttons = []
+  const hold = (ms) => { for (const button of buttons) { button.disabled = true; setTimeout(() => { button.disabled = false }, ms) } }
+  const answer = (isAllowed, isAlways = false) => () => {
+    if (!task) { send('chat:answer', { isAllowed, id: ask.id, isAlways }); return }
+    hold(3000)
+    send('task:answer', { id: task.id, call: ask.id, isAllowed, isAlways })
+  }
+  buttons.push(...[el('button', { class: `soft${ask.canAlways ? ' first' : ''}`, onclick: answer(false) }, t('不用')), ask.canAlways && el('button', { class: 'soft', title: t('这个工具以后不再问，在「设置 → 本事」里能改回来'), onclick: answer(true, true) }, t('以后都行')), el('button', { class: 'primary', onclick: answer(true) }, t('好，去吧'))].filter(Boolean))
+  if (task) hold(SETTLE_MS)
   const detail = el('div', { class: 'detail', tabIndex: 0 }, ask.detail)
   const more = el('small', { class: 'warning', hidden: true }, t('共 {count} 字，往下滚动看完整内容', { count: [...ask.detail].length }))
   // 一屏放不下才提醒，要等画出来才量得到
   requestAnimationFrame(() => { more.hidden = detail.scrollHeight <= detail.clientHeight + 1 })
   const title = t('{name}想{action}', { name: person.name, action: ask.title })
   return el('div', { class: 'ask', role: 'alertdialog', 'aria-label': title },
-    el('b', {}, icon('hand'), title), ask.to && el('span', { class: 'to' }, ask.to), detail, more,
-    el('div', { class: 'answers' }, el('button', { class: `soft${ask.canAlways ? ' first' : ''}`, onclick: answer(false) }, t('不用')), ask.canAlways && el('button', { class: 'soft', title: t('这个工具以后不再问，在「设置 → 本事」里能改回来'), onclick: answer(true, true) }, t('以后都行')), el('button', { class: 'primary', onclick: answer(true) }, t('好，去吧'))))
+    task && el('span', { class: 'of' }, t('在后台办「{title}」', { title: task.title })), el('b', {}, icon('hand'), title), ask.to && el('span', { class: 'to' }, ask.to), detail, more,
+    ask.isAgain && el('small', { class: 'warning' }, t('上次正好断在这一步，可能已经做过了。先去看一眼，没做过再让她做')),
+    el('div', { class: 'answers' }, ...buttons))
+}
+
+const TASKS_SHOWN = 3
+const taskStatus = ({ state, steps, activity, text }) => ({
+  queued: () => t('排着队'), away: () => activity, running: () => activity ?? (steps ? t('正在想下一步…') : t('刚开始办…')), waiting: () => t('等你点头'), failed: () => t('没办成：{reason}', { reason: text ?? '' }),
+})[state]()
+
+const taskMark = { queued: 'clock', away: 'clock', waiting: 'hand', failed: 'alert' }
+
+function taskRow(task) {
+  const isFailed = task.state === 'failed'
+  return el('div', { class: `task ${task.state}` }, task.state === 'running' ? el('span', { class: 'spin' }) : icon(taskMark[task.state]), el('span', { class: 'label', title: task.title }, el('b', {}, task.title), el('small', { title: isFailed ? taskStatus(task) : '' }, taskStatus(task))),
+    isFailed && el('button', { class: 'soft', onclick: () => send('task:retry', task.id) }, t('再试一次')), iconButton('close', isFailed ? t('知道了') : t('不办了'), () => send(isFailed ? 'task:dismiss' : 'task:stop', task.id)))
+}
+
+/** 在后台办着什么、办到哪了。只是进度变了就改那行字，免得正点着的按钮没了 */
+export function renderTasks(box, tasks) {
+  const key = JSON.stringify(tasks.map(({ id, state, text }) => [id, state, text]))
+  if (box.dataset.key !== key) {
+    const rest = tasks.length - TASKS_SHOWN
+    box.replaceChildren(...tasks.slice(0, TASKS_SHOWN).map(taskRow), ...(rest > 0 ? [el('small', { class: 'rest' }, t('还有 {count} 件排在后面', { count: rest }))] : []))
+    box.dataset.key = key
+  }
+  box.querySelectorAll('.task small').forEach((line, index) => { line.textContent = taskStatus(tasks[index]) })
 }
 
 /** 点开过的记录，重画时还开着 */

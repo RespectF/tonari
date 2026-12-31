@@ -17,6 +17,9 @@ public struct PetConfig: Codable, Equatable, Sendable {
     public var breakMinutes = 50
     /// 是否允许她动手（打开 App、找文件、提醒等）。
     public var tools = true
+    /// 交代的事能不能在后台慢慢办，每天最多接几件
+    public var tasks = true
+    public var tasksPerDay = 10
     /// 是否知道你在用哪个 App（只看名字和时长）。
     public var appAwareness = true
     /// 是否把关于你的事记进长期记忆。
@@ -58,6 +61,8 @@ public struct PetConfig: Codable, Equatable, Sendable {
         quiet = try box.decodeIfPresent(Bool.self, forKey: .quiet) ?? base.quiet
         breakMinutes = max(0, try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? base.breakMinutes)
         tools = try box.decodeIfPresent(Bool.self, forKey: .tools) ?? base.tools
+        tasks = try box.decodeIfPresent(Bool.self, forKey: .tasks) ?? base.tasks
+        tasksPerDay = min(max(1, try box.decodeIfPresent(Int.self, forKey: .tasksPerDay) ?? base.tasksPerDay), 100)
         appAwareness = try box.decodeIfPresent(Bool.self, forKey: .appAwareness) ?? base.appAwareness
         memory = try box.decodeIfPresent(Bool.self, forKey: .memory) ?? base.memory
         diary = try box.decodeIfPresent(Bool.self, forKey: .diary) ?? base.diary

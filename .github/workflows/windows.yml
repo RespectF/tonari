@@ -34,6 +34,9 @@ jobs:
         run: npm ci
       - name: 测试
         run: npm test
+      - name: 测试共用核心
+        run: npm test
+        working-directory: core
       - name: 打安装包
         run: |
           npm run dist

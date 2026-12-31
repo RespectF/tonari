@@ -286,6 +286,7 @@ final class SettingsModel {
             next.changes[pack.id] = nil
             if isCurrent { next.character = CharacterStore.defaultID }
             try controller.apply(next)
+            controller.tasks.forget(pack.id)
             (changes[pack.id], newKeys[pack.id]) = (nil, nil)
             packs = PetArt.characters(custom: controller.paths.characters)
             selected = CharacterStore.defaultID
