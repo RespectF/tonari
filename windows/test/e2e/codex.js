@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright-core'
+import { chatTools } from '../../../core/src/task/offer.js'
 import { TOOL_NAMES } from '../../src/core/tools.js'
 import { makePaths, prepare } from '../../src/main/files.js'
 import { findCodex } from '../../src/main/programs.js'
@@ -98,7 +99,7 @@ await step('用 Codex 聊天：她能回话、能定提醒，别的本事一样�
   assert.ok(JSON.stringify(asked()).includes(SECRET), '干活时读得到 AGENTS.md，下面查聊天里没有它才有意义')
   replies = [codexSays('在呢，坐。')]
   assert.equal(await say('在吗'), '在呢，坐。')
-  assert.deepEqual(asked().at(-1).tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort())
+  assert.deepEqual(asked().at(-1).tools.map((tool) => tool.name).sort(), [...TOOL_NAMES, ...chatTools.map((tool) => tool.name)].sort())
   replies = [codexUses('set_timer', { minutes: 30, text: '该起来走走了' }), codexSays('定好了')]
   assert.equal(await say('半小时后叫我'), '定好了')
   assert.ok(await main(({ controller }) => controller.errands.timers.some((item) => item.text === '该起来走走了')))

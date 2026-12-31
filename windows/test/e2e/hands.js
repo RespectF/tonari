@@ -307,6 +307,17 @@ await step('交代一件事：她在后台看文件、写笔记，每步先点�
   assert.match(fs.readFileSync(path.join(notes, written[0]), 'utf8'), /29 元/)
 })
 
+await step('不办了：点一下就停，卡片也收走，没有动手', async () => {
+  chores = [openAIUse('add_note', { title: '不该有的笔记', content: '不该写' })]
+  await use('再写一篇，后台慢慢弄', 'start_task', { title: '再写一篇', brief: '写一篇笔记' })
+  await chat.locator('.ask').getByText('写一篇笔记：不该有的笔记').waitFor({ timeout: 20_000 })
+  await chat.locator('.task').getByRole('button', { name: '不办了' }).click()
+  await until('收走', () => main(({ controller }) => controller.tasks.tasks.length === 0))
+  await until('卡片收走', async () => (await chat.locator('.ask').count()) === 0)
+  const documents = await app.evaluate(({ app: electron }) => electron.getPath('documents'))
+  assert.ok(!fs.readdirSync(path.join(documents, '邻桌笔记')).some((name) => name.includes('不该有的笔记')))
+})
+
 await step('日志里没有报错', async () => {
   const file = path.join(home, 'linzhuo.log')
   assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', '')
