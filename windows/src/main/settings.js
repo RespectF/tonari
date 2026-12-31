@@ -37,7 +37,22 @@ async function addFigure({ controller, settings, parse }) {
   if (isOpaque) throw new Error('这张图不是透明底。先用抠图工具去掉背景，存成 PNG 再选')
   if (isEmpty) throw new Error('这张图是空的，换一张试试')
   const { brain } = controller.sheet
-  return controller.addPerson({ png: Buffer.from(png), name: path.parse(file).name.trim().slice(0, 20) || '新朋友', brain: { ...brain, path: '' } })
+  return controller.addPerson({ png: Buffer.from(png), name: path.parse(file).name.trim().slice(0, 20) || '新朋友', brain })
+}
+
+/** 设置窗口打开时要显示的全部内容 */
+function overview({ controller, vault, connector }) {
+  const { people } = controller
+  return {
+    version: app.getVersion(), config: controller.config, providers: PROVIDERS, sizes: SIZES, outfits: Object.fromEntries(people.closet(controller.config.character).map((id) => [id, OUTFITS[id]])),
+    notes: controller.memory.book.notes, heard: controller.heard, cares: controller.care.book.items.map((item) => ({ id: item.id, about: item.about, when: whenOf(item) })),
+    command: `powershell -NoProfile -ExecutionPolicy Bypass -File "${connector}"`,
+    people: people.ids.map((id) => {
+      const sheet = sheetWith(people.presets[id], controller.config.changes[id])
+      const { name, tagline, look, persona, accent, brain } = sheet
+      return { id, name, tagline, look, persona, accent, brain, portrait: people.portrait(id), isOwn: people.isOwn(id), isChanged: Boolean(controller.config.changes[id]), hasKey: brain.kind === 'api' && vault.has(brain.baseURL) }
+    }),
+  }
 }
 
 export function registerSettings({ controller, vault, settings, pluginFolder, parse }) {
@@ -47,16 +62,11 @@ export function registerSettings({ controller, vault, settings, pluginFolder, pa
   const keepKey = (brain, key) => { if (brain.kind === 'api' && text(key, 400)) vault.save(brain.baseURL, text(key, 400)) }
 
   const calls = {
-    'settings:get': () => ({
-      version: app.getVersion(), config: controller.config, providers: PROVIDERS, sizes: SIZES, outfits: Object.fromEntries(people.closet(controller.config.character).map((id) => [id, OUTFITS[id]])),
-      notes: controller.memory.book.notes, heard: controller.heard, cares: controller.care.book.items.map((item) => ({ id: item.id, about: item.about, when: whenOf(item) })),
-      command: `powershell -NoProfile -ExecutionPolicy Bypass -File "${connector}"`,
-      people: people.ids.map((id) => {
-        const sheet = sheetWith(people.presets[id], controller.config.changes[id])
-        const { name, tagline, look, persona, accent, brain } = sheet
-        return { id, name, tagline, look, persona, accent, brain, portrait: people.portrait(id), isOwn: people.isOwn(id), isChanged: Boolean(controller.config.changes[id]), hasKey: brain.kind === 'api' && vault.has(brain.baseURL) }
-      }),
-    }),
+    'settings:get': () => {
+      // 图片文件夹你随时可能改过，先重新认一遍
+      controller.recheck()
+      return overview({ controller, vault, connector })
+    },
     'settings:update': (changes) => {
       const allowed = Object.entries(changes ?? {}).filter(([key, value]) => (SWITCHES.includes(key) ? typeof value === 'boolean' : CHOICES[key]?.(value)))
       controller.update(Object.fromEntries(allowed))

@@ -6,10 +6,11 @@ const { send } = window.desk
 async function hand(transfer) {
   const entry = transfer.items[0]?.webkitGetAsEntry?.()
   const [file] = transfer.files
+  const hasMore = transfer.files.length > 1
   if (entry?.isDirectory) { send('file:refuse', '这是个文件夹，拖一个文件给我吧'); return }
   if (!file) return
   if (file.size > MAX_BYTES) { send('file:refuse', `「${file.name}」太大了，我最多看 ${MAX_BYTES / 1e6} MB 的`); return }
-  try { send('file:drop', { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }) } catch { send('file:refuse', `读不到「${file.name}」，可能挪走了，或者没有权限`) }
+  try { send('file:drop', { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), hasMore }) } catch { send('file:refuse', `读不到「${file.name}」，可能挪走了，或者没有权限`) }
 }
 
 const hasFile = ({ dataTransfer }) => dataTransfer?.types.includes('Files')
@@ -26,9 +27,11 @@ export function acceptDrops(area, { onLeave = () => {} } = {}) {
     if (depth === 0) { show(false); onLeave() }
   })
   area.addEventListener('drop', (event) => {
+    // 拖进输入框的文字照常放进去
+    if (!hasFile(event)) return
     event.preventDefault()
     depth = 0
     show(false)
-    if (hasFile(event)) hand(event.dataTransfer)
+    hand(event.dataTransfer)
   })
 }

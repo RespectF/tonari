@@ -67,7 +67,7 @@ function draw(data, person, form, active) {
   const name = el('input', { type: 'text', value: form.name, maxLength: 20, oninput: () => { form.name = name.value } })
   const cards = data.people.map((item) => el('button', { class: 'person', style: `--own:${item.accent}`, 'aria-pressed': item.id === person.id, onclick: () => { selected = item.id; refresh() } },
     el('span', { class: 'stage' }, el('img', { src: item.portrait, alt: '' })), el('b', {}, item.name), el('small', {}, item.tagline), item.id === active && el('span', { class: 'tag' }, '在桌上')))
-  const addCard = el('button', { class: 'person add', onclick: act(() => call('settings:add-figure'), async (id) => { if (id) { selected = id; await refresh() } else tell('') }) }, icon('plus'), el('b', {}, '用自己的图'), el('small', {}, '透明底 PNG，不上传'))
+  const addCard = el('button', { class: 'person add', onclick: act(() => call('settings:add-figure'), async (id) => { if (id) { selected = id; await refresh() } else tell('') }) }, icon('plus'), el('b', {}, '用自己的图'), el('small', {}, '透明底 PNG'))
   const remove = act(async () => {
     if (!confirm(`删除「${person.name}」这个形象？图片和设定会移到回收站，聊天记录和日记留着。`)) return false
     await call('settings:remove-figure', person.id)

@@ -52,7 +52,7 @@ function listen(controller, windows, settings) {
     'chat:answer': ({ isAllowed, id } = {}) => controller.answer(isAllowed, id),
     'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
     'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
-    'file:drop': ({ name, bytes } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes }) },
+    'file:drop': ({ name, bytes, hasMore } = {}) => { if (typeof name === 'string' && bytes instanceof Uint8Array) controller.takeFile({ name, bytes, hasMore: hasMore === true }) },
     'diary:open': () => controller.openDiary(),
     'diary:folder': () => { const folder = paths.diary(controller.config.character); fs.mkdirSync(folder, { recursive: true }); shell.openPath(folder) },
     'settings:open': () => settings.show(), 'festival:over': () => windows.festivalOver(),

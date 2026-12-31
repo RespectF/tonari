@@ -22,7 +22,7 @@ export function looksSecret(name) {
 
 const SECRET_WORDS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\b(sk|rk|pk)[-_][A-Za-z0-9_-]{20,}/, /\bAKIA[0-9A-Z]{16}\b/, /\b(ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{16,}/,
-  /["']?\w*(password|passwd|secret|api_?key|access_?token)["']?\s*[:=]\s*["']?[^\s"',]{6,}/i,
+  /(password|passwd|secret|api_?key|access_?token)["']?\s*[:=]\s*["']?[^\s"',]{6,}/i,
 ]
 /** 内容里像是有密钥或密码：不拦，但要在预览里提醒 */
 export const mentionsSecret = (text) => SECRET_WORDS.some((pattern) => pattern.test(text))
@@ -46,10 +46,6 @@ export function trimmed(raw) {
   return { text: characters.slice(0, MAX_CHARACTERS).join(''), isCut, note: `共 ${counted(characters.length)}字${isCut ? `，只看前 ${counted(MAX_CHARACTERS)}字` : ''}` }
 }
 
-/** 聊天记录里只留这行，文件内容和截图都不保存 */
-export const sharedNote = ({ label, scope }, text) => `（${scope ? '看一眼' : '看文件'}：${label}）\n${text}`
-export const isSharedNote = (item) => item.role === 'user' && /^（看(文件|一眼)：/.test(item.text)
-
 /** 真正发给模型的内容。标记带一个每次都换的编号，文件里没法冒充结尾 */
 export const sharedMessage = (asked, content, code = randomUUID().slice(0, 8)) => `${asked}\n\n〔文件内容开始 ${code}〕\n${content}\n〔文件内容结束 ${code}〕`
 
@@ -62,6 +58,7 @@ export function kindOf(bytes) {
   if (found) return found[0]
   if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return 'image'
   if (ascii(bytes, 4, 8) === 'ftyp') return /^avi[fs]/.test(ascii(bytes, 8, 12)) ? 'image' : /^(hei|hev|mif1)/.test(ascii(bytes, 8, 12)) ? 'heic' : 'other'
+  if (ascii(bytes, 0, 5) === '{\\rtf') return 'other'
   if (ascii(bytes, 0, 2) === 'BM' && bytes.length > 26 && bytes[14] === 40) return 'image'
   return 'text'
 }

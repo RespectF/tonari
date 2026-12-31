@@ -1,3 +1,4 @@
+import { ownWords } from './label.js'
 import { profileCard } from './profile.js'
 
 export const MAX_NOTE = 100
@@ -49,7 +50,7 @@ export function memoryMaterial({ lines, book, me, now }) {
 ${book.notes.length ? noteLines(book).join('\n') : '（还没有）'}
 ${card ? `\n${card}\n这几项已经有了，不用再记一遍。\n` : ''}
 对方新说的话：
-${lines.slice(-MAX_LINES).map((item) => `- ${item.text.replace(/\n/g, ' ').slice(0, MAX_LINE)}`).join('\n')}`
+${lines.slice(-MAX_LINES).map((item) => `- ${ownWords(item.text).replace(/\n/g, ' ').slice(0, MAX_LINE)}`).join('\n')}`
 }
 
 /** 读不懂回复时返回 null，记忆保持原样 */

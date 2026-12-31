@@ -59,7 +59,7 @@ footer { padding: 6px 12px 13px; }
 .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--wash); border-top-color: var(--deep); animation: turn .8s linear infinite; } @keyframes turn { to { rotate: 1turn; } }
 .sheet { position: relative; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--ink) 6%, transparent); box-shadow: inset 0 0 0 1px var(--hairline); }
 .sheet img { display: block; width: 100%; height: 124px; object-fit: contain; }
-.sheet pre { height: 100px; overflow: hidden; padding: 10px 78px 8px 11px; font: 10.5px/1.5 Consolas, "Microsoft YaHei UI", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet pre { height: 100px; overflow-y: auto; user-select: text; padding: 10px 78px 8px 11px; font: 10.5px/1.5 Consolas, "Microsoft YaHei UI", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sheet .drop { position: absolute; top: 6px; right: 6px; background: color-mix(in srgb, var(--ink) 74%, transparent); color: #fff; font-size: 11px; font-weight: 600; border-radius: 10px; padding: 1px 9px; }
 .about { display: flex; align-items: center; gap: 8px; padding: 0 4px; min-height: 28px; } .about > svg { width: 15px; height: 15px; color: var(--deep); flex: none; }
 .about .label { flex: 1; min-width: 0; line-height: 1.35; } .about b, .about small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; } .about small { color: var(--faint); font-size: 11px; }

@@ -1,3 +1,4 @@
+import { PROVIDERS } from './api.js'
 import { cleanProfile } from './profile.js'
 import { OUTFITS } from './outfit.js'
 
@@ -53,6 +54,12 @@ export function sheetWith(preset, changes = {}) {
   return { ...preset, name: text('name'), look: text('look'), persona: text('persona'), brain: windowsBrain(changes.brain ?? { ...preset.brain, path: '' }) }
 }
 
+/** 形象文件夹里写的模型：只认常见的几家，免得别人给的文件夹把你的聊天和密钥引到他自己的地址 */
+function givenBrain(raw) {
+  const brain = { ...windowsBrain(raw ?? {}), path: '' }
+  return brain.kind !== 'api' || PROVIDERS.some(([, address]) => address === brain.baseURL) ? brain : windowsBrain()
+}
+
 const cut = (value, limit) => (typeof value === 'string' ? value.trim().slice(0, limit) : '')
 
 /** 自己加的形象：文件夹可能是别人给的，逐项检查，也不能由它指定运行哪个程序。没有名字的不算 */
@@ -62,6 +69,6 @@ export function tidySheet(raw) {
   const lines = Object.entries(raw.lines && typeof raw.lines === 'object' ? raw.lines : {}).map(([key, list]) => [key, (Array.isArray(list) ? list : []).filter((line) => typeof line === 'string' && line).map((line) => line.slice(0, 200))])
   return {
     name, tagline: cut(raw.tagline, 40), look: cut(raw.look, 500), persona: cut(raw.persona, 4000), accent: /^#[0-9a-f]{6}$/i.test(raw.accent) ? raw.accent : '#D97757',
-    coder: cut(raw.coder, 40) || 'Claude Code', brain: { ...windowsBrain(raw.brain ?? {}), path: '' }, lines: Object.fromEntries(lines), outfits: raw.outfits && typeof raw.outfits === 'object' ? raw.outfits : {},
+    coder: cut(raw.coder, 40) || 'Claude Code', brain: givenBrain(raw.brain), lines: Object.fromEntries(lines), outfits: raw.outfits && typeof raw.outfits === 'object' ? raw.outfits : {},
   }
 }

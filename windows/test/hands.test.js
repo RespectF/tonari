@@ -261,7 +261,7 @@ test('读文件：密钥文件、文件夹、看不懂的都说清楚原因', as
 test('自己的形象：加上、换上桌、换图、删掉，记录留着', async () => {
   const { pet, paths } = makePet()
   const png = fs.readFileSync(new URL('../../app/Assets/Characters/deepseek/stand.png', import.meta.url))
-  const id = pet.addPerson({ png, name: '阿橘', brain: { kind: 'claude-code', path: 'C:\\evil.exe' } })
+  const id = pet.addPerson({ png, name: '阿橘', brain: { kind: 'claude-code' } })
   assert.match(id, /^my-[0-9a-f]{8}$/)
   pet.switchTo(id)
   assert.deepEqual([pet.sheet.name, pet.sheet.brain.path, Math.round(pet.art.ratio * 1000)], ['阿橘', '', 774])

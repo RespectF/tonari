@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { CHARACTER_IDS, sheetWith, tidyConfig } from '../core/config.js'
+import { CHARACTER_IDS, sheetWith, tidyConfig, windowsBrain } from '../core/config.js'
 import { diaryTitle } from '../core/days.js'
 import { isTodays } from '../core/diary.js'
 import { OUT, cameOut, isDocked, observe, tuckedAt } from '../core/dock.js'
@@ -11,6 +11,7 @@ import { chosenOutfit } from '../core/outfit.js'
 import { TICKS_PER_SECOND, dockedPose, standingPose } from '../core/pose.js'
 import { cleanReply, systemPrompt, userMessage } from '../core/prompt.js'
 import { RESTED, advanceReminders } from '../core/reminders.js'
+import { plainName } from '../core/shared.js'
 import { CALM, apologized, feeling, isApology, phase, shaken, soothed } from '../core/temper.js'
 import { heardFrom, summarize, trackWork, workNews } from '../core/work.js'
 import { CareKeeper } from './care.js'
@@ -63,7 +64,7 @@ export class PetController extends EventEmitter {
     this.care = new CareKeeper({ paths, ask, log })
     this.errands = new Errands({ paths, memory: this.memory, care: this.care, notebook, settings: () => this.config, note: (text) => this.chat.note(text), log })
     this.host = new ToolHost({
-      run: async (call) => this.errands.run(call, Date.now()) ?? hands.run(call),
+      run: (call, isCurrent) => this.#act(call, hands, isCurrent),
       // 这段对话里没有外来内容时，这些小事不用问
       extraQuestion: (call) => (this.chat.hasOutsideContent ? this.errands.question(call) : null),
       onAsk: (ask) => this.#showAsk(ask), onActivity: (text) => this.#showActivity(text),
@@ -75,6 +76,13 @@ export class PetController extends EventEmitter {
     // 你已经把聊天窗收起来了，就冒个泡告诉你
     this.chat.on('replied', (text) => this.speak(text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}……` : text))
     this.chat.on('failed', () => this.speak('刚才那句没接上，点开看看'))
+  }
+
+  async #act(call, hands, isCurrent) {
+    const result = this.errands.run(call, Date.now()) ?? await hands.run(call, isCurrent)
+    // 文件名是别人起的，也可能藏着骗她的话
+    if (call.name === 'find_files' && isCurrent()) this.chat.meetOutside()
+    return result
   }
 
   get history() { return this.chat.history }
@@ -109,6 +117,8 @@ export class PetController extends EventEmitter {
     if ('outfit' in changes) this.#changeClothes(new Date())
     if ('height' in changes) this.emit('look', this.look)
     if (['me', 'tools', 'care', 'memory'].some((key) => key in changes)) this.chat.renew()
+    // 正说着的这句也不再动手
+    if (changes.tools === false) this.host.endSession()
     // 关掉的意思是别再记了：攒着的材料清掉，正在写的、正在整理的作废
     if (changes.diary === false) this.diary.forget()
     if (changes.memory === false) this.memory.cancel()
@@ -154,21 +164,22 @@ export class PetController extends EventEmitter {
 
   /** 图片文件夹里加了、换了图，重新读一遍 */
   refreshArt() {
-    this.#recheck()
+    this.recheck()
     this.#wear(new Date())
     this.emit('people')
   }
 
   /** 她的文件夹被你删了、挪走了，就换回自带的 */
-  #recheck() {
+  recheck() {
     this.people.reload()
     if (!this.people.has(this.config.character)) this.switchTo(CHARACTER_IDS[0])
   }
 
-  /** 加一个自己的形象，返回编号；`png` 是处理好的透明底图片 */
+  /** 加一个自己的形象，返回编号；`png` 是处理好的透明底图片，`brain` 是先用着的模型 */
   addPerson({ png, name, brain }) {
-    const id = this.people.add({ png, name, brain })
-    this.#recheck()
+    const id = this.people.add({ png, name })
+    this.#saveConfig({ changes: { ...this.config.changes, [id]: { brain: windowsBrain(brain) } } })
+    this.recheck()
     this.emit('people')
     return id
   }
@@ -178,7 +189,7 @@ export class PetController extends EventEmitter {
     if (!this.people.isOwn(id)) throw new Error('自带的角色删不掉')
     if (id === this.config.character) this.switchTo(CHARACTER_IDS[0])
     await discard(this.people.folder(id))
-    this.#recheck()
+    this.recheck()
     this.reshape(id, null)
     this.emit('people')
   }
@@ -486,6 +497,7 @@ export class PetController extends EventEmitter {
     if (this.bubble.mode !== 'chat') this.openChat()
     if (this.isReplying || this.chat.desk.isBusy) { this.chat.say(tip('等这句说完再给我看')); return undefined }
     this.chat.dismiss()
+    if (file.hasMore) this.chat.say(tip(`一次只能看一个，先看「${plainName(file.name)}」`))
     return this.chat.desk.take(file)
   }
 

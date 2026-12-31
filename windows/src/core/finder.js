@@ -12,7 +12,7 @@ export const isSkippedFolder = (name) => /^[.$]/.test(name) || ['appdata', 'node
 const plain = (name) => name.toLowerCase().normalize('NFKC').replace(/\s+/g, '')
 export const matches = (name, wanted) => plain(name).includes(plain(wanted))
 
-const NOT_APPS = /^https?:|\.(bat|cmd|ps1|vbs|js|wsf|url|html?|txt|chm|pdf|rtf|docx?|md)$/i
+const NOT_APPS = /^https?:|\.(bat|cmd|ps1|vbs|vbe|jse?|ws[fh]|hta|reg|scr|msi|url|html?|txt|chm|pdf|rtf|docx?|md)$/i
 
 /** 开始菜单里的应用。卸载程序、脚本、网页和说明文档不算 */
 export function cleanApps(raw) {

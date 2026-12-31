@@ -1,4 +1,4 @@
-import { careLines, whenOf } from '../core/followup.js'
+import { askingHour, careLines, whenOf } from '../core/followup.js'
 import { addNote, removeNote } from '../core/memory.js'
 import { addTimer, cancelTimer, describeTimers, fireTimers, tidyTimers } from '../core/timers.js'
 import { NOTES_FOLDER, ToolError, spoken } from '../core/tools.js'
@@ -37,7 +37,7 @@ export class Errands {
     const find = (list, id, key) => list.find((item) => item.id === id)?.[key] ?? `编号 ${id}`
     const cards = {
       remember: () => ['记住一件事', input.text], forget: () => ['忘掉一件事', find(this.memory.book.notes, input.id, 'text')],
-      follow_up: () => ['记下来，到时候问你', `${input.about}\n${input.day} ${input.hour} 点后`], drop_follow_up: () => ['不再惦记一件事', find(this.care.book.items, input.id, 'about')],
+      follow_up: () => ['记下来，到时候问你', `${input.about}\n${input.day} ${askingHour(input.hour)} 点后`], drop_follow_up: () => ['不再惦记一件事', find(this.care.book.items, input.id, 'about')],
       set_timer: () => ['定一个提醒', `${spoken(input.minutes)}后：${input.text}`], cancel_timer: () => ['取消一个提醒', find(this.timers, input.id, 'text')],
     }
     if (!cards[name]) return null

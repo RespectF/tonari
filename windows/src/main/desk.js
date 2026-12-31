@@ -53,7 +53,7 @@ export class AttachmentDesk extends EventEmitter {
 
   view() {
     const { peek, isBusy } = this
-    const shown = peek && { label: peek.label, scope: peek.scope, image: peek.jpeg && `data:image/jpeg;base64,${peek.jpeg}`, text: peek.text?.slice(0, 400) ?? null, note: peek.note, warning: peek.warning }
+    const shown = peek && { label: peek.label, scope: peek.scope, image: peek.jpeg && `data:image/jpeg;base64,${peek.jpeg}`, text: peek.text ?? null, note: peek.note, warning: peek.warning }
     return { peek: shown, isBusy }
   }
 }

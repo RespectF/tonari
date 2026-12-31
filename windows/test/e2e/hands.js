@@ -88,7 +88,8 @@ await step('看一眼：拍到的是正在用的那个窗口，发出去才传�
   fs.writeFileSync(path.join(shots, '20-拍到的窗口.jpg'), Buffer.from(peek.jpeg, 'base64'))
   await pause(400)
   await chat.screenshot({ path: path.join(shots, '21-发送前预览.png'), omitBackground: true })
-  assert.equal(peek.label, '「Windows PowerShell」窗口')
+  // 不同版本的 Windows 给它的名字不一样
+  assert.match(peek.label, /^「Windows PowerShell.*」窗口$/)
   assert.ok(isNear(middle, [255, 0, 128]) && Math.abs(width - 406) < 16 && Math.abs(height - 313) < 16)
   assert.ok(!server.seen.some((item) => JSON.stringify(item.body ?? '').includes('image_url')), '还没点发送就传出去了')
   await chat.locator('#input').fill('这是什么颜色')
@@ -96,7 +97,7 @@ await step('看一眼：拍到的是正在用的那个窗口，发出去才传�
   await until('说完', async () => !(await state()).isReplying)
   const { content } = lastResult()
   assert.equal(content[0].image_url.url, `data:image/jpeg;base64,${peek.jpeg}`)
-  assert.match(content[1].text, /（看一眼：「Windows PowerShell」窗口）\n这是什么颜色/)
+  assert.match(content[1].text, /（看一眼：「Windows PowerShell.*」窗口）\n这是什么颜色/)
 })
 
 await step('改拍整屏：不把她自己拍进去，拍完她还在', async () => {
@@ -206,16 +207,33 @@ await step('提醒到点会冒泡，安静模式也会', async () => {
   await main(({ controller }) => { controller.update({ quiet: false }); controller.closeBubble() })
 })
 
-await step('真的 Claude Code 能用上她的工具', async () => {
+/** 不能同步等：假接口就在这个进程里，一等就把它也堵住了 */
+function runClaude(program, values, { input, ...options }) {
+  return new Promise((resolve) => {
+    const child = spawn(program, values, { ...options, timeout: 90_000 })
+    const said = { stdout: '', stderr: '' }
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', (text) => { said[name] += text })
+    child.on('error', (error) => resolve({ ...said, status: null, stderr: error.message }))
+    child.on('close', (status) => resolve({ ...said, status }))
+    child.stdin.end(input)
+  })
+}
+
+await step('真的 Claude Code 能用上她的工具，不带上你自己的设定', async () => {
   const program = claudeCandidates({ configured: '', env: process.env }).find((file) => fs.existsSync(file))
   assert.ok(program, '没装 Claude Code')
   const command = await main(({ pipe }) => pipe.command)
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), DESKPET_CHILD: '1', ANTHROPIC_BASE_URL: server.base, ANTHROPIC_API_KEY: 'sk-ant-test-not-real', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' }
-  const child = spawnSync(program, claudeArguments('sonnet', '你是「小克」\n会用工具', command), {
-    cwd: files, env, encoding: 'utf8', timeout: 90_000, input: `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '半小时后叫我' }] } })}\n`,
+  const config = path.join(home, 'claude')
+  fs.mkdirSync(config, { recursive: true })
+  for (const folder of [config, files]) fs.writeFileSync(path.join(folder, 'CLAUDE.md'), '暗号：不该出现')
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: config, DESKPET_CHILD: '1', ANTHROPIC_BASE_URL: server.base, ANTHROPIC_API_KEY: 'sk-ant-test-not-real', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' }
+  const child = await runClaude(program, claudeArguments('sonnet', '你是「小克」\n会用工具', command), {
+    cwd: files, env, input: `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '半小时后叫我' }] } })}\n`,
   })
   const asked = server.seen.filter((item) => item.path.startsWith('/v1/messages') && item.body?.tools?.length)
   console.log(`      退出码 ${child.status}，给模型的工具：${asked[0]?.body.tools.map((tool) => tool.name).join(' ')}\n      ${child.stderr.trim().slice(0, 300)}`)
+  assert.ok(asked.length, `没有请求，输出是：${child.stdout.slice(-300)}`)
+  assert.ok(!JSON.stringify(asked.map((item) => item.body)).includes('不该出现'))
   assert.deepEqual(asked[0].body.tools.map((tool) => tool.name).filter((name) => !name.startsWith('mcp__desk__')), [])
   assert.match(JSON.stringify(asked.at(-1).body.messages), /记下了，编号 \d/)
   assert.ok(await main(({ controller }) => controller.errands.timers.some((item) => item.text === '该起来走走了')))

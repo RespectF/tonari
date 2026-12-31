@@ -1,5 +1,5 @@
 # 把编译好的程序装进一个 App。自己编译（pet.sh）和打下载包（release.sh）共用。
-APP_VERSION=0.9.0
+APP_VERSION=0.10.0
 
 # assemble_app <App 路径> <可执行文件> <立绘目录>
 assemble_app() {

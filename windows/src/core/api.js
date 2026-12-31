@@ -55,10 +55,17 @@ export function describeStatus(status, detail) {
 
 const MAX_CALLS = 8
 
+/** 有的接口不给 `index`：编号换了就是新的一个，否则接着上一个 */
+function indexOf(part, calls) {
+  if (Number.isInteger(part?.index)) return part.index
+  const isNew = part?.id && calls.length > 0 && calls.at(-1).id && calls.at(-1).id !== part.id
+  return isNew ? calls.length : Math.max(0, calls.length - 1)
+}
+
 /** 工具请求是一小段一小段来的，按 `index` 拼起来；返回新的一份 */
 export function joinCalls(calls, parts) {
   return parts.reduce((all, part) => {
-    const index = Number.isInteger(part?.index) ? part.index : Math.max(0, all.length - 1)
+    const index = indexOf(part, all)
     if (index < 0 || index >= MAX_CALLS) return all
     const grown = [...all, ...Array.from({ length: Math.max(0, index + 1 - all.length) }, () => ({ id: '', name: '', args: '' }))]
     const add = (old, more) => old + (typeof more === 'string' ? more : '')

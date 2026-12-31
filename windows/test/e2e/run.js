@@ -67,7 +67,7 @@ await step('鼠标点她打开聊天，发一句，流式收到完整回复', as
   mouse(['down'], ['wait', 60], ['up'])
   await until('聊天窗打开', async () => { const now = await pet(); return now.bubble.mode === 'chat' && now.isBubbleVisible })
   const chat = await page('bubble')
-  await chat.getByRole('button', { name: '讲个冷笑话' }).waitFor()
+  await chat.getByRole('button', { name: '25 分钟后叫我歇会儿' }).waitFor()
   await chat.locator('#input').fill('这个需求改第三遍了，烦')
   await chat.locator('#input').press('Enter')
   await until('正在说', () => main(({ controller }) => controller.draft.length > 3))

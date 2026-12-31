@@ -23,11 +23,14 @@ export function whenOf({ askAt }) {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${date.getHours()} 点后`
 }
 
+/** 只在白天和晚上问，太早太晚的挪到最近的钟点 */
+export const askingHour = (hour) => Math.min(Math.max(hour, FIRST_HOUR), LAST_HOUR)
+
 function askTime(day, hour) {
   const parts = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(day)
   if (!parts) throw new ToolError('日期要写成 2027-01-08 这样')
   const [year, month, date] = parts.slice(1).map(Number)
-  const at = new Date(year, month - 1, date, Math.min(Math.max(hour, FIRST_HOUR), LAST_HOUR))
+  const at = new Date(year, month - 1, date, askingHour(hour))
   if (at.getMonth() !== month - 1 || at.getDate() !== date) throw new ToolError(`没有 ${day} 这一天`)
   return at.getTime()
 }

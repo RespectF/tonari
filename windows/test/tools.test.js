@@ -9,7 +9,8 @@ import { canOpen, cleanApps, isSkippedFolder, matches, pickApp } from '../src/co
 import { EMPTY_CARE, acceptCare, addCare, askedCare, careLines, careMaterial, dueCare, pruneCare, tidyCare } from '../src/core/followup.js'
 import { readRequest, respond } from '../src/core/mcp.js'
 import { cropBox, fit } from '../src/core/peek.js'
-import { decodeText, isSharedNote, kindOf, looksSecret, mentionsSecret, plainName, sharedMessage, sharedNote, trimmed } from '../src/core/shared.js'
+import { isSharedNote, sharedNote } from '../src/core/label.js'
+import { decodeText, kindOf, looksSecret, mentionsSecret, plainName, sharedMessage, trimmed } from '../src/core/shared.js'
 import { addTimer, cancelTimer, describeTimers, fireTimers, tidyTimers } from '../src/core/timers.js'
 import { TOOL_NAMES, parseCall, questionFor, spoken, toolDefinitions, toolFunctions, visible } from '../src/core/tools.js'
 

@@ -52,17 +52,19 @@ export class Hands {
     Object.assign(this, { shell, script, roots, known: new Set() })
   }
 
-  run({ name, input }) {
+  run({ name, input }, isCurrent = () => true) {
     const jobs = {
-      open_app: () => this.#openApp(input.name), find_files: () => this.#findFiles(input.name), open_file: () => this.#openFile(input.path),
+      open_app: () => this.#openApp(input.name, isCurrent), find_files: () => this.#findFiles(input.name), open_file: () => this.#openFile(input.path),
       open_website: () => this.shell.openExternal(input.url).then(() => '已在浏览器打开'), set_volume: () => this.#setVolume(input.percent),
     }
     if (!jobs[name]) throw new ToolError(`没有「${name}」这个工具`)
     return jobs[name]()
   }
 
-  async #openApp(name) {
+  /** 列应用要一两秒，这期间被打断就不打开了 */
+  async #openApp(name, isCurrent) {
     const app = pickApp(name, cleanApps(await this.script('apps.ps1')))
+    if (!isCurrent()) throw new ToolError('聊天已中断')
     await this.script('apps.ps1', ['-Open', app.id])
     return `已打开「${app.name}」`
   }

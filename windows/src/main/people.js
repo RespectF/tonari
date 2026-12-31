@@ -64,13 +64,13 @@ export class People {
   portrait(id, outfit = null) { return this.art(id, outfit).images.stand }
 
   /** 存一个新形象，返回编号 */
-  add({ png, name, brain }) {
+  add({ png, name }) {
     if (this.ids.length - CHARACTER_IDS.length >= MAX_OWN) throw new Error(`自己的形象最多 ${MAX_OWN} 个，先删掉不用的`)
     const id = `my-${randomBytes(4).toString('hex')}`
     const folder = path.join(this.own, id)
     fs.mkdirSync(folder, { recursive: true })
     fs.writeFileSync(path.join(folder, 'stand.png'), png)
-    writeJSON(path.join(folder, 'character.json'), { name, tagline: '你自己的形象', persona: '温和、好奇，说话自然，像认识很久的朋友。', brain })
+    writeJSON(path.join(folder, 'character.json'), { name, tagline: '你自己的形象', persona: '温和、好奇，说话自然，像认识很久的朋友。' })
     this.reload()
     return id
   }

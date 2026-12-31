@@ -21,12 +21,15 @@ export const pdfLine = (text) => `BT /F1 18 Tf 40 500 Td <${hex(text)}> Tj ET`
 /** 没有字，只有一块绿色 */
 export const pdfPicture = '0 0.6 0 rg 0 0 400 600 re f'
 
-export function docx(...paragraphs) {
-  const xml = Buffer.from(`<?xml version="1.0"?><w:document><w:body>${paragraphs.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`)
-  const [name, packed] = [Buffer.from('word/document.xml'), deflateRawSync(xml)]
+/** 只装着正文的 Word 压缩包；`method` 0 是不压缩 */
+export function zipped(text, method = 8) {
+  const xml = Buffer.from(text)
+  const [name, packed] = [Buffer.from('word/document.xml'), method ? deflateRawSync(xml) : xml]
   const [local, entry, end] = [Buffer.alloc(30), Buffer.alloc(46), Buffer.alloc(22)]
-  local.writeUInt32LE(0x04034B50, 0); local.writeUInt16LE(8, 8); local.writeUInt16LE(name.length, 26)
-  entry.writeUInt32LE(0x02014B50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(packed.length, 20); entry.writeUInt16LE(name.length, 28)
+  local.writeUInt32LE(0x04034B50, 0); local.writeUInt16LE(method, 8); local.writeUInt16LE(name.length, 26)
+  entry.writeUInt32LE(0x02014B50, 0); entry.writeUInt16LE(method, 10); entry.writeUInt32LE(packed.length, 20); entry.writeUInt16LE(name.length, 28)
   end.writeUInt32LE(0x06054B50, 0); end.writeUInt16LE(1, 10); end.writeUInt32LE(30 + name.length + packed.length, 16)
   return Buffer.concat([local, name, packed, entry, name, end])
 }
+
+export const docx = (...paragraphs) => zipped(`<?xml version="1.0"?><w:document><w:body>${paragraphs.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`)

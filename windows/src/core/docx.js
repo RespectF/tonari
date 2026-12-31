@@ -44,6 +44,7 @@ async function unzip(bytes, name) {
   if (!entry || entry.start + 30 > bytes.length || view.getUint32(entry.start, true) !== LOCAL) return null
   const from = entry.start + 30 + view.getUint16(entry.start + 26, true) + view.getUint16(entry.start + 28, true)
   const packed = bytes.subarray(from, from + entry.size)
+  if (entry.method === 0 && packed.length > MAX_UNPACKED) throw new Error('文件解开后太大')
   if (entry.method === 0) return packed
   return entry.method === 8 ? inflate(packed) : null
 }
@@ -55,16 +56,16 @@ const plain = (text) => text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (raw,
   return code <= 0x10FFFF ? String.fromCodePoint(code) : raw
 })
 
-/** 正文：段落、换行、制表位和表格的格子；修订里删掉的字（w:delText）不要 */
+/** 正文：段落、换行、制表位和表格的格子；修订里删掉的字（w:delText）不要。标签里不许再有 `<`，不然故意写坏的文件会让匹配慢到卡死 */
 export function documentText(xml) {
   const parts = []
-  for (const [, words, tag] of xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<(w:tab\/|w:br\b[^>]*\/|w:cr\/|\/w:p|\/w:tc|\/w:tr)>/g)) {
+  for (const [, words, tag] of xml.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>|<(w:tab\/|w:br\b[^<>]*\/|w:cr\/|\/w:p|\/w:tc|\/w:tr)>/g)) {
     if (words !== undefined) parts.push(plain(words))
     else if (tag === 'w:tab/') parts.push('\t')
     else parts.push(tag === '/w:tc' ? CELL : '\n')
   }
   // 格子里最后一段的换行不算，一行里的格子用制表位隔开
-  return parts.join('').replaceAll(`\n${CELL}`, '\t').replaceAll(CELL, '\t').replace(/\t+\n/g, '\n').replace(/\n{3,}/g, '\n\n')
+  return parts.join('').replaceAll(`\n${CELL}`, '\t').replaceAll(CELL, '\t').replace(/(?<!\t)\t+\n/g, '\n').replace(/\n{3,}/g, '\n\n')
 }
 
 /** 不是 Word 文档返回 null */

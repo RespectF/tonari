@@ -28,7 +28,7 @@ Xiaojing does not chat through Harness: its interface comes with a command line 
 
 ## Mac and Windows
 
-The Windows version is new in 0.9.0. It has the same characters, art and personalities, but some features have not caught up yet:
+Both versions have the same characters, art and personalities, and most of the same features. They differ here:
 
 | | Mac | Windows |
 | --- | --- | --- |
@@ -38,7 +38,12 @@ The Windows version is new in 0.9.0. It has the same characters, art and persona
 | Chat through Claude Code on your computer | ✓ | ✓ |
 | Chat through Codex on your computer | ✓ | Not yet; give Xiaoti a model API instead |
 | Work notifications | Claude Code, Codex, DeepSeek Harness | Claude Code only |
-| Look at my screen, read files, do things for me, follow up on plans, your own art | ✓ | Not yet |
+| Looking at your screen, following up on plans | ✓ | ✓ |
+| Reading files | Images, PDF, Word, RTF, plain text | Images, PDF, Word (.docx), plain text |
+| Doing things for you | Notes and to-dos go to Apple Notes and Reminders; can run shortcuts | Notes and to-dos are text files in `Documents\邻桌笔记`; no shortcuts |
+| Your own art | Removes the background for you | Transparent PNG or WebP only |
+| Knowing which app you are using, for the diary | ✓ | Not yet |
+| Undo after deleting a memory | ✓ | Not yet |
 
 Anything marked (Mac) below is not in the Windows version.
 
@@ -49,8 +54,8 @@ Anything marked (Mac) below is not in the Windows version.
 | Click her | Open or close the chat. Enter sends, Shift + Enter adds a line, Esc or ⌘W (Ctrl + W on Windows) closes. Unsent text is kept |
 | Click stop while she is talking | Interrupts her and keeps what she said. If a reply fails, click 再试一次 (try again) without retyping |
 | Hover over one of her messages | A copy button appears. Links are clickable |
-| Click the eye icon in the chat (Mac) | Let her look at the current window: you see a preview first, and nothing is sent until you click send |
-| Drop an image, PDF or document on her (Mac) | Let her read a file: preview first, sent only when you click send. The paperclip in the chat does the same |
+| Click the eye icon in the chat | Let her look at the current window: you see a preview first, and nothing is sent until you click send |
+| Drop an image, PDF or document on her | Let her read a file: preview first, sent only when you click send. The paperclip in the chat does the same |
 | Click the notebook icon in the chat | Read her diary; use the left and right arrow keys to turn pages |
 | Drag her | Move her. She comes back to the same spot next time |
 | Drag her to the left or right edge | She hides with only her head showing. Drag her out to bring her back |
@@ -80,21 +85,21 @@ She changes on her own. She types along while your coding assistant works, waves
 
 **Holidays**: New Year, Lunar New Year's Eve, Spring Festival, Lantern Festival, Qingming, Labor Day, Dragon Boat Festival, Qixi, Mid-Autumn, China's National Day and Christmas each get one greeting and a few seconds of effects. If you are at the computer at midnight on New Year or Spring Festival, she celebrates right then; otherwise after 8 am while you are using the computer. If your system is set to reduce motion, she only speaks.
 
-**Following up on plans** (Mac): mention something coming up, such as "I'm presenting to my boss on Friday", and she will ask how it went. At most one question a day, between 9 am and 10 pm. See or delete what she noted under 设置 → 长期记忆 (Long-term memory).
+**Following up on plans**: mention something coming up, such as "I'm presenting to my boss on Friday", and she will ask how it went. At most one question a day, between 9 am and 10 pm. See or delete what she noted under 设置 → 长期记忆 (Long-term memory).
 
-**Reading files** (Mac): images, PDF, Word, RTF and plain text (code, CSV, Markdown and so on), one at a time, up to 50 MB. She reads the first 20,000 characters of long files and only page 1 of scanned PDFs, and the preview says so. No Excel, PowerPoint or folders.
+**Reading files**: images, PDF, Word and plain text (code, CSV, Markdown and so on), plus RTF on a Mac, one at a time, up to 50 MB. She reads the first 20,000 characters of long files and only page 1 of scanned PDFs, and the preview says so. No Excel, PowerPoint or folders.
 
 **Diary**: every night at 10 pm she writes about the day in the first person and tells you when it is ready. If the computer is off, she catches up next time. Whoever is on the desktop writes it, and only from chats with that character.
 
 **About me**: under 设置 → 关于我, enter your name, age and a short description. It is optional and shared by all characters. If the age is under 18, she stays away from topics such as romance and alcohol.
 
-**Long-term memory**: what to call you, what you like, what you are busy with, shared by all characters. She tidies it up after enough new chat, or after 10 pm if you talked that day, and leaves a line in the chat saying what changed. View, add, edit or turn it off under 设置 → 长期记忆. On a Mac you can also just say "remember that I don't eat cilantro" or "forget that", and undo a deletion.
+**Long-term memory**: what to call you, what you like, what you are busy with, shared by all characters. She tidies it up after enough new chat, or after 10 pm if you talked that day, and leaves a line in the chat saying what changed. View, add, edit or turn it off under 设置 → 长期记忆. You can also just say "remember that I don't eat cilantro" or "forget that". On a Mac you can undo a deletion.
 
-**Doing things for you** (Mac): just ask, for example "remind me about the meeting in 10 minutes" or "open Safari".
+**Doing things for you**: just ask, for example "remind me about the meeting in 10 minutes" or "open the calculator". To turn this off, switch off 动手帮忙 under 设置 → 日常.
 
 | Does it directly | Asks you first with a card | Cannot do |
 | --- | --- | --- |
-| Open apps, find files by name, set reminders, change the volume, remember or forget something, follow up on a plan (after she has seen a file or a screenshot, everything except opening apps, finding files and volume also needs your OK) | Open web pages, open files, write a note, add a to-do, run a shortcut | Run commands, change or delete files, send messages for you, simulate clicks |
+| Open apps, find files by name, set reminders, change the volume, remember or forget something, follow up on a plan (after she has seen a file or a screenshot, or on Windows has searched for files, everything except opening apps, finding files and volume also needs your OK) | Open web pages, open files, write a note, add a to-do, run a shortcut (Mac) | Run commands, change or delete files, send messages for you, simulate clicks |
 
 ## Install
 
@@ -169,7 +174,7 @@ Right-click → 设置… → 角色和模型 (Characters and models). Each char
 
 To make her speak English, write that into 性格 (Personality), for example "Always reply in English."
 
-**Your own art** (Mac): one picture is enough, ideally full body on a clean background; the background is removed on your Mac if needed. For more poses, click 打开图片文件夹 (Open image folder) and add transparent PNGs with these names. Missing ones fall back to a similar pose:
+**Your own art**: one picture is enough, ideally full body on a clean background. On a Mac the background is removed for you, on your computer; on Windows the picture must already be transparent. For more poses, click 打开图片文件夹 (Open image folder) and add transparent PNGs with these names. Missing ones fall back to a similar pose:
 
 - Standing: `stand` `blink` `talk` `think` `type` `type-pause` `wave` `cheer` `sleep` `shy` `lifted` `tea` `dizzy` `angry` `sulk` `write`, all the same size
 - Hiding at the right edge: `peek` `peek-blink` `peek-sleep` `peek-work`, cut off vertically on the right
@@ -180,11 +185,11 @@ For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of t
 
 ## Usage and privacy
 
-- Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan (Mac). Reminders and greetings are written locally and cost nothing.
+- Your messages go to the model you chose and use that account's quota; an API provider bills you directly. She also uses the model once a night for the diary, once to tidy up memory after 12 new messages or after 10 pm, and once each time she follows up on a plan. Reminders and greetings are written locally and cost nothing.
 - Changing the model changes who receives your data: the chat, your "about me", long-term memory, the plans she follows, the latest diary entry and the names of apps you used.
 - **Keys** stay on your computer: in the Keychain on a Mac, or in a file encrypted with your Windows account. They are stored per API address, so a different address cannot get an old key, and requests never follow redirects.
-- She can only use the tools in the table above; the Windows version has none and only chats. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
-- Finding files looks at names and dates, not contents, and the results go to the model. She can only open files she just found; scripts, programs and installers are only shown in Finder.
+- She can only use the tools in the table above. Claude's built-in tools, such as the command line and file access, are all turned off. For Codex, its own tools and any you installed are turned off and checked, and she won't chat if the check fails.
+- Finding files looks at names and dates, not contents, and the results go to the model. On Windows she only searches your user folder. She can only open files she just found; scripts, programs and installers are only shown in Finder or File Explorer.
 - **Looking at your screen**: one screenshot, only when you click the eye icon. There are no automatic or scheduled screenshots. They are not written to disk, and the chat history only notes which app it was. A sent screenshot stays in the current conversation until 10 idle minutes, 30 turns, an interruption or clearing the chat.
 - **Reading files**: only files you drop on her or pick. Nothing leaves your computer until you click send. The history keeps only the file name, though her replies may quote the content. She refuses files that hold secrets, such as `.env`, `.pem` and `id_rsa`, and warns you in red if the content looks like it has a password or key.
 - **Active app** (Mac): only its name and how long you used it, never window titles or contents. It is kept on your computer for the diary and deleted once the entry is written.
@@ -234,7 +239,7 @@ The Windows version is an Electron app in `windows/`. The logic tests run on any
 npm --prefix windows test
 ```
 
-After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
+The full try-out of the installed app is in `windows/test/e2e/` and runs only on Windows. After a push, [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) builds the installer on a real Windows machine, installs it, tries it out, and keeps the installer and screenshots as artifacts of that run.
 
 For a release, the version must match in `scripts/bundle.sh`, `.claude-plugin/plugin.json`, `windows/package.json` and `windows/plugin/.claude-plugin/plugin.json`. Build the Mac download with `./scripts/release.sh`.
 
@@ -263,4 +268,4 @@ claude plugin marketplace remove opc-local
 ## License
 
 - **Images**: [CC BY-NC-SA 4.0](ARTWORK-LICENSE.md). Credit the artists, no commercial use, share changes under the same license.
-- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use.
+- **Code**: [MIT](LICENSE). Use, change and sell it freely as long as you keep the copyright notice. This covers the code only; replace the images for commercial use. The Windows installer also includes [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0) for reading PDFs.

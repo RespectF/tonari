@@ -11,6 +11,8 @@ export function parseInPage(job) {
     show: false, width: 400, height: 300, webPreferences: { preload, partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   })
   const { webContents } = window
+  // 点对点连接不走下面那道拦截，单独关掉
+  webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   let timer
   return new Promise((resolve, reject) => {
     timer = setTimeout(() => reject(new Error('读得太久')), LIMIT_MS)

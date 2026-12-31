@@ -6,7 +6,7 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 /** 接收模型的工具请求：校验参数、该问的先问你、再交给 `run` 去办。 */
 export class ToolHost {
   /**
-   * `run(call)` 真正动手，返回给模型看的结果；`extraQuestion(call)` 是平时不用问、眼下要多问一句的事；
+   * `run(call, isCurrent)` 真正动手，返回给模型看的结果，办到一半可以用 `isCurrent()` 看聊天断了没有；`extraQuestion(call)` 是平时不用问、眼下要多问一句的事；
    * `onAsk(卡片或 null)`、`onActivity(文字或 null)` 告诉界面。换下一张卡片前隔 `pauseMs`，免得连点两下把没看过的也同意了
    */
   constructor({ run, extraQuestion = () => null, onAsk = () => {}, onActivity = () => {}, answerMs = 60_000, pauseMs = 500 }) {
@@ -29,9 +29,10 @@ export class ToolHost {
       if (answer === 'declined') throw new ToolError('对方点了“不用”，别再试')
       if (answer === 'gone') throw new ToolError('卡片弹出后一分钟没人点，可能走开了')
     }
-    if (ticket !== this.ticket) throw new ToolError('聊天已中断')
+    const isCurrent = () => ticket === this.ticket
+    if (!isCurrent()) throw new ToolError('聊天已中断')
     this.onActivity(activityOf(call))
-    try { return await this.run(call) } finally { this.onActivity(null) }
+    try { return await this.run(call, isCurrent) } finally { this.onActivity(null) }
   }
 
   /** 一次只放一张卡片，后面的排队 */

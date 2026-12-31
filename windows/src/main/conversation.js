@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { RECALLED_MESSAGES, cleanReply } from '../core/prompt.js'
-import { isSharedNote, sharedMessage, sharedNote } from '../core/shared.js'
+import { isSharedNote, sharedNote } from '../core/label.js'
+import { sharedMessage } from '../core/shared.js'
 import { readJSON, writeJSON } from './files.js'
 import { Stopped, openSession } from './session.js'
 
@@ -19,7 +20,7 @@ export class Conversation extends EventEmitter {
    */
   constructor({ paths, vault, fetch, desk, host, toolServer, canAct, briefing, log }) {
     super()
-    Object.assign(this, { paths, vault, fetch, desk, host, toolServer, canAct, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false })
+    Object.assign(this, { paths, vault, fetch, desk, host, toolServer, canAct, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false, metOutside: false })
     desk.on('change', () => this.emit('change'))
     desk.on('problem', (error) => this.say({ text: error.message, isError: true }))
   }
@@ -34,7 +35,7 @@ export class Conversation extends EventEmitter {
   }
 
   #reset() {
-    Object.assign(this, { draft: '', isReplying: false, notice: null, attempt: null })
+    Object.assign(this, { draft: '', isReplying: false, notice: null, attempt: null, metOutside: false })
     this.desk.discard()
   }
 
@@ -47,7 +48,8 @@ export class Conversation extends EventEmitter {
   }
 
   remember(message) {
-    const kept = { date: Date.now(), ...message }
+    // 这段对话里有外来内容时，她的话可能复述过，记下来，换了新对话也认得
+    const kept = { date: Date.now(), ...message, ...(this.metOutside ? { fromOutside: true } : {}) }
     this.#save([...this.history, kept].slice(-MAX_HISTORY))
     return kept
   }
@@ -78,13 +80,17 @@ export class Conversation extends EventEmitter {
     this.say(null)
   }
 
-  /** 聊天窗关了：等着确认的附件、没发成的那份都丢掉 */
+  /** 聊天窗关了：等着确认的附件、没发成的附件都丢掉；没发成的字留着，打开还能再试 */
   putAway() {
     this.desk.discard()
     if (this.isReplying) return
-    this.attempt = null
-    this.notice = null
+    const hadPeek = Boolean(this.attempt?.peek)
+    if (hadPeek) this.attempt = null
+    if (hadPeek || !this.notice?.isError) this.notice = null
   }
+
+  /** 看了文件、截图，或者找到了文件：里面的话不是你说的 */
+  meetOutside() { Object.assign(this, { hasOutsideContent: true, metOutside: true }) }
 
   // —— 对话的开始和结束 ——
 
@@ -107,7 +113,8 @@ export class Conversation extends EventEmitter {
     if (this.session?.isAlive && !this.isOutdated && this.turns < TURNS_PER_SESSION) return this.session
     this.close()
     // 看过的文件，新对话里已经没有了；不过她复述过的话还在记录里，会跟着提示词带进去，那就还算有外来内容
-    this.hasOutsideContent = this.history.filter((item) => !item.isNote).slice(-RECALLED_MESSAGES).some(isSharedNote)
+    this.hasOutsideContent = this.history.filter((item) => !item.isNote).slice(-RECALLED_MESSAGES).some((item) => item.fromOutside === true || isSharedNote(item))
+    this.metOutside = false
     const { brain, system: plainSystem } = this.briefing(this.history, false)
     const tools = this.#tools(brain)
     const system = tools ? this.briefing(this.history, true).system : plainSystem
@@ -142,7 +149,7 @@ export class Conversation extends EventEmitter {
     Object.assign(this, { isReplying: true, draft: '', notice: null })
     this.attempt = { typed, peek, wrap, hasActed: false, messages: [this.remember({ role: 'user', text })] }
     this.desk.put(null)
-    if (peek) this.hasOutsideContent = true
+    if (peek) this.meetOutside()
     try {
       if (failure) throw failure
       const asked = wrap(text)
