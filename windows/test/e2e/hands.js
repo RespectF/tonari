@@ -95,7 +95,7 @@ await step('看一眼：拍到的是正在用的那个窗口，发出去才传�
   assert.ok(!server.seen.some((item) => JSON.stringify(item.body ?? '').includes('image_url')), '还没点发送就传出去了')
   await chat.locator('#input').fill('这是什么颜色')
   await chat.locator('#input').press('Enter')
-  await until('说完', async () => !(await state()).isReplying)
+  await until('说完', async () => { const now = await state(); return !now.isReplying && now.peek === null })
   const { content } = lastResult()
   assert.equal(content[0].image_url.url, `data:image/jpeg;base64,${peek.jpeg}`)
   assert.match(content[1].text, /（看一眼：「Windows PowerShell.*」窗口）\n这是什么颜色/)
