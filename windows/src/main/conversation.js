@@ -4,6 +4,7 @@ import { isSharedNote, sharedNote } from '../core/label.js'
 import { sharedMessage } from '../core/shared.js'
 import { readJSON, writeJSON } from './files.js'
 import { Stopped, openSession } from './session.js'
+import { t } from '../core/lang.js'
 
 const MAX_HISTORY = 200
 const MAX_TYPED = 8000
@@ -140,7 +141,7 @@ export class Conversation extends EventEmitter {
     const typed = String(raw ?? '').trim().slice(0, MAX_TYPED)
     const { peek, isBusy } = this.desk
     if ((!typed && !peek) || this.isReplying || isBusy) return
-    const question = typed || '你看看这个'
+    const question = typed || t('你看看这个')
     const text = peek ? sharedNote(peek, question) : question
     // 先准备对话再记这句，免得它在“旧对话”里又出现一遍
     let session = null
@@ -185,7 +186,7 @@ export class Conversation extends EventEmitter {
     // 她可能已经定好提醒、写完笔记了，原样再来一遍会重复
     const hasActed = this.attempt?.hasActed ?? false
     if (hasActed) this.attempt = null
-    this.say({ text: hasActed ? `${error.message}\n刚才那件事可能已经办了，先看一眼再决定要不要重说。` : error.message, isError: true, canRetry: !hasActed })
+    this.say({ text: hasActed ? `${error.message}\n${t('刚才那件事可能已经办了，先看一眼再决定要不要重说。')}` : error.message, isError: true, canRetry: !hasActed })
     this.emit('failed')
   }
 

@@ -4,7 +4,7 @@ name: Windows
 on:
   workflow_dispatch:
   push:
-    paths: ['windows/**', 'app/Assets/Characters/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'app/Assets/**', 'integrations/**', '.github/workflows/windows.yml']
 
 permissions:
   contents: read
@@ -38,16 +38,25 @@ jobs:
         run: |
           npm run dist
           Get-ChildItem dist -File | Get-FileHash -Algorithm SHA256 | Format-Table Hash, @{ n = 'File'; e = { Split-Path $_.Path -Leaf } } -AutoSize
-      - name: 安装
+      - name: 先装上一个正式版，再覆盖安装这一版
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*-windows-setup.exe' --dir "$env:RUNNER_TEMP\old"
+          Start-Process (Get-ChildItem "$env:RUNNER_TEMP\old" -Filter *.exe).FullName -ArgumentList '/S' -Wait
           $setup = Get-ChildItem dist -Filter '*-windows-setup.exe'
+          "安装包 $([math]::Round($setup.Length / 1MB, 1)) MB"
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $links = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter '*邻桌*.lnk')
+          $links | ForEach-Object FullName
+          if ($links.Count -gt 2) { throw '升级后留下了旧图标' }
           $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Linzhuo.exe | Select-Object -First 1
           if (-not $exe) { throw '装完找不到 Linzhuo.exe' }
-          "装在 $($exe.FullName)"
+          "装在 $($exe.FullName)，版本 $($exe.VersionInfo.ProductVersion)"
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if (-not $exe.VersionInfo.ProductVersion.StartsWith($version)) { throw '没有换成新版' }
           "LINZHUO_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
           "LINZHUO_PLUGIN=$($exe.DirectoryName)\resources\Plugin" >> $env:GITHUB_ENV
-          Get-ChildItem ([Environment]::GetFolderPath('Desktop')), ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | ForEach-Object FullName
       - name: 装上 Claude Code
         run: npm install -g @anthropic-ai/claude-code
       - name: 试跑

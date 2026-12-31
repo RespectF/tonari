@@ -1,17 +1,18 @@
+import { language, msg } from './lang.js'
 import { lunarDay } from './lunar.js'
 
 export const FESTIVALS = {
-  newYear: { name: '元旦', fireworks: true },
-  newYearsEve: { name: '除夕', fireworks: true, rising: ['🏮'], density: 2 },
-  springFestival: { name: '春节', fireworks: true, falling: ['🧧', '🏮'], density: 3 },
-  lantern: { name: '元宵节', rising: ['🏮'], density: 4 },
-  qingming: { name: '清明', falling: ['🍃'], density: 1.5 },
-  labor: { name: '劳动节', falling: ['🌼', '🌿', '🌷'] },
-  dragonBoat: { name: '端午节', falling: ['🍃', '🐲', '🌿'], density: 4 },
-  qixi: { name: '七夕', falling: ['⭐', '✨', '🎋'] },
-  midAutumn: { name: '中秋节', falling: ['🌼', '🥮', '🐇'], density: 4 },
-  nationalDay: { name: '国庆节', fireworks: true },
-  christmas: { name: '圣诞节', falling: ['❄️', '❄️', '🎄', '🔔'], density: 6 },
+  newYear: { name: msg('元旦'), fireworks: true },
+  newYearsEve: { name: msg('除夕'), fireworks: true, rising: ['🏮'], density: 2 },
+  springFestival: { name: msg('春节'), fireworks: true, falling: ['🧧', '🏮'], density: 3 },
+  lantern: { name: msg('元宵节'), rising: ['🏮'], density: 4 },
+  qingming: { name: msg('清明'), falling: ['🍃'], density: 1.5 },
+  labor: { name: msg('劳动节'), falling: ['🌼', '🌿', '🌷'] },
+  dragonBoat: { name: msg('端午节'), falling: ['🍃', '🐲', '🌿'], density: 4 },
+  qixi: { name: msg('七夕'), falling: ['⭐', '✨', '🎋'] },
+  midAutumn: { name: msg('中秋节'), falling: ['🌼', '🥮', '🐇'], density: 4 },
+  nationalDay: { name: msg('国庆节'), fireworks: true },
+  christmas: { name: msg('圣诞节'), falling: ['❄️', '❄️', '🎄', '🔔'], density: 6 },
 }
 
 const LUNAR = { eve: 'newYearsEve', '1-1': 'springFestival', '1-15': 'lantern', '5-5': 'dragonBoat', '7-7': 'qixi', '8-15': 'midAutumn' }
@@ -24,7 +25,9 @@ export function festivalOn(date) {
   const lunar = LUNAR[lunarDay(date)]
   if (lunar) return lunar
   if (date.getMonth() === 3 && date.getDate() === qingmingDay(date.getFullYear())) return 'qingming'
-  return SOLAR[`${date.getMonth() + 1}-${date.getDate()}`] ?? null
+  const festival = SOLAR[`${date.getMonth() + 1}-${date.getDate()}`] ?? null
+  // 10 月 1 日只是简体中文用户那边的国庆
+  return festival === 'nationalDay' && language() !== 'zh-Hans' ? null : festival
 }
 
 /** 清明是祭扫的日子，不欢呼 */

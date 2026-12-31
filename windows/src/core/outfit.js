@@ -1,8 +1,9 @@
+import { msg } from './lang.js'
 import { lunarDay } from './lunar.js'
 
 export const OUTFITS = {
-  spring: '春装', summer: '夏装', autumn: '秋装', winter: '冬装', night: '居家睡衣',
-  'new-year': '跨年礼服', 'spring-festival': '新春装', hanfu: '汉服', christmas: '圣诞装',
+  spring: msg('春装'), summer: msg('夏装'), autumn: msg('秋装'), winter: msg('冬装'), night: msg('居家睡衣'),
+  'new-year': msg('跨年礼服'), 'spring-festival': msg('新春装'), hanfu: msg('汉服'), christmas: msg('圣诞装'),
 }
 
 const SPRING_DAYS = ['eve', '1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-15']

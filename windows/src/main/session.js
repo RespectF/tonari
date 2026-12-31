@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { apiBase, callValues, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
 import { childEnvironment, claudeArguments, claudeCandidates, encodeUserLine, parseClaudeLine } from '../core/claude.js'
 import { toolFunctions } from '../core/tools.js'
+import { t } from '../core/lang.js'
 
 const STALL_MS = 90_000
 /** 一句话里最多来回用几轮工具，防止绕圈烧钱 */
@@ -34,8 +35,8 @@ class ApiSession {
   constructor({ brain, system, plainSystem = system, tools = null, vault, fetch, stallMs }) {
     this.base = apiBase(brain.baseURL)
     this.key = vault.read(brain.baseURL)
-    if (!this.key && !isLocal(this.base)) throw new Error('还没填这个接口的密钥，在设置里填一下')
-    if (!brain.model.trim()) throw new Error('还没填模型名，在设置里填一下')
+    if (!this.key && !isLocal(this.base)) throw new Error(t('还没填这个接口的密钥，在设置里填一下'))
+    if (!brain.model.trim()) throw new Error(t('还没填模型名，在设置里填一下'))
     Object.assign(this, { model: brain.model.trim(), fetch, stallMs, tools, plainSystem, messages: [{ role: 'system', content: system }], abort: null })
   }
 
@@ -64,7 +65,7 @@ class ApiSession {
       })
       messages = [...messages, replyMessage(reply, calls)]
       if (!calls.length) {
-        if (!reply.trim()) throw new Error('没有收到回复')
+        if (!reply.trim()) throw new Error(t('没有收到回复'))
         return { reply, messages }
       }
       for (const call of calls) {
@@ -72,22 +73,22 @@ class ApiSession {
         messages = [...messages, toolResult(call, outcome.text)]
       }
     }
-    throw new Error('来回试了好几次都没做成，先停下了')
+    throw new Error(t('来回试了好几次都没做成，先停下了'))
   }
 
   async #round(messages, abort, onDelta) {
     let hasStalled = false
     const timer = stallTimer(() => { hasStalled = true; abort.abort() }, this.stallMs)
     try { return await this.#stream(messages, abort.signal, timer, onDelta) } catch (error) {
-      if (hasStalled) throw Object.assign(new Error('等太久没有回音，检查一下网络再试'), { hasStalled })
+      if (hasStalled) throw Object.assign(new Error(t('等太久没有回音，检查一下网络再试')), { hasStalled })
       throw error
     } finally { timer.clear() }
   }
 
   #explain(error) {
-    if (error instanceof TypeError || /net::|fetch failed/i.test(error.message)) return new Error('连不上这个接口，检查一下网络和地址')
+    if (error instanceof TypeError || /net::|fetch failed/i.test(error.message)) return new Error(t('连不上这个接口，检查一下网络和地址'))
     // 有的服务会把密钥原样写进报错里
-    return this.key.length >= 8 && error.message.includes(this.key) ? new Error(error.message.replaceAll(this.key, '[密钥]')) : error
+    return this.key.length >= 8 && error.message.includes(this.key) ? new Error(error.message.replaceAll(this.key, t('[密钥]'))) : error
   }
 
   async #stream(messages, signal, timer, onDelta) {
@@ -129,7 +130,7 @@ class ApiSession {
 class ClaudeSession {
   constructor({ brain, system, tools = null, paths }) {
     const program = claudeCandidates({ configured: brain.path, env: process.env }).find((file) => fs.existsSync(file))
-    if (!program) throw new Error('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置')
+    if (!program) throw new Error(t('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置'))
     this.pending = null
     this.isAlive = true
     this.errors = ''
@@ -140,14 +141,14 @@ class ClaudeSession {
     this.child.stdout.on('data', (chunk) => read(chunk).forEach((line) => this.#receive(parseClaudeLine(line))))
     this.child.stderr.on('data', (chunk) => { this.errors = (this.errors + chunk).slice(-400) })
     this.child.stdin.on('error', () => {})
-    this.child.on('error', (error) => this.#end(new Error(`Claude Code 没启动起来：${error.message}`)))
-    this.child.on('exit', () => this.#end(new Error(this.errors.trim() || 'Claude Code 中途退出了，再试一次')))
+    this.child.on('error', (error) => this.#end(new Error(t('Claude Code 没启动起来：{reason}', { reason: error.message }))))
+    this.child.on('exit', () => this.#end(new Error(this.errors.trim() || t('Claude Code 中途退出了，再试一次'))))
   }
 
   send(text, onDelta = () => {}, { jpeg = null } = {}) {
-    if (!this.isAlive) return Promise.reject(new Error('Claude Code 已经退出，再试一次'))
+    if (!this.isAlive) return Promise.reject(new Error(t('Claude Code 已经退出，再试一次')))
     return new Promise((resolve, reject) => {
-      const timer = stallTimer(() => { this.#end(new Error('等太久没有回音，再试一次')); this.child.kill() })
+      const timer = stallTimer(() => { this.#end(new Error(t('等太久没有回音，再试一次'))); this.child.kill() })
       this.pending = { resolve, reject, onDelta, timer, text: '' }
       this.child.stdin.write(encodeUserLine(text, jpeg))
     })
@@ -163,7 +164,7 @@ class ClaudeSession {
       pending.onDelta(this.pending.text)
     }
     if (event.finished) this.#settle(() => pending.resolve(event.finished))
-    if (event.error) this.#settle(() => pending.reject(new Error(/login|authenticat|api key/i.test(event.error) ? 'Claude Code 还没登录。打开终端运行一次 claude，登录好再试' : event.error)))
+    if (event.error) this.#settle(() => pending.reject(new Error(/login|authenticat|api key/i.test(event.error) ? t('Claude Code 还没登录。打开终端运行一次 claude，登录好再试') : event.error)))
   }
 
   keepAlive() { this.pending?.timer.touch() }

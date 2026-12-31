@@ -3,9 +3,13 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, shell } from 'electron'
 import { CHARACTER_IDS } from '../core/config.js'
+import { t, wording } from '../core/lang.js'
+import { Connectors } from './connectors.js'
 import { PetController } from './controller.js'
 import { makeLog, makePaths, prepare } from './files.js'
+import { registerGuide } from './guide.js'
 import { Hands } from './hands.js'
+import { Languages } from './languages.js'
 import { buildMenu } from './menu.js'
 import { Notebook } from './notebook.js'
 import { parseInPage, prepareParser } from './parser.js'
@@ -15,13 +19,15 @@ import { fileReader } from './reader.js'
 import { registerSettings } from './settings.js'
 import { ToolPipe } from './toolpipe.js'
 import { KeyVault } from './vault.js'
-import { PetWindows, SettingsWindow } from './windows.js'
+import { PetWindows, guideWindow, settingsWindow } from './windows.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const uiFolder = path.join(here, '..')
 const resources = app.isPackaged ? process.resourcesPath : path.join(here, '..', '..')
 const toolFolder = app.isPackaged ? path.join(resources, 'Tools') : path.join(resources, 'tools')
-const assets = app.isPackaged ? path.join(resources, 'Characters') : path.join(resources, '..', 'app', 'Assets', 'Characters')
+const shared = app.isPackaged ? resources : path.join(resources, '..', 'app', 'Assets')
+const assets = path.join(shared, 'Characters')
+const connector = path.join(resources, app.isPackaged ? 'Plugin' : 'plugin', 'scripts', 'connect.ps1')
 const root = process.env.DESKPET_HOME || path.join(app.getPath('appData'), 'DeskPet')
 const paths = makePaths(root)
 const log = makeLog(paths.log)
@@ -51,7 +57,7 @@ function listen(controller, windows, settings) {
     'bubble:ready': () => windows.refreshBubble(), 'bubble:measured': (size) => windows.bubbleMeasured(size), 'bubble:hold': (isHeld) => { controller.isHeld = isHeld === true },
     'bubble:tap': () => controller.tapSpeech(), 'bubble:close': () => controller.closeBubble(),
     'chat:send': (text) => controller.send(text), 'chat:stop': () => controller.stopReply(), 'chat:retry': () => controller.retry(), 'chat:dismiss': () => controller.dismissNotice(), 'chat:open': () => controller.openChat(),
-    'chat:more': () => Menu.buildFromTemplate([{ label: '清空聊天记录…', click: () => confirmClearing(controller, windows) }, { label: '设置…', click: () => settings.show() }]).popup({ window: windows.bubble }),
+    'chat:more': () => Menu.buildFromTemplate([{ label: t('清空聊天记录…'), click: () => confirmClearing(controller, windows) }, { label: t('设置…'), click: () => settings.show() }]).popup({ window: windows.bubble }),
     'chat:answer': ({ isAllowed, id } = {}) => controller.answer(isAllowed, id),
     'peek:take': (scope) => controller.takePeek(scope), 'peek:drop': () => controller.dropPeek(),
     'file:choose': () => chooseFile(controller, windows), 'file:refuse': (reason) => controller.refuseFile(String(reason)),
@@ -65,20 +71,22 @@ function listen(controller, windows, settings) {
 }
 
 async function chooseFile(controller, windows) {
-  const { filePaths: [file] } = await dialog.showOpenDialog(windows.bubble, { title: `选一个给${controller.sheet.name}看的文件，发送前你能先预览`, properties: ['openFile'] })
+  const { filePaths: [file] } = await dialog.showOpenDialog(windows.bubble, { title: t('选一个给{name}看的文件，发送前你能先预览', { name: controller.sheet.name }), properties: ['openFile'] })
   if (file) controller.takeFile({ path: file })
 }
 
 async function confirmClearing(controller, windows) {
   const { response } = await dialog.showMessageBox(windows.bubble, {
-    type: 'question', message: `清空和${controller.sheet.name}的聊天记录？`, detail: '清掉后找不回来。她记在小本子上的事和日记不受影响。', buttons: ['清空', '算了'], defaultId: 1, cancelId: 1, noLink: true,
+    type: 'question', message: t('清空和{name}的聊天记录？', { name: controller.sheet.name }), detail: t('清掉后找不回来。她记在小本子上的事和日记不受影响。'), buttons: [t('清空'), t('算了')], defaultId: 1, cancelId: 1, noLink: true,
   })
   if (response === 0) controller.clearChat()
 }
 
 function makeTray(controller, settings) {
   const tray = new Tray(nativeImage.createFromPath(path.join(uiFolder, 'ui', 'tray.png')))
-  tray.setToolTip('邻桌')
+  const name = () => tray.setToolTip(t('邻桌'))
+  name()
+  controller.on('language', name)
   tray.on('click', () => controller.openChat())
   tray.on('right-click', () => tray.popUpContextMenu(buildMenu(controller, () => settings.show())))
   return tray
@@ -96,23 +104,26 @@ async function launch() {
   const script = scriptRunner(toolFolder)
   const peeker = new Peeker({ script, hide: (isHidden) => windows.hideFromCapture(isHidden) })
   const controller = new PetController({
-    paths, assets, vault, log, idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options),
+    paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options),
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
     read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command,
   })
   const pipe = new ToolPipe({ host: controller.host, relay: path.join(toolFolder, 'relay.cjs'), program: process.execPath, log })
   await pipe.open()
   const windows = new PetWindows(controller)
-  const settings = new SettingsWindow()
+  const [settings, guide] = [settingsWindow(), guideWindow()]
   listen(controller, windows, settings)
-  registerSettings({ controller, vault, settings, pluginFolder: path.join(resources, app.isPackaged ? 'Plugin' : 'plugin'), parse: parseInPage })
+  registerSettings({ controller, vault, settings, connector, parse: parseInPage })
+  registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })
+  ipcMain.handle('language', () => wording())
+  controller.on('language', () => { for (const window of [windows, settings, guide]) window.send('language', wording()) })
   const tray = makeTray(controller, settings)
   app.on('second-instance', () => controller.openChat())
   app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); pipe.close(); tray.destroy() })
   // 自动测试从主进程里读她的状态，页面和别的程序拿不到
-  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings, pipe }
+  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings, guide, pipe }
   controller.start()
-  if (controller.isFirstRun) settings.show()
+  if (!controller.config.guided) guide.show()
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -126,7 +137,7 @@ else {
   app.on('window-all-closed', () => {})
   app.whenReady().then(launch).catch((error) => {
     log(`启动失败：${error.stack}`)
-    dialog.showErrorBox('邻桌没能启动', error.message)
+    dialog.showErrorBox(t('邻桌没能启动'), error.message)
     app.exit(1)
   })
 }

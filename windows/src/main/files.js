@@ -15,12 +15,13 @@ export function prepare(paths) {
   for (const folder of [paths.root, paths.sessions, paths.chatHome, paths.chatPlugins, paths.characters]) fs.mkdirSync(folder, { recursive: true })
 }
 
-/** 没有这个文件返回 undefined；读坏了改名留底，免得下次保存把它冲掉 */
-export function readJSON(file, log = () => {}) {
+/** 没有这个文件返回 undefined；读坏了改名留底，免得下次保存把它冲掉。程序自带的文件（`isOurs`）不改名 */
+export function readJSON(file, log = () => {}, { isOurs = false } = {}) {
   if (!fs.existsSync(file)) return undefined
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch (error) {
+    if (isOurs) { log(`${path.basename(file)} 读不出来：${error.message}`); return undefined }
     const backup = file.replace(/\.json$/, `.broken-${Date.now()}.json`)
     log(`${path.basename(file)} 读不出来（${error.message}），原文件改名为 ${path.basename(backup)}`)
     try { fs.renameSync(file, backup) } catch { /* 改名失败就留在原处 */ }

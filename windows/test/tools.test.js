@@ -43,8 +43,8 @@ test('有影响的事才弹卡片，看不见的字先去掉', () => {
   assert.ok(asks('open_file', { path: 'C:\\a.txt' }) && asks('add_note', { title: 'a', content: 'b' }) && asks('add_todo', { title: 'a' }))
   assert.ok(!asks('open_app', { name: '微信' }) && !asks('find_files', { name: 'a' }) && !asks('set_volume', { percent: 3 }))
   assert.equal(visible('a\u202Eb\u200Bc\r\nd👨‍👩‍👧'), 'abc\nd👨‍👩‍👧')
-  assert.equal(questionFor(parseCall('add_todo', { title: '交\u200B报告', minutes_from_now: 90 })).detail, '交报告\n1 小时 30 分钟后提醒')
-  assert.deepEqual([0.5, 5, 60, 125].map(spoken), ['30 秒', '5 分钟', '1 小时', '2 小时 5 分钟'])
+  assert.equal(questionFor(parseCall('add_todo', { title: '交\u200B报告', minutes_from_now: 90 })).detail, '交报告\n1 小时 30 分后提醒')
+  assert.deepEqual([0.5, 5, 60, 125].map(spoken), ['30 秒', '5 分钟', '1 小时', '2 小时 5 分'])
 })
 
 test('提醒：加、取消、到点', () => {

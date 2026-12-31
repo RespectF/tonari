@@ -20,17 +20,18 @@ const put = (name, content) => { const file = path.join(files, name); fs.writeFi
 let replies = []
 const server = await fakeServer(({ body, path: address }) => {
   if (address.startsWith('/v1/messages')) return { stream: JSON.stringify(body.messages).includes('tool_result') ? claudeSays('定好了') : claudeUses('mcp__desk__set_timer', { minutes: 30, text: '该起来走走了' }) }
-  return { stream: replies.shift() ?? openAIStream('好') }
+  // 整理记忆这些不带工具的请求，不占排好的回复
+  return { stream: (body.tools ? replies.shift() : null) ?? openAIStream('好') }
 })
 const brain = { kind: 'api', model: 'fake', path: '', baseURL: `${server.base}/v1` }
-fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ changes: { claude: { brain } }, autoHide: false, festivals: false }))
+fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ language: 'zh-Hans', changes: { claude: { brain } }, autoHide: false, festivals: false }))
 
 const { step, finish } = runner()
 const app = await _electron.launch({ executablePath, env: { ...process.env, LINZHUO_E2E: '1', DESKPET_HOME: home }, timeout: 60_000 })
 const main = (work, value) => app.evaluate((_electron, [source, input]) => (0, eval)(source)(globalThis.linzhuo, input), [work.toString(), value])
 const page = (name) => until(`${name} 页面`, () => app.windows().find((window) => window.url().endsWith(`/ui/${name}.html`)))
 const state = () => main(({ controller, windows }) => ({ peek: controller.chat.desk.peek, isBusy: controller.chat.desk.isBusy, notice: controller.chat.notice, ask: controller.ask, bubble: controller.bubble, isReplying: controller.isReplying, history: controller.history, bounds: windows.pet.getBounds(), hasPicture: controller.art.images.peek !== null }))
-const lastResult = () => server.seen.filter((item) => item.path.endsWith('/chat/completions')).at(-1).body.messages.at(-1)
+const lastResult = () => server.seen.filter((item) => item.path.endsWith('/chat/completions') && item.body.tools).at(-1).body.messages.at(-1)
 const running = (name) => spawnSync('tasklist.exe', ['/FI', `IMAGENAME eq ${name}`, '/NH'], { encoding: 'utf8' }).stdout.toLowerCase().includes(name.toLowerCase())
 const kill = (name) => spawnSync('taskkill.exe', ['/F', '/T', '/IM', name])
 /** 图上某几处的颜色；`spots` 是占宽高的比例 */

@@ -1,4 +1,5 @@
 import { MAX_BYTES } from '../core/shared.js'
+import { t } from './i18n.js'
 
 const { send } = window.desk
 
@@ -7,10 +8,10 @@ async function hand(transfer) {
   const entry = transfer.items[0]?.webkitGetAsEntry?.()
   const [file] = transfer.files
   const hasMore = transfer.files.length > 1
-  if (entry?.isDirectory) { send('file:refuse', '这是个文件夹，拖一个文件给我吧'); return }
+  if (entry?.isDirectory) { send('file:refuse', t('这是个文件夹，拖一个文件给我吧')); return }
   if (!file) return
-  if (file.size > MAX_BYTES) { send('file:refuse', `「${file.name}」太大了，我最多看 ${MAX_BYTES / 1e6} MB 的`); return }
-  try { send('file:drop', { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), hasMore }) } catch { send('file:refuse', `读不到「${file.name}」，可能挪走了，或者没有权限`) }
+  if (file.size > MAX_BYTES) { send('file:refuse', t('「{name}」太大了，我最多看 {limit} MB 的', { name: file.name, limit: MAX_BYTES / 1e6 })); return }
+  try { send('file:drop', { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), hasMore }) } catch { send('file:refuse', t('读不到「{name}」，可能挪走了，或者没有权限', { name: file.name })) }
 }
 
 const hasFile = ({ dataTransfer }) => dataTransfer?.types.includes('Files')

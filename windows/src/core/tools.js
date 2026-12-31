@@ -1,3 +1,4 @@
+import { roomy, t } from './lang.js'
 import { MAX_NOTE } from './memory.js'
 
 /** 给模型看的原因，也会显示给用户 */
@@ -6,7 +7,8 @@ export class ToolError extends Error {}
 export const MAX_FOLLOW_UP = 60
 const WEEK_MINUTES = 7 * 24 * 60
 const YEAR_MINUTES = 366 * 24 * 60
-export const NOTES_FOLDER = '邻桌笔记'
+/** 笔记放在「文档」里的哪个文件夹，跟着语言走 */
+export const notesFolder = () => t('邻桌笔记')
 
 const text = (description, limit = 4000) => ({ kind: 'text', description, limit })
 const line = (description, limit) => ({ kind: 'line', description, limit })
@@ -19,45 +21,45 @@ const optional = (param) => ({ ...param, isOptional: true })
  * 有 `question` 的会先弹卡片问用户，卡片内容必须和实际执行的一字不差。
  */
 const TOOLS = {
-  open_app: { summary: '打开或切换到本机的一个应用', params: { name: line('应用名字，中英文都行，例如 微信', 100) }, activity: ({ name }) => `正在打开「${name}」…` },
-  find_files: { summary: '按文件名在对方的个人文件夹里找文件，返回路径和修改时间，不读内容', params: { name: line('文件名里的关键词', 100) }, activity: ({ name }) => `正在找「${name}」…` },
+  open_app: { summary: '打开或切换到本机的一个应用', params: { name: line('应用名字，中英文都行，例如 微信', 100) }, activity: ({ name }) => t('正在打开「{name}」…', { name }) },
+  find_files: { summary: '按文件名在对方的个人文件夹里找文件，返回路径和修改时间，不读内容', params: { name: line('文件名里的关键词', 100) }, activity: ({ name }) => t('正在找「{name}」…', { name }) },
   open_file: {
-    summary: '打开 find_files 找到的一个文件，会先问对方', params: { path: line('find_files 返回的完整路径', 1000) }, activity: () => '正在打开文件…',
-    question: ({ path }) => ({ title: `打开文件 ${path.split(/[\\/]/).at(-1)}`, detail: path }),
+    summary: '打开 find_files 找到的一个文件，会先问对方', params: { path: line('find_files 返回的完整路径', 1000) }, activity: () => t('正在打开文件…'),
+    question: ({ path }) => ({ title: t('打开文件 {name}', { name: path.split(/[\\/]/).at(-1) }), detail: path }),
   },
   open_website: {
-    summary: '在默认浏览器打开网页，会先问对方', params: { url: { ...line('完整网址', 300), read: webAddress } }, activity: () => '正在打开网页…',
-    question: ({ url }) => ({ title: `打开网页 ${new URL(url).hostname}`, detail: url }),
+    summary: '在默认浏览器打开网页，会先问对方', params: { url: { ...line('完整网址', 300), read: webAddress } }, activity: () => t('正在打开网页…'),
+    question: ({ url }) => ({ title: t('打开网页 {host}', { host: new URL(url).hostname }), detail: url }),
   },
   set_timer: {
-    summary: '过一会儿由你弹气泡提醒对方，适合喝水、关火、开会这类短提醒', activity: () => '正在定提醒…',
+    summary: '过一会儿由你弹气泡提醒对方，适合喝水、关火、开会这类短提醒', activity: () => t('正在定提醒…'),
     params: { text: text('到点时你要说的话，用你自己的口吻', 100), minutes: number('多少分钟后', 0.1, WEEK_MINUTES) },
   },
-  list_timers: { summary: '看还有哪些没到点的提醒', params: {}, activity: () => '正在看提醒…' },
-  cancel_timer: { summary: '取消一个提醒', params: { id: whole('list_timers 里的编号', 1, 1e6) }, activity: () => '正在看提醒…' },
+  list_timers: { summary: '看还有哪些没到点的提醒', params: {}, activity: () => t('正在看提醒…') },
+  cancel_timer: { summary: '取消一个提醒', params: { id: whole('list_timers 里的编号', 1, 1e6) }, activity: () => t('正在看提醒…') },
   remember: {
-    summary: '把关于对方、以后还用得上的一件事记进长期记忆，对方让你记住时用；不记密码、证件号这类东西', activity: () => '正在翻小本子…',
+    summary: '把关于对方、以后还用得上的一件事记进长期记忆，对方让你记住时用；不记密码、证件号这类东西', activity: () => t('正在翻小本子…'),
     params: { text: line('一句话，主语用“对方”，日期写具体年月日', MAX_NOTE) },
   },
-  forget: { summary: '对方让你忘掉时，删掉一条长期记忆', params: { id: whole('记忆前面的编号', 1, 1e5) }, activity: () => '正在翻小本子…' },
+  forget: { summary: '对方让你忘掉时，删掉一条长期记忆', params: { id: whole('记忆前面的编号', 1, 1e5) }, activity: () => t('正在翻小本子…') },
   follow_up: {
-    summary: '对方随口提到以后几天有件大事时记下，到时候由你主动问一句结果。不是闹钟，对方要你准点提醒就用 set_timer 或 add_todo', activity: () => '正在翻小本子…',
+    summary: '对方随口提到以后几天有件大事时记下，到时候由你主动问一句结果。不是闹钟，对方要你准点提醒就用 set_timer 或 add_todo', activity: () => t('正在翻小本子…'),
     params: {
       about: line('一句话说清是什么事，不超过 40 字', MAX_FOLLOW_UP), day: line('哪天问，写成 2027-01-08 这样，一般是事情结束的当天或第二天', 10),
       hour: whole('几点以后问，9 到 21，挑事情结束后的钟点', 0, 23),
     },
   },
-  drop_follow_up: { summary: '对方说不用问了，就从惦记清单里去掉一件', params: { id: whole('清单前面的编号', 1, 1e5) }, activity: () => '正在翻小本子…' },
+  drop_follow_up: { summary: '对方说不用问了，就从惦记清单里去掉一件', params: { id: whole('清单前面的编号', 1, 1e5) }, activity: () => t('正在翻小本子…') },
   add_note: {
-    summary: `写一篇笔记，存成「文档」里「${NOTES_FOLDER}」文件夹下的文本文件，会先问对方`, params: { title: line('标题', 100), content: text('正文，纯文本') }, activity: () => '正在写笔记…',
-    question: ({ title, content }) => ({ title: `写一篇笔记：${title}`, detail: content }),
+    summary: '写一篇笔记，存成「文档」里笔记文件夹下的文本文件，会先问对方', params: { title: line('标题', 100), content: text('正文，纯文本') }, activity: () => t('正在写笔记…'),
+    question: ({ title, content }) => ({ title: t('写一篇笔记：{title}', { title }), detail: content }),
   },
   add_todo: {
-    summary: `往「文档」里「${NOTES_FOLDER}」的待办.txt 加一条待办，会先问对方`, activity: () => '正在加待办…',
+    summary: '往「文档」里笔记文件夹下的待办文件加一条待办，会先问对方', activity: () => t('正在加待办…'),
     params: { title: line('待办内容', 100), minutes_from_now: optional(number('多少分钟后提醒，不需要就不填', 0.1, YEAR_MINUTES)) },
-    question: ({ title, minutes_from_now: minutes }) => ({ title: '加一条待办', detail: `${title}${minutes === undefined ? '' : `\n${spoken(minutes)}后提醒`}` }),
+    question: ({ title, minutes_from_now: minutes }) => ({ title: t('加一条待办'), detail: `${title}${minutes === undefined ? '' : `\n${t('{time}后提醒', { time: spoken(minutes) })}`}` }),
   },
-  set_volume: { summary: '调系统音量', params: { percent: whole('0 到 100，0 是静音', 0, 100) }, activity: () => '正在调音量…' },
+  set_volume: { summary: '调系统音量', params: { percent: whole('0 到 100，0 是静音', 0, 100) }, activity: () => t('正在调音量…') },
 }
 
 export const TOOL_NAMES = Object.keys(TOOLS)
@@ -89,7 +91,8 @@ function readText(key, param, raw) {
   const plain = visible(typeof raw === 'string' ? raw : '').trim()
   const value = param.kind === 'line' ? plain.split(/\n+/).join(' ') : plain
   if (!value) throw new ToolError(`缺少参数 ${key}`)
-  if ([...value].length > param.limit) throw new ToolError(`参数 ${key} 太长，最多 ${param.limit} 字`)
+  const limit = roomy(param.limit)
+  if ([...value].length > limit) throw new ToolError(`参数 ${key} 太长，最多 ${limit} 字`)
   return param.read ? param.read(value) : value
 }
 
@@ -113,8 +116,8 @@ export const questionFor = ({ name, input }) => TOOLS[name].question?.(input) ??
 export const activityOf = ({ name, input }) => TOOLS[name].activity(input)
 
 export function spoken(minutes) {
-  if (minutes < 1) return `${Math.round(minutes * 60)} 秒`
-  if (minutes < 60) return `${Math.round(minutes)} 分钟`
+  if (minutes < 1) return t('{count} 秒', { count: Math.round(minutes * 60) })
+  if (minutes < 60) return t('{count} 分钟', { count: Math.round(minutes) })
   const [hours, rest] = [Math.floor(minutes / 60), Math.floor(minutes) % 60]
-  return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`
+  return rest ? t('{hours} 小时 {minutes} 分', { hours, minutes: rest }) : t('{count} 小时', { count: hours })
 }

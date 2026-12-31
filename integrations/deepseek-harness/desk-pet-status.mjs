@@ -7,13 +7,15 @@ import { basename, join } from 'node:path'
 export const name = 'desk-pet-status'
 
 const ASK_TOOL = 'ask_user_question'
-const home = process.env.DESKPET_HOME || join(homedir(), 'Library/Application Support/DeskPet')
+const usual = process.platform === 'win32' ? join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'DeskPet') : join(homedir(), 'Library/Application Support/DeskPet')
+const home = process.env.DESKPET_HOME || usual
 const sessions = join(home, 'sessions')
 const host = /^[A-Za-z0-9.-]+$/.test(process.env.__CFBundleIdentifier ?? '') ? process.env.__CFBundleIdentifier : null
 
 export function apply(ctx) {
   const startedAt = new Map()
   const waitingFor = new Map()
+  const latest = new Map()
 
   const write = (session, state) => {
     const id = String(session?.header?.id ?? '')
@@ -28,6 +30,7 @@ export function apply(ctx) {
       project: basename(session.header.cwd ?? '') || '未命名', host_app: host,
     }), { mode: 0o600 })
     renameSync(temp, join(sessions, `dsh-${id}.json`))
+    latest.set(id, state)
   }
 
   const quietly = (work) => (...args) => { try { work(...args) } catch { /* 显示不了状态没关系，别拖累正事 */ } }
@@ -43,7 +46,8 @@ export function apply(ctx) {
         waitingFor.set(id, event.data?.callId)
         return write(session, 'waiting')
       case 'tool/result':
-        if (waitingFor.get(id) !== event.data?.callId) return undefined
+        // 0.4 起编号挪进了 message 里
+        if (!waitingFor.has(id) || waitingFor.get(id) !== (event.data?.message?.toolCallId ?? event.data?.callId)) return undefined
         waitingFor.delete(id)
         return write(session, 'working')
       case 'approval/asked':
@@ -58,5 +62,6 @@ export function apply(ctx) {
     }
   }))
 
-  ctx.on('dispose', quietly(() => { for (const id of startedAt.keys()) rmSync(join(sessions, `dsh-${id}.json`), { force: true }) }))
+  // 退出时清掉没干完的；干完的留着，你可能还没看到
+  ctx.effect(() => quietly(() => { for (const [id, state] of latest) if (state !== 'done') rmSync(join(sessions, `dsh-${id}.json`), { force: true }) }))
 }

@@ -1,8 +1,9 @@
 import { PROVIDERS } from './api.js'
 import { cleanProfile } from './profile.js'
 import { OUTFITS } from './outfit.js'
+import { LANGUAGE_IDS, msg } from './lang.js'
 
-export const SIZES = [['小', 180], ['中', 240], ['大', 320]]
+export const SIZES = [[msg('小'), 180], [msg('中'), 240], [msg('大'), 320]]
 export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
 /** 编号会拼进路径，只认这些字符。自己加的形象编号是 `my-` 开头 */
 export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)
@@ -11,7 +12,7 @@ export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9
 export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'care', 'autoHide', 'openAtLogin']
 
 export const DEFAULTS = Object.freeze({
-  character: 'claude', changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, care: true,
+  character: 'claude', language: 'auto', guided: true, changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, care: true,
   outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null,
 })
 
@@ -23,6 +24,8 @@ export function tidyConfig(raw) {
     ...DEFAULTS,
     character: isCharacterID(source.character) ? source.character : DEFAULTS.character,
     changes: tidyChanges(source.changes),
+    language: LANGUAGE_IDS.includes(source.language) ? source.language : 'auto',
+    guided: typeof source.guided === 'boolean' ? source.guided : DEFAULTS.guided,
     me: cleanProfile(source.me),
     breakMinutes: Number.isInteger(source.breakMinutes) && source.breakMinutes >= 0 ? source.breakMinutes : DEFAULTS.breakMinutes,
     outfit: ['auto', 'usual', ...Object.keys(OUTFITS)].includes(source.outfit) ? source.outfit : 'auto',

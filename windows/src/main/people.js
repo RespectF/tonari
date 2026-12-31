@@ -4,7 +4,8 @@ import path from 'node:path'
 import { HALF, HEAD_BYTES, artFor, posesIn, ratioOf } from '../core/art.js'
 import { CHARACTER_IDS, isCharacterID, tidySheet } from '../core/config.js'
 import { OUTFITS } from '../core/outfit.js'
-import { writeJSON } from './files.js'
+import { language, t } from '../core/lang.js'
+import { readJSON, writeJSON } from './files.js'
 
 const MAX_OWN = 12
 const listing = (folder) => { try { return fs.readdirSync(folder) } catch { return [] } }
@@ -13,7 +14,17 @@ const listing = (folder) => { try { return fs.readdirSync(folder) } catch { retu
 export class People {
   constructor({ assets, own, log }) {
     Object.assign(this, { assets, own, log })
-    this.presets = Object.fromEntries(CHARACTER_IDS.map((id) => [id, JSON.parse(fs.readFileSync(path.join(assets, id, 'character.json'), 'utf8'))]))
+    this.localize()
+  }
+
+  /** 自带的角色按现在的语言重新读：译文只写要换的几项，没写的用原文 */
+  localize() {
+    this.presets = Object.fromEntries(CHARACTER_IDS.map((id) => {
+      const read = (name) => readJSON(path.join(this.assets, id, `${name}.json`), this.log, { isOurs: true })
+      const base = read('character')
+      const local = language() === 'zh-Hans' ? {} : read(language()) ?? {}
+      return [id, { ...base, ...local, lines: { ...base.lines, ...local.lines } }]
+    }))
     this.reload()
   }
 
@@ -65,12 +76,12 @@ export class People {
 
   /** 存一个新形象，返回编号 */
   add({ png, name }) {
-    if (this.ids.length - CHARACTER_IDS.length >= MAX_OWN) throw new Error(`自己的形象最多 ${MAX_OWN} 个，先删掉不用的`)
+    if (this.ids.length - CHARACTER_IDS.length >= MAX_OWN) throw new Error(t('自己的形象最多 {count} 个，先删掉不用的', { count: MAX_OWN }))
     const id = `my-${randomBytes(4).toString('hex')}`
     const folder = path.join(this.own, id)
     fs.mkdirSync(folder, { recursive: true })
     fs.writeFileSync(path.join(folder, 'stand.png'), png)
-    writeJSON(path.join(folder, 'character.json'), { name, tagline: '你自己的形象', persona: '温和、好奇，说话自然，像认识很久的朋友。' })
+    writeJSON(path.join(folder, 'character.json'), { name, tagline: t('你自己的形象'), persona: t('温和、好奇，说话自然，像认识很久的朋友。') })
     this.reload()
     return id
   }

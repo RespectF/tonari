@@ -1,0 +1,30 @@
+body { display: grid; grid-template-columns: 252px 1fr; background: linear-gradient(var(--paper-top), var(--paper)); overflow: hidden; }
+#she { position: relative; overflow: hidden; background: linear-gradient(color-mix(in srgb, var(--accent) 14%, var(--cream)), color-mix(in srgb, var(--accent) 30%, var(--cream))); border-right: 1px solid var(--hairline); }
+#she img { position: absolute; left: 50%; bottom: -6px; height: 430px; translate: -50% 0; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ink) 22%, transparent)); }
+#she .saying { position: absolute; left: 18px; right: 18px; top: 20px; z-index: 1; background: linear-gradient(var(--paper-top), var(--paper)); border-radius: 16px; padding: 10px 14px; font-weight: 600; box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent), inset 0 1px #fff; max-height: 116px; overflow-y: auto; overflow-wrap: anywhere; user-select: text; animation: pop .22s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+#step { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.skip { align-self: flex-end; margin: 12px 16px 0; padding: 4px 10px; border-radius: 10px; font-size: 12px; color: var(--faint); } .skip[hidden] { display: block; visibility: hidden; } .skip:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink); }
+.content { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 28px 16px; }
+.content h1 { font-size: 20px; line-height: 1.35; } .content .lead { font-size: 13px; margin: 3px 0 16px; }
+.content .foot { margin-top: 10px; }
+.steps { display: flex; align-items: center; gap: 9px; padding: 13px 22px 15px 28px; border-top: 1px solid var(--hairline); }
+.dots { flex: 1; display: flex; gap: 7px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); transition: width .2s, background .2s; } .dots i.past { background: color-mix(in srgb, var(--deep) 45%, transparent); } .dots i.now { width: 20px; border-radius: 4px; background: var(--deep); }
+
+.faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+.face { display: flex; flex-direction: column; justify-content: flex-start; background: var(--raised); border-radius: 16px; overflow: hidden; padding: 0 0 12px; box-shadow: 0 0 0 1px var(--hairline); text-align: center; }
+.face:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--own) 55%, transparent); } .face[aria-pressed=true] { box-shadow: 0 0 0 2.5px var(--own); }
+.face .stage { flex: none; height: 178px; background: color-mix(in srgb, var(--own) 28%, var(--cream)); margin-bottom: 8px; } .face img { height: 178px; max-width: 100%; object-fit: contain; }
+.face b { display: block; } .face small { display: block; padding: 0 9px; color: var(--faint); font-size: 11.5px; line-height: 1.4; }
+
+.ways { display: grid; gap: 9px; } .ways.tongues { grid-template-columns: 1fr 1fr; } .tongues .way { padding: 14px; } .tongues .way:first-child { grid-column: 1 / -1; }
+.way { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--raised); border-radius: 14px; padding: 11px 14px; box-shadow: 0 0 0 1px var(--hairline), 0 1px 3px color-mix(in srgb, var(--ink) 8%, transparent); }
+.way[aria-checked=true] { box-shadow: 0 0 0 2px var(--deep); }
+.way::before { content: ""; flex: none; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 34%, transparent); } .way[aria-checked=true]::before { box-shadow: inset 0 0 0 5px var(--deep); }
+.way .text { flex: 1; min-width: 0; } .way b { display: block; } .way small { color: var(--faint); font-size: 11.5px; display: block; }
+.state { flex: none; font-size: 11.5px; color: var(--faint); } .state.on { color: #23763A; font-weight: 600; }
+.trial { display: flex; align-items: center; gap: 11px; margin-top: 13px; min-height: 30px; } .trial .say { flex: 1; font-size: 12px; overflow-wrap: anywhere; user-select: text; } .trial .say.bad { color: var(--danger); } .trial .say.good { color: #23763A; font-weight: 600; }
+.more { margin-top: 9px; }
+.link { color: var(--deep); text-decoration: underline; text-underline-offset: 2px; font-size: 11.5px; padding: 0; }
+
+.tips .line > b { flex: none; width: 42%; font-weight: 600; } .tips .line > span { color: var(--faint); }

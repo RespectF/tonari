@@ -1,5 +1,5 @@
 import { WRITING_HOUR, acceptDiary, diaryMaterial, diarySystem, dueLog, isTodays, isWorthWriting, recordEvent } from '../core/diary.js'
-import { EMPTY_BOOK, MEMORY_SYSTEM, WORTH_TIDYING, applyTidying, describeChanges, freshLines, markTidied, memoryMaterial } from '../core/memory.js'
+import { EMPTY_BOOK, WORTH_TIDYING, applyTidying, describeChanges, freshLines, markTidied, memoryMaterial, memorySystem } from '../core/memory.js'
 import { readDiary, readJSON, saveDiary, writeJSON } from './files.js'
 
 const RETRY_MS = 30 * 60_000
@@ -101,7 +101,7 @@ export class MemoryKeeper {
     this.isTidying = true
     const { edits } = this
     try {
-      const reply = await this.ask({ brain, system: MEMORY_SYSTEM }, memoryMaterial({ lines, book: this.book, me, now }))
+      const reply = await this.ask({ brain, system: memorySystem() }, memoryMaterial({ lines, book: this.book, me, now }))
       // 整理期间你改过，这次就作废，免得把旧的写回来
       if (edits !== this.edits) return null
       const next = applyTidying(reply, this.book, now.getTime())

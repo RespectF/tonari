@@ -4,6 +4,7 @@ import { diaryTitle } from '../core/days.js'
 import { isTodays } from '../core/diary.js'
 import { OUT, cameOut, isDocked, observe, tuckedAt } from '../core/dock.js'
 import { FESTIVALS, dueFestival, festivalOn, greetedMark, isCheerful } from '../core/festival.js'
+import { roomy, t } from '../core/lang.js'
 import { ANNOUNCE_AFTER_SECONDS, duration, pickLine, readingMs } from '../core/lines.js'
 import { noteLines } from '../core/memory.js'
 import { resolveMood } from '../core/mood.js'
@@ -33,14 +34,16 @@ const MAX_SPOKEN = 120
 export class PetController extends EventEmitter {
   /**
    * `hands`、`notebook` 是动手的地方，`read(文件)` 和 `capture(范围)` 取附件，`toolServer()` 是给 Claude Code 的工具通道；
-   * 都由外面给，测试时换成假的
+   * `languages` 管界面语言；都由外面给，测试时换成假的
    */
-  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null }) {
+  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, languages = { use: () => 'zh-Hans' } }) {
     super()
-    Object.assign(this, { paths, vault, fetch, readIdle: idleSeconds, log })
+    Object.assign(this, { paths, vault, fetch, readIdle: idleSeconds, log, languages })
     const saved = readJSON(paths.config, log)
     this.isFirstRun = saved === undefined
-    this.config = tidyConfig(saved)
+    // 以前就在用的人不用再走一遍引导
+    this.config = this.isFirstRun ? { ...tidyConfig(saved), guided: false } : tidyConfig(saved)
+    languages.use(this.config.language)
     this.people = new People({ assets, own: paths.characters, log })
     // 她的形象文件夹被删了或读不出来
     if (!this.people.has(this.config.character)) this.config = { ...this.config, character: CHARACTER_IDS[0], edge: null }
@@ -74,8 +77,8 @@ export class PetController extends EventEmitter {
     })
     this.chat.on('change', () => this.#notify())
     // 你已经把聊天窗收起来了，就冒个泡告诉你
-    this.chat.on('replied', (text) => this.speak(text.length > MAX_SPOKEN ? `${text.slice(0, MAX_SPOKEN)}……` : text))
-    this.chat.on('failed', () => this.speak('刚才那句没接上，点开看看'))
+    this.chat.on('replied', (text) => this.speak(text.length > roomy(MAX_SPOKEN) ? `${text.slice(0, roomy(MAX_SPOKEN))}……` : text))
+    this.chat.on('failed', () => this.speak(t('刚才那句没接上，点开看看')))
   }
 
   async #act(call, hands, isCurrent) {
@@ -98,6 +101,12 @@ export class PetController extends EventEmitter {
     if (!this.history.length) this.speak(this.#line('greeting', { name: this.sheet.name }))
   }
 
+  /** 引导走完，在桌面上打个招呼 */
+  settleIn() {
+    const { name } = this.config.me
+    this.speak(name ? t('安顿好了，{name}，以后请多关照', { name }) : t('安顿好了，以后请多关照'), { seconds: 12 })
+  }
+
   stop() {
     clearInterval(this.timer)
     this.chat.close()
@@ -114,6 +123,7 @@ export class PetController extends EventEmitter {
   /** 开关、大小这些改了马上生效 */
   update(changes) {
     this.#saveConfig(changes)
+    if ('language' in changes) this.#speakIn(changes.language)
     if ('outfit' in changes) this.#changeClothes(new Date())
     if ('height' in changes) this.emit('look', this.look)
     if (['me', 'tools', 'care', 'memory'].some((key) => key in changes)) this.chat.renew()
@@ -124,6 +134,15 @@ export class PetController extends EventEmitter {
     if (changes.memory === false) this.memory.cancel()
     if (changes.care === false) this.care.stop()
     this.#notify()
+  }
+
+  /** 换语言：文字、自带角色的名字和台词、以后说的话都跟着换；聊过的、记下的不动 */
+  #speakIn(choice) {
+    this.languages.use(choice)
+    this.people.localize()
+    this.chat.renew()
+    this.emit('language')
+    this.emit('people')
   }
 
   #enter() {
@@ -186,7 +205,7 @@ export class PetController extends EventEmitter {
 
   /** 删掉自己的形象：`discard(文件夹)` 负责挪进回收站。聊天记录和日记留着 */
   async removePerson(id, discard) {
-    if (!this.people.isOwn(id)) throw new Error('自带的角色删不掉')
+    if (!this.people.isOwn(id)) throw new Error(t('自带的角色删不掉'))
     if (id === this.config.character) this.switchTo(CHARACTER_IDS[0])
     await discard(this.people.folder(id))
     this.recheck()
@@ -210,7 +229,7 @@ export class PetController extends EventEmitter {
   async trial(character, changes) {
     const sheet = sheetWith(this.people.presets[character], changes)
     const system = systemPrompt({ sheet, me: this.config.me })
-    const reply = await askOnce({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths }, userMessage('打个招呼吧', { now: new Date() }))
+    const reply = await askOnce({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths }, userMessage(t('打个招呼吧'), { now: new Date() }))
     return cleanReply(reply)
   }
 
@@ -320,7 +339,7 @@ export class PetController extends EventEmitter {
     this.memory.tryTidying({ now, character, history, me, brain: sheet.brain }).then((news) => {
       if (!news) return
       this.chat.renew()
-      if (character === this.config.character) this.chat.note(`📒 整理了小本子：${news}。在设置里能看能改`)
+      if (character === this.config.character) this.chat.note(`📒 ${t('整理了小本子：{news}。在设置里能看能改', { news })}`)
       this.#notify()
     })
   }
@@ -495,9 +514,9 @@ export class PetController extends EventEmitter {
   /** 拖来或选中的文件：先放在输入框上方，你点发送才会传出去 */
   takeFile(file) {
     if (this.bubble.mode !== 'chat') this.openChat()
-    if (this.isReplying || this.chat.desk.isBusy) { this.chat.say(tip('等这句说完再给我看')); return undefined }
+    if (this.isReplying || this.chat.desk.isBusy) { this.chat.say(tip(t('等这句说完再给我看'))); return undefined }
     this.chat.dismiss()
-    if (file.hasMore) this.chat.say(tip(`一次只能看一个，先看「${plainName(file.name)}」`))
+    if (file.hasMore) this.chat.say(tip(t('一次只能看一个，先看「{name}」', { name: plainName(file.name) })))
     return this.chat.desk.take(file)
   }
 
@@ -538,9 +557,9 @@ export class PetController extends EventEmitter {
   #notify() { this.emit('bubble') }
 
   #status() {
-    if (this.ask) return '等你点头'
-    if (this.isReplying) return this.activity ?? (this.draft ? '正在说……' : '正在想……')
-    return workNews(this.summary) ?? '在旁边陪着你'
+    if (this.ask) return t('等你点头')
+    if (this.isReplying) return this.activity ?? (this.draft ? t('正在说……') : t('正在想……'))
+    return workNews(this.summary) ?? t('在旁边陪着你')
   }
 
   view() {

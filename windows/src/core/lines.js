@@ -1,5 +1,7 @@
+import { t } from './lang.js'
+
 /** 主动冒泡时说的话，写死在本地；角色有自己的版本就用自己的。 */
-const COMMON = {
+export const COMMON = {
   greeting: ['你好，我是{name}。点我聊天，拖我换位置'],
   finished: ['「{project}」跑完啦，用了{duration}', '搞定！「{project}」等你验收，{duration}', '「{project}」收工，{duration}，去看看？'],
   needsYou: ['「{project}」停下来了，等你点个头', '这边这边，「{project}」有事问你'],
@@ -28,7 +30,7 @@ const COMMON = {
 export const ANNOUNCE_AFTER_SECONDS = 30
 
 export function pickLine(own, key, values, seed) {
-  const options = own?.[key]?.length ? own[key] : (COMMON[key] ?? [])
+  const options = own?.[key]?.length ? own[key] : (COMMON[key] ?? []).map((line) => t(line))
   if (!options.length) return ''
   // 一次扫完占位符，项目名里就算带花括号也不会被再替换一遍
   return options[Math.abs(seed) % options.length].replace(/\{([a-z]+)\}/g, (raw, name) => (name in values ? String(values[name]) : raw))
@@ -36,10 +38,11 @@ export function pickLine(own, key, values, seed) {
 
 export function duration(seconds) {
   const total = Math.max(1, Math.round(seconds))
-  if (total < 60) return `${total} 秒`
-  if (total < 3600) return `${Math.floor(total / 60)} 分钟`
+  if (total < 60) return t('{count} 秒', { count: total })
+  if (total < 3600) return t('{count} 分钟', { count: Math.floor(total / 60) })
   const minutes = Math.floor((total % 3600) / 60)
-  return `${Math.floor(total / 3600)} 小时${minutes ? ` ${minutes} 分` : ''}`
+  const hours = Math.floor(total / 3600)
+  return minutes ? t('{hours} 小时 {minutes} 分', { hours, minutes }) : t('{count} 小时', { count: hours })
 }
 
 /** 话长就多留一会儿，读得完 */

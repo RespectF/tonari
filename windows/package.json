@@ -34,12 +34,14 @@
     ],
     "extraResources": [
       { "from": "../app/Assets/Characters", "to": "Characters", "filter": ["**/*", "!**/.DS_Store"] },
+      { "from": "../app/Assets/Languages", "to": "Languages", "filter": ["*.json"] },
       { "from": "plugin", "to": "Plugin" },
+      { "from": "../integrations/deepseek-harness", "to": "Plugin/integrations/deepseek-harness" },
       { "from": "tools", "to": "Tools" },
       { "from": "../LICENSE", "to": "LICENSE.txt" },
       { "from": "../ARTWORK-LICENSE.md", "to": "ARTWORK-LICENSE.md" }
     ],
-    "electronLanguages": ["zh-CN", "en-US"],
+    "electronLanguages": ["zh-CN", "zh-TW", "en-US", "ja"],
     "win": { "icon": "build/icon.png", "target": "nsis" },
     "nsis": {
       "differentialPackage": false,
@@ -47,10 +49,9 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "installerLanguages": ["zh_CN"],
-      "language": "2052",
-      "shortcutName": "邻桌",
-      "uninstallDisplayName": "邻桌"
+      "installerLanguages": ["en_US", "zh_CN", "zh_TW", "ja_JP"],
+      "shortcutName": "邻桌 Linzhuo",
+      "uninstallDisplayName": "邻桌 Linzhuo"
     }
   }
 }

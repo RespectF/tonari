@@ -1,14 +1,16 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { app, dialog, ipcMain, net, shell } from 'electron'
+import { app, dialog, net, shell } from 'electron'
 import { PROVIDERS, apiBase, describeStatus, endpoint } from '../core/api.js'
 import { SIZES, SWITCHES, sheetWith, windowsBrain } from '../core/config.js'
 import { whenOf } from '../core/followup.js'
 import { addNote, clearNotes, removeNote, updateNote } from '../core/memory.js'
 import { OUTFITS } from '../core/outfit.js'
 import { cleanProfile, parseAge } from '../core/profile.js'
+import { LANGUAGE_IDS, t } from '../core/lang.js'
+import { answerCalls } from './calls.js'
 
-const CHOICES = { breakMinutes: (value) => [0, 25, 50, 90].includes(value), outfit: (value) => ['auto', 'usual', ...Object.keys(OUTFITS)].includes(value), height: (value) => SIZES.some(([, height]) => height === value) }
+const CHOICES = { language: (value) => value === 'auto' || LANGUAGE_IDS.includes(value), breakMinutes: (value) => [0, 25, 50, 90].includes(value), outfit: (value) => ['auto', 'usual', ...Object.keys(OUTFITS)].includes(value), height: (value) => SIZES.some(([, height]) => height === value) }
 const text = (value, limit) => String(value ?? '').trim().slice(0, limit)
 
 /** 只留下和预设不同的，以后预设更新了没改过的部分能跟着变 */
@@ -30,14 +32,14 @@ async function listModels(vault, baseURL, typedKey) {
 
 /** 把你挑的一张图变成新形象；没挑就返回 null。`parse` 在隔离的页面里裁掉空白 */
 async function addFigure({ controller, settings, parse }) {
-  const { filePaths: [file] } = await dialog.showOpenDialog(settings.window, { title: '选一张透明底的人物图', properties: ['openFile'], filters: [{ name: '透明底图片', extensions: ['png', 'webp'] }] })
+  const { filePaths: [file] } = await dialog.showOpenDialog(settings.window, { title: t('选一张透明底的人物图'), properties: ['openFile'], filters: [{ name: t('透明底图片'), extensions: ['png', 'webp'] }] })
   if (!file) return null
-  if ((await fs.stat(file)).size > 50e6) throw new Error('这张图太大了，换一张 50 MB 以内的')
-  const { png, isOpaque, isEmpty } = await parse({ kind: 'figure', bytes: new Uint8Array(await fs.readFile(file)) }).catch(() => { throw new Error('这张图读不出来，换一张 PNG 试试') })
-  if (isOpaque) throw new Error('这张图不是透明底。先用抠图工具去掉背景，存成 PNG 再选')
-  if (isEmpty) throw new Error('这张图是空的，换一张试试')
+  if ((await fs.stat(file)).size > 50e6) throw new Error(t('这张图太大了，换一张 50 MB 以内的'))
+  const { png, isOpaque, isEmpty } = await parse({ kind: 'figure', bytes: new Uint8Array(await fs.readFile(file)) }).catch(() => { throw new Error(t('这张图读不出来，换一张 PNG 试试')) })
+  if (isOpaque) throw new Error(t('这张图不是透明底。先用抠图工具去掉背景，存成 PNG 再选'))
+  if (isEmpty) throw new Error(t('这张图是空的，换一张试试'))
   const { brain } = controller.sheet
-  return controller.addPerson({ png: Buffer.from(png), name: path.parse(file).name.trim().slice(0, 20) || '新朋友', brain })
+  return controller.addPerson({ png: Buffer.from(png), name: path.parse(file).name.trim().slice(0, 20) || t('新朋友'), brain })
 }
 
 /** 设置窗口打开时要显示的全部内容 */
@@ -55,8 +57,7 @@ function overview({ controller, vault, connector }) {
   }
 }
 
-export function registerSettings({ controller, vault, settings, pluginFolder, parse }) {
-  const connector = path.join(pluginFolder, 'scripts', 'connect.ps1')
+export function registerSettings({ controller, vault, settings, connector, parse }) {
   const { people } = controller
   const valid = (id) => { if (!people.has(id)) throw new Error('没有这个角色') }
   const keepKey = (brain, key) => { if (brain.kind === 'api' && text(key, 400)) vault.save(brain.baseURL, text(key, 400)) }
@@ -101,11 +102,6 @@ export function registerSettings({ controller, vault, settings, pluginFolder, pa
       controller.editMemory(edits[action])
     },
   }
-  // 出错时把原因交给界面显示，不让它变成看不懂的英文
-  for (const [name, handler] of Object.entries(calls)) {
-    ipcMain.handle(name, async (_event, value) => {
-      try { return { value: await handler(value) } } catch (error) { return { error: error.message } }
-    })
-  }
+  answerCalls(calls)
   controller.on('people', () => settings.refresh())
 }

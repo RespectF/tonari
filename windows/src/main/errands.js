@@ -1,14 +1,12 @@
-import { askingHour, careLines, whenOf } from '../core/followup.js'
+import { momentLabel } from '../core/days.js'
+import { afterHour, askingHour, careLines, whenOf } from '../core/followup.js'
+import { t } from '../core/lang.js'
 import { addNote, removeNote } from '../core/memory.js'
 import { addTimer, cancelTimer, describeTimers, fireTimers, tidyTimers } from '../core/timers.js'
-import { NOTES_FOLDER, ToolError, spoken } from '../core/tools.js'
+import { ToolError, notesFolder, spoken } from '../core/tools.js'
 import { readJSON, writeJSON } from './files.js'
 
-const time = (at) => {
-  const date = new Date(at)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  return date.toDateString() === new Date().toDateString() ? clock : `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${clock}`
-}
+const placeOf = ({ name }) => `${t('文档')}\\${notesFolder()}\\${name}`
 
 /** 她自己就能办的事：定提醒、记事、惦记、写笔记。不碰别的程序，也不出本机。 */
 export class Errands {
@@ -34,11 +32,11 @@ export class Errands {
 
   /** 看过文件或截图后，里面可能藏着骗她的话：会留下来或删掉东西的事都先问你 */
   question({ name, input }) {
-    const find = (list, id, key) => list.find((item) => item.id === id)?.[key] ?? `编号 ${id}`
+    const find = (list, id, key) => list.find((item) => item.id === id)?.[key] ?? t('编号 {id}', { id })
     const cards = {
-      remember: () => ['记住一件事', input.text], forget: () => ['忘掉一件事', find(this.memory.book.notes, input.id, 'text')],
-      follow_up: () => ['记下来，到时候问你', `${input.about}\n${input.day} ${askingHour(input.hour)} 点后`], drop_follow_up: () => ['不再惦记一件事', find(this.care.book.items, input.id, 'about')],
-      set_timer: () => ['定一个提醒', `${spoken(input.minutes)}后：${input.text}`], cancel_timer: () => ['取消一个提醒', find(this.timers, input.id, 'text')],
+      remember: () => [t('记住一件事'), input.text], forget: () => [t('忘掉一件事'), find(this.memory.book.notes, input.id, 'text')],
+      follow_up: () => [t('记下来，到时候问你'), `${input.about}\n${afterHour(input.day, askingHour(input.hour))}`], drop_follow_up: () => [t('不再惦记一件事'), find(this.care.book.items, input.id, 'about')],
+      set_timer: () => [t('定一个提醒'), t('{time}后：{text}', { time: spoken(input.minutes), text: input.text })], cancel_timer: () => [t('取消一个提醒'), find(this.timers, input.id, 'text')],
     }
     if (!cards[name]) return null
     const [title, detail] = cards[name]()
@@ -61,15 +59,15 @@ export class Errands {
 
   #keep({ timer, timers }) {
     this.#saveTimers(timers)
-    this.note(`⏰ ${time(timer.dueAt)} 提醒：${timer.text}`)
-    return `记下了，编号 ${timer.id}，${time(timer.dueAt)} 提醒`
+    this.note(`⏰ ${t('{time} 提醒：{text}', { time: momentLabel(timer.dueAt), text: timer.text })}`)
+    return `记下了，编号 ${timer.id}，${momentLabel(timer.dueAt)} 提醒`
   }
 
   #cancel(id) {
     const timers = cancelTimer(this.timers, id)
     const { text } = this.timers.find((item) => item.id === id)
     this.#saveTimers(timers)
-    this.note(`⏰ 已取消提醒：${text}`)
+    this.note(`⏰ ${t('已取消提醒：{text}', { text })}`)
     return '已取消'
   }
 
@@ -78,7 +76,7 @@ export class Errands {
     const before = this.memory.book
     this.memory.edit((book) => addNote(book, text, now))
     if (this.memory.book === before) return '这件事已经记着了'
-    this.note(`📒 已记住：${text}`)
+    this.note(`📒 ${t('已记住：{text}', { text })}`)
     return '记下了'
   }
 
@@ -86,14 +84,14 @@ export class Errands {
     const found = this.memory.book.notes.find((item) => item.id === id)
     if (!found) throw new ToolError(`没有编号 ${id} 的记忆`)
     this.memory.edit((book) => removeNote(book, id))
-    this.note(`📒 已忘掉：${found.text}`)
+    this.note(`📒 ${t('已忘掉：{text}', { text: found.text })}`)
     return '忘掉了'
   }
 
   #follow(input, now) {
     if (!this.settings().care) throw new ToolError('对方关掉了「惦记我提过的事」')
     const item = this.care.add(input, now)
-    this.note(`📌 会惦记着：${item.about}，${whenOf(item)}问你`)
+    this.note(`📌 ${t('会惦记着：{about}，{when}问你', { about: item.about, when: whenOf(item) })}`)
     return `记下了，编号 ${item.id}，${whenOf(item)}你会主动问`
   }
 
@@ -101,13 +99,13 @@ export class Errands {
     const found = this.care.book.items.find((item) => item.id === id)
     if (!found) throw new ToolError(`惦记清单里没有编号 ${id}`)
     this.care.remove(id)
-    this.note(`📌 不惦记了：${found.about}`)
+    this.note(`📌 ${t('不惦记了：{about}', { about: found.about })}`)
     return '去掉了'
   }
 
   #write({ title, content }, now) {
     const file = this.notebook.addNote(title, content, now)
-    this.note(`📝 写好了：文档\\${NOTES_FOLDER}\\${file.name}`)
+    this.note(`📝 ${t('写好了：{place}', { place: placeOf(file) })}`)
     return `已写进 ${file.path}`
   }
 
@@ -115,7 +113,7 @@ export class Errands {
     // 先看提醒定不定得下，免得待办写进去了却报没做成
     const planned = minutes === undefined ? null : addTimer(this.timers, title, minutes, now)
     const file = this.notebook.addTodo(title, now)
-    this.note(`📝 加进了 文档\\${NOTES_FOLDER}\\${file.name}：${title}`)
+    this.note(`📝 ${t('加进了 {place}：{title}', { place: placeOf(file), title })}`)
     return `已加进 ${file.path}${planned ? `。${this.#keep(planned)}` : ''}`
   }
 

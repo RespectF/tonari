@@ -27,8 +27,16 @@ export function soothed(temper, now) {
 
 export const apologized = (temper, now) => (isUpset(temper, now) ? { temper: CALM, reaction: 'forgiven' } : { temper, reaction: null })
 
-const APOLOGIES = ['对不起', '抱歉', '我错了', '别生气', '不生气', '消消气', '原谅我']
-export const isApology = (text) => APOLOGIES.some((word) => text.includes(word))
+/** 不看界面用哪种语言，哪种道歉都认；和 Mac 版一致 */
+const APOLOGIES = [
+  '对不起', '抱歉', '我错了', '别生气', '不生气', '消消气', '原谅我', '對不起', '我錯了', '別生氣', '不生氣', '消消氣', '原諒我',
+  'sorry', 'apologize', 'apologise', 'apologies', 'my bad', 'my fault', 'forgive me', "don't be mad", "don't be angry",
+  'ごめん', 'すみません', 'すいません', '申し訳', '許して', 'ゆるして', '怒らないで', '悪かった',
+]
+export function isApology(text) {
+  const plain = text.toLowerCase().replaceAll('’', "'")
+  return APOLOGIES.some((word) => plain.includes(word))
+}
 
 /** 聊天时告诉她自己此刻的心情 */
 export function feeling(temper, now) {

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { t } from '../core/lang.js'
 
 const READING_MS = 20_000
 
@@ -23,8 +24,8 @@ export class AttachmentDesk extends EventEmitter {
   }
 
   /** 网络盘、没下载完的云端文件可能一直读不回来 */
-  take(file) { return this.#start(() => this.read(file), '读了半天还没读完，先复制到本机再给我') }
-  look(scope) { return this.#start(() => this.capture(scope), '系统一直没把截图给我，再点一次试试') }
+  take(file) { return this.#start(() => this.read(file), t('读了半天还没读完，先复制到本机再给我')) }
+  look(scope) { return this.#start(() => this.capture(scope), t('系统一直没把截图给我，再点一次试试')) }
 
   async #start(work, tooLate) {
     if (this.isBusy) return

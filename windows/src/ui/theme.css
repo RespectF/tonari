@@ -21,6 +21,8 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
 body { font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
+:lang(zh-Hant) body { font-family: "Segoe UI", "Microsoft JhengHei UI", "PingFang TC", system-ui, sans-serif; }
+:lang(ja) body { font-family: "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", system-ui, sans-serif; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 button:disabled { opacity: .42; cursor: default; }

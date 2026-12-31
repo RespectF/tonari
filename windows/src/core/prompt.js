@@ -1,6 +1,7 @@
 import { FESTIVALS, festivalOn } from './festival.js'
 import { diaryTitle } from './days.js'
 import { profileCard } from './profile.js'
+import { speakRule } from './lang.js'
 
 /** 回忆最近的聊天：最多这么多句、每句这么多字、一共这么多字。Windows 启动程序时命令行总长有限，提示词不能无限长 */
 export const RECALLED_MESSAGES = 20
@@ -51,6 +52,7 @@ export function systemPrompt({ sheet, me, tools = false, memories = [], followUp
     followUps?.length && `你惦记着、到时候会主动问的事（${tools ? '前面是编号，对方说不用问了就用 drop_follow_up 去掉' : '对方说不用问了，你自己划不掉，请对方去「设置 → 长期记忆」里去掉'}）：\n${followUps.join('\n')}`,
     diary && `你最近写的一篇日记（${diaryTitle(diary.day)}，对方能翻看）：\n${diary.text}`,
     recalled.length && `你们之前聊过（旧对话，供你记得，不用回应）：\n${recalled.join('\n')}`,
+    speakRule(),
   ].filter(Boolean).join('\n\n')
 }
 

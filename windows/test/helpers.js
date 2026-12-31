@@ -38,11 +38,12 @@ export function fakeAPI({ refuse = [] } = {}) {
   return { fetch, calls }
 }
 
+/** `config` 给 null 就是第一次打开，还没有设置文件 */
 export function makePet(config = {}, { paths = temporary(), refuse, ...parts } = {}) {
   const logs = []
   const done = []
   const api = fakeAPI({ refuse })
-  writeJSON(paths.config, { changes: { claude: { brain } }, ...config })
+  if (config) writeJSON(paths.config, { changes: { claude: { brain } }, ...config })
   const documents = path.join(paths.root, '文档')
   const pet = new PetController({
     paths, assets, vault, fetch: api.fetch, idleSeconds: () => 0, log: (text) => logs.push(text), hands: { run: async (call) => { done.push(call); return '办好了' } }, notebook: new Notebook(() => documents),

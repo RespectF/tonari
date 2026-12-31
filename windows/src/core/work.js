@@ -1,3 +1,5 @@
+import { joined, t } from './lang.js'
+
 const DISCARD_AFTER = 24 * 3600
 const WORKING_EXPIRES = 15 * 60
 const WAITING_EXPIRES = 10 * 60
@@ -7,7 +9,7 @@ const STATES = ['started', 'working', 'waiting', 'done']
 /** 项目名就是文件夹名，谁都能起；去掉换行、括号和看不见的字，免得混进她的提示里 */
 export function plainProject(name) {
   const plain = String(name ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').split(/[\s[\]【】「」]+/).filter(Boolean).join(' ')
-  return [...plain].slice(0, MAX_PROJECT).join('') || '未命名'
+  return [...plain].slice(0, MAX_PROJECT).join('') || t('未命名')
 }
 
 /** 读不懂返回 null；时间是秒 */
@@ -34,14 +36,15 @@ export function summarize(statuses, nowSeconds) {
 
 function names(items) {
   const unique = [...new Set(items.map((item) => item.project))]
-  const shown = unique.slice(0, 2).map((name) => `「${name}」`).join('')
-  return unique.length > 2 ? `${shown}等 ${unique.length} 个项目` : shown
+  const [first, second] = unique
+  const shown = second ? t('「{first}」「{second}」', { first, second }) : t('「{name}」', { name: first })
+  return unique.length > 2 ? t('{names}等 {count} 个项目', { names: shown, count: unique.length }) : shown
 }
 
 /** 谁在等你、谁在干活；都没有就是 null */
 export function workNews(summary) {
-  const parts = [summary.waiting.length ? `${names(summary.waiting)}在等你` : null, summary.working.length ? `${names(summary.working)}在干活` : null].filter(Boolean)
-  return parts.length ? parts.join('，') : null
+  const parts = [summary.waiting.length ? t('{names}在等你', { names: names(summary.waiting) }) : null, summary.working.length ? t('{names}在干活', { names: names(summary.working) }) : null].filter(Boolean)
+  return parts.length ? joined(parts) : null
 }
 
 /** 比较前后两次状态，得出值得说的变化；首次读取只记录，不播报旧事 */
@@ -64,6 +67,6 @@ export function heardFrom(statuses, nowSeconds) {
   const latest = statuses.reduce((best, item) => (!best || item.updatedAt > best.updatedAt ? item : best), null)
   if (!latest) return null
   const ago = nowSeconds - latest.updatedAt
-  const when = ago < 60 ? '刚刚' : ago < 3600 ? `${Math.floor(ago / 60)} 分钟前` : `${Math.floor(ago / 3600)} 小时前`
-  return `${when}收到「${latest.project}」的消息`
+  const when = ago < 60 ? t('刚刚') : ago < 3600 ? t('{count} 分钟前', { count: Math.floor(ago / 60) }) : t('{count} 小时前', { count: Math.floor(ago / 3600) })
+  return t('{when}收到「{project}」的消息', { when, project: latest.project })
 }

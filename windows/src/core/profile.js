@@ -1,3 +1,5 @@
+import { t } from './lang.js'
+
 export const MAX_NAME = 20
 export const MAX_ABOUT = 300
 const visible = (text) => String(text ?? '').replace(/[\p{Cf}]|(?![\n\t])\p{Cc}/gu, '')
@@ -11,10 +13,10 @@ export function cleanProfile(raw = {}) {
 
 /** 输入框里的年龄；空着返回 null，填错抛出说明 */
 export function parseAge(text) {
-  const plain = String(text ?? '').normalize('NFKC').replace(/岁/g, '').trim()
+  const plain = String(text ?? '').normalize('NFKC').replace(/岁|歲|歳|才/g, '').trim()
   if (!plain) return null
   const age = Number(plain)
-  if (!Number.isInteger(age) || age < 1 || age > 120) throw new Error('年龄填 1 到 120 的整数，不想说就空着')
+  if (!Number.isInteger(age) || age < 1 || age > 120) throw new Error(t('年龄填 1 到 120 的整数，不想说就空着'))
   return age
 }
 

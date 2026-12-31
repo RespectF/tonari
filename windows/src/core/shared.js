@@ -1,5 +1,6 @@
 import { randomUUID } from './ids.js'
 import { visible } from './tools.js'
+import { language, t } from './lang.js'
 
 /** 你拖给她的文件：哪些不收、最多看多少、怎么交给模型。 */
 export const MAX_CHARACTERS = 20_000
@@ -35,15 +36,16 @@ export function plainName(raw) {
 
 function counted(count) {
   if (count < 10_000) return `${count} `
+  if (language() === 'en') return `${Math.round(count / 1000)}k `
   const tens = Math.round(count / 1000)
-  return tens % 10 ? `${Math.floor(tens / 10)}.${tens % 10} 万` : `${tens / 10} 万`
+  return `${Math.floor(tens / 10)}${tens % 10 ? `.${tens % 10}` : ''} ${t('万')}`
 }
 
 /** 只取前面一段；`note` 是给你看的说明，例如“共 5.3 万字，只看前 2 万字” */
 export function trimmed(raw) {
   const characters = [...visible(raw).trim()]
   const isCut = characters.length > MAX_CHARACTERS
-  return { text: characters.slice(0, MAX_CHARACTERS).join(''), isCut, note: `共 ${counted(characters.length)}字${isCut ? `，只看前 ${counted(MAX_CHARACTERS)}字` : ''}` }
+  return { text: characters.slice(0, MAX_CHARACTERS).join(''), isCut, note: isCut ? t('共 {count}字，只看前 {limit}字', { count: counted(characters.length), limit: counted(MAX_CHARACTERS) }) : t('共 {count}字', { count: counted(characters.length) }) }
 }
 
 /** 真正发给模型的内容。标记带一个每次都换的编号，文件里没法冒充结尾 */

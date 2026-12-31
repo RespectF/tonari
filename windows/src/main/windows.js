@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, screen } from 'electron'
@@ -70,6 +71,9 @@ export class PetWindows {
     const area = this.#areaNear({ x: origin.x + size.width / 2, y: origin.y + size.height / 2 })
     return { x: clamp(origin.x, area.x, area.x + area.width - size.width), y: clamp(origin.y, area.y, area.y + area.height - size.height) }
   }
+
+  /** 只有气泡和聊天窗里有字 */
+  send(name, value) { if (!this.bubble.isDestroyed()) this.bubble.webContents.send(name, value) }
 
   sendArt() {
     this.pet.webContents.send('pet:art', this.controller.art.images)
@@ -163,6 +167,7 @@ export class PetWindows {
   // —— 气泡 ——
 
   refreshBubble() {
+    if (this.bubble.isDestroyed()) return
     const view = this.controller.view()
     this.bubble.webContents.send('bubble:view', view)
     if (view.mode === 'hidden' && this.shownMode !== 'hidden') { this.shownMode = 'hidden'; this.bubble.hide() }
@@ -219,16 +224,27 @@ export class PetWindows {
   festivalOver() { this.festival?.destroy() }
 }
 
-/** 设置是普通窗口，开着的时候再点只会把它叫到前面 */
-export class SettingsWindow {
-  show() {
-    if (this.window) { this.window.show(); this.window.focus(); return }
-    this.window = new BrowserWindow({ width: 760, height: 600, minWidth: 640, minHeight: 480, show: false, title: '邻桌设置', autoHideMenuBar: true, backgroundColor: '#fbf4f0', webPreferences: secure })
-    this.window.removeMenu()
-    this.window.loadURL('pet://app/ui/settings.html')
-    this.window.once('ready-to-show', () => { this.window?.show(); app.focus() })
-    this.window.on('closed', () => { this.window = null })
+/** 设置和引导是普通窗口，开着的时候再点只会把它叫到前面。标题由页面自己写。事件：closed */
+export class PageWindow extends EventEmitter {
+  constructor(page, options) {
+    super()
+    Object.assign(this, { page, options, window: null })
   }
 
-  refresh() { this.window?.webContents.send('settings:changed') }
+  show() {
+    if (this.window) { this.window.show(); this.window.focus(); return }
+    const window = new BrowserWindow({ ...this.options, show: false, autoHideMenuBar: true, backgroundColor: '#fbf4f0', webPreferences: secure })
+    this.window = window
+    window.removeMenu()
+    window.loadURL(`pet://app/ui/${this.page}`)
+    window.once('ready-to-show', () => { this.window?.show(); app.focus() })
+    window.on('closed', () => { this.window = null; this.emit('closed') })
+  }
+
+  close() { this.window?.close() }
+  send(name, value) { this.window?.webContents.send(name, value) }
+  refresh() { this.send('settings:changed') }
 }
+
+export const settingsWindow = () => new PageWindow('settings.html', { width: 800, height: 620, minWidth: 680, minHeight: 480 })
+export const guideWindow = () => new PageWindow('guide.html', { width: 780, height: 590, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false })
