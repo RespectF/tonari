@@ -55,6 +55,7 @@ function show(next) {
   look = next
   const { classList, dataset } = document.body
   classList.toggle('docked', next.docked)
+  classList.toggle('still', next.isStill)
   classList.toggle('left', next.docked && next.edge === 'left')
   draw()
   if (next.mood === oldMood && next.docked === wasDocked) return

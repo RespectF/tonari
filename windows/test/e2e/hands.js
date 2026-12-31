@@ -170,6 +170,10 @@ await step('看过文件之后，记事也要先点头', async () => {
 helper.kill()
 
 await step('PDF、Word、国标编码的文字都读得出来，扫描件看第一页', async () => {
+  await app.evaluate(({ app: electron }) => {
+    globalThis.parserPids = []
+    electron.on('web-contents-created', (_event, contents) => contents.on('did-finish-load', () => { if (contents.getURL().endsWith('/parser.html')) globalThis.parserPids.push(contents.getOSProcessId()) }))
+  })
   const text = await look(put('报价.pdf', pdf(pdfLine('第一页写着报价三千元整'), pdfLine('第二页写着有效期三十天'))))
   assert.equal(text.notice, null)
   assert.match(text.peek.text, /第一页写着报价三千元整\s+第二页写着有效期三十天/)
@@ -185,6 +189,10 @@ await step('PDF、Word、国标编码的文字都读得出来，扫描件看第�
   assert.match((await look(put('坏的.pdf', '%PDF-1.4\n乱写'))).notice.text, /打不开/)
   assert.match((await look(put('程序.exe', Buffer.from([77, 90, 0, 0])))).notice.text, /看不懂/)
   await main(({ controller }) => controller.dismissNotice())
+  // 自己的几页合用一个进程；读别人文件的页面不能混进来
+  const [pet, bubble, readers] = await app.evaluate(() => { const { windows } = globalThis.linzhuo; return [windows.pet.webContents.getOSProcessId(), windows.bubble.webContents.getOSProcessId(), globalThis.parserPids] })
+  assert.equal(pet, bubble)
+  assert.ok(readers.length > 0 && !readers.includes(pet), JSON.stringify([pet, readers]))
 })
 
 await step('写笔记、加待办：点头才写，写在「文档」里', async () => {

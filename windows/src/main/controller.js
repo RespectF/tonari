@@ -406,7 +406,7 @@ export class PetController extends EventEmitter {
 
   #refreshLook(mood, docked) {
     const pose = docked ? dockedPose(mood, this.tick) : standingPose(mood, this.tick)
-    const next = { mood, pose, docked, edge: this.dock.edge ?? 'right' }
+    const next = { mood, pose, docked, edge: this.dock.edge ?? 'right', isStill: this.match.isPlaying }
     if (this.look && Object.entries(next).every(([key, value]) => this.look[key] === value)) return
     this.docked = docked
     this.look = next

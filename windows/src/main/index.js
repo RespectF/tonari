@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, shell } from 'electron'
+import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, session, shell } from 'electron'
 import { ToolPipe } from '../../../core/src/brain/pipe.js'
 import { speakWith } from '../../../core/src/words.js'
 import { CHARACTER_IDS } from '../core/config.js'
@@ -28,6 +28,7 @@ import { KeyVault } from './vault.js'
 import { PetWindows, guideWindow, settingsWindow } from './windows.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const REVIVE_REST_MS = 30_000
 const uiFolder = path.join(here, '..')
 const resources = app.isPackaged ? process.resourcesPath : path.join(here, '..', '..')
 const toolFolder = app.isPackaged ? path.join(resources, 'Tools') : path.join(resources, 'tools')
@@ -45,6 +46,9 @@ app.setAppUserModelId('local.desk-pet')
 // 露出来后 Electron 不会把它放回去，不拿焦点的窗口（她和便签）就再也点不动
 app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU,CalculateNativeWinOcclusion')
 app.commandLine.appendSwitch('disable-dawn-features', 'use_dxc')
+// 她、聊天窗、便签、菜单、设置都是自己的页面，合用一个进程，不然每个窗口各占一份内存。
+// 读别人文件的那一页用的是另一套会话，还是单独一个进程
+app.commandLine.appendSwitch('process-per-site')
 app.setPath('userData', path.join(root, 'browser'))
 protocol.registerSchemesAsPrivileged([{ scheme: 'pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 
@@ -143,12 +147,25 @@ async function launch() {
   if (!controller.config.guided) guide.show()
 }
 
+/** 页面合用一个进程，它一崩几个窗口都空了：各自重开。刚重开又崩就算了，免得一直转 */
+function revive(contents) {
+  let last = -Infinity
+  contents.on('render-process-gone', (_event, { reason }) => {
+    if (contents.session !== session.defaultSession || reason === 'clean-exit') return
+    log(`界面进程没了：${reason}`)
+    if (Date.now() - last < REVIVE_REST_MS) return
+    last = Date.now()
+    setImmediate(() => { if (!contents.isDestroyed()) contents.reload() })
+  })
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   process.on('unhandledRejection', (error) => log(`没处理的错误：${error?.stack ?? error}`))
   app.on('web-contents-created', (_event, contents) => {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-navigate', (event) => event.preventDefault())
+    revive(contents)
   })
   // 关掉设置窗口不等于退出
   app.on('window-all-closed', () => {})

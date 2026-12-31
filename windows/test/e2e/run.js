@@ -296,11 +296,14 @@ await step('闲着时不怎么占 CPU 和内存', async () => {
   await (await page('settings')).close()
   await main(({ controller }) => controller.closeBubble())
   await pause(9000)
-  const measure = () => app.evaluate(({ app: electron }) => electron.getAppMetrics().reduce((sum, item) => ({ cpu: sum.cpu + item.cpu.percentCPUUsage, memory: sum.memory + item.memory.workingSetSize / 1024 }), { cpu: 0, memory: 0 }))
+  const measure = () => app.evaluate(({ app: electron }) => electron.getAppMetrics().map(({ type, name, cpu, memory }) => ({ name: name ?? type, cpu: cpu.percentCPUUsage, own: memory.privateBytes / 1024, all: memory.workingSetSize / 1024 })))
   await measure()
   await pause(5000)
-  const { cpu, memory } = await measure()
-  console.log(`      CPU ${cpu.toFixed(1)}%，内存 ${Math.round(memory)} MB`)
+  const parts = await measure()
+  const sum = (key) => parts.reduce((total, part) => total + part[key], 0)
+  const [cpu, own, all] = ['cpu', 'own', 'all'].map(sum)
+  for (const part of parts) console.log(`      ${part.name}：自己的 ${Math.round(part.own)} MB，连共用的 ${Math.round(part.all)} MB`)
+  console.log(`      CPU ${cpu.toFixed(1)}%，内存自己的 ${Math.round(own)} MB，连共用的 ${Math.round(all)} MB，${parts.length} 个进程`)
   assert.ok(cpu < 12, `CPU 占了 ${cpu.toFixed(1)}%`)
 })
 
@@ -330,6 +333,14 @@ await step('再开一次不会多出一个；退出后重开，位置和聊天�
 await step('日志里没有报错', async () => {
   const file = path.join(home, 'linzhuo.log')
   assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', '')
+})
+
+await step('界面进程崩了会自己恢复', async () => {
+  const isDrawn = () => main(({ windows }) => windows.pet.webContents.executeJavaScript("document.getElementById('art').naturalWidth > 0").catch(() => false))
+  const before = await main(({ windows }) => { const pid = windows.pet.webContents.getOSProcessId(); windows.pet.webContents.forcefullyCrashRenderer(); return pid })
+  await until('换了新进程', () => main(({ windows }, old) => { const pid = windows.pet.webContents.getOSProcessId(); return pid !== 0 && pid !== old }, before))
+  await until('她又画出来了', isDrawn)
+  assert.ok((await pet()).isVisible)
 })
 
 await app.close().catch(() => {})

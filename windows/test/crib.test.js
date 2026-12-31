@@ -243,6 +243,7 @@ test('对局中：不主动出声、躲到边上、不看屏幕；打完出来�
   isPlaying = true
   await tick()
   assert.deepEqual([pet.isHushed, pet.docked, pet.view().isPlaying], [true, true, true])
+  assert.equal(pet.look.isStill, true, '对局里动画停下')
   pet.tasks.emit('needsYou', { id: 'x', title: '写周报', ask: { id: 'y' } })
   assert.equal(pet.bubble.mode, 'hidden')
   pet.openChat()
@@ -257,6 +258,7 @@ test('对局中：不主动出声、躲到边上、不看屏幕；打完出来�
   isPlaying = false
   await tick()
   assert.deepEqual([pet.isHushed, pet.docked, pet.bubble.text], [false, false, '打完啦？刚才攒了几件事，点开看看'])
+  assert.equal(pet.look.isStill, false)
   pet.stop()
 })
 

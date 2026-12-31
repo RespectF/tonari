@@ -95,6 +95,7 @@ const game = openWindow(program)
 await step('认出在对局：躲到边上，不看屏幕', async () => {
   await until('认出来', () => main(({ controller }) => controller.match.isPlaying), { timeout: 40_000 })
   await until('躲好', () => main(({ controller }) => controller.docked))
+  await until('动画停下', async () => (await page('pet')).evaluate(() => document.getAnimations().every((item) => item.playState !== 'running')))
   await main(({ controller }) => { controller.openChat({ isQuiet: true }); return controller.takePeek('window') })
   assert.deepEqual(await main(({ controller }) => [controller.chat.desk.peek, controller.chat.notice.text]), [null, '对局里我不看屏幕，打完再给我看'])
   await main(({ controller }) => controller.closeBubble())
