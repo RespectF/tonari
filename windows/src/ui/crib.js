@@ -1,5 +1,5 @@
 import { KINDS, LEVELS, SOURCE, findHeroes } from '../core/crib.js'
-import { dayName, levelName, origin, tape } from './crib-parts.js'
+import { BUILDS, buildName, buildParts, dayName, levelName, origin, tape } from './crib-parts.js'
 import { el, icon, iconButton } from './icons.js'
 import { t } from './i18n.js'
 
@@ -10,7 +10,7 @@ const MOST_FOUND = 30
 let spot = { hero: null, stage: 0, kind: KINDS[0], top: 0 }
 
 /** 聊天里的一张卡片，点开就是小抄 */
-export const cribCard = ({ crib, text }) => el('button', { class: 'cardlet', onclick: () => send('crib:open', crib) }, icon('book'), el('span', {}, el('b', {}, text), el('small', {}, t('四次选择都在里面，点开看'))), icon('right'))
+export const cribCard = ({ crib, text }) => el('button', { class: 'cardlet', onclick: () => send('crib:open', crib) }, icon('book'), el('span', {}, el('b', {}, text), el('small', {}, t('四次选择和出装都在里面，点开看'))), icon('right'))
 
 // —— 挑英雄 ——
 
@@ -44,7 +44,14 @@ function troubleView({ trouble, hero }) {
   return [nothing(trouble === 'changed' ? t('ARAMKit 换了数据的写法，我看不懂了，不敢乱念。等邻桌更新，着急的话先去网页上看。') : t('没连上 ARAMKit。翻过的英雄存在本机，没翻过的要连上网才行。'), onSite(), again)]
 }
 
+/** 出装：指着装备能看到效果；核心三件按先后标上号 */
+function buildLeaf(sheet) {
+  if (!sheet.builds.length) return [el('p', { class: 'off' }, t('这位英雄还没有足够的出装资料'))]
+  return sheet.builds.flatMap((build, index) => [el('h3', {}, buildName(index)), el('dl', { class: 'build' }, ...buildParts(build).flatMap(({ key, name, items }) => [el('dt', {}, name), el('dd', { class: key }, ...items.map((item) => el('span', { title: item.why }, item.name)))]))])
+}
+
 function leaf(sheet) {
+  if (spot.stage === BUILDS) return buildLeaf(sheet)
   const { good, bad } = sheet.stages[spot.stage][spot.kind]
   return [
     el('h3', {}, t('看到就优先'), good.length > 1 && el('small', {}, t('越靠前越合适'))), good.length ? el('dl', {}, ...good.flatMap(({ name, why }) => [el('dt', {}, name), el('dd', {}, why)])) : el('p', { class: 'off' }, t('这一格没有特别突出的')),
@@ -57,10 +64,12 @@ function leaf(sheet) {
 function sheetView({ sheet, isPinned, isWriting }) {
   if (spot.hero !== sheet.id) spot = { hero: sheet.id, stage: 0, kind: KINDS[0], top: 0 }
   const page = el('div', { class: 'leaf', tabIndex: 0, onscroll: () => { spot = { ...spot, top: page.scrollTop } } })
-  const steps = LEVELS.map((level, stage) => el('button', { onclick: () => turn({ stage, top: 0 }) }, t('第 {count} 次', { count: stage + 1 }), el('small', {}, levelName(level))))
+  const steps = [...LEVELS.map((level, stage) => [stage, t('第 {count} 次', { count: stage + 1 }), levelName(level)]), [BUILDS, t('出装'), t('开局前看')]].map(([stage, name, detail]) => el('button', { onclick: () => turn({ stage, top: 0 }) }, name, el('small', {}, detail)))
   const kinds = KINDS.map((kind) => el('button', { onclick: () => turn({ kind, top: 0 }) }, tape(kind)))
+  const row = el('div', { class: 'kinds' }, ...kinds)
   const turn = (next) => {
     spot = { ...spot, ...next }
+    row.hidden = spot.stage === BUILDS
     steps.forEach((button, stage) => button.setAttribute('aria-pressed', String(stage === spot.stage)))
     kinds.forEach((button, index) => button.setAttribute('aria-pressed', String(KINDS[index] === spot.kind)))
     page.replaceChildren(...leaf(sheet))
@@ -71,7 +80,7 @@ function sheetView({ sheet, isPinned, isWriting }) {
   turn({})
   requestAnimationFrame(() => { page.scrollTop = top })
   return [sheet.isOld && el('div', { class: 'strip' }, t('没拿到新数据，先用 {date}的这份。', { date: dayName(sheet.date) })),
-    el('div', { class: 'switches' }, el('div', { class: 'segments' }, ...steps), el('div', { class: 'kinds' }, ...kinds)), page,
+    el('div', { class: 'switches' }, el('div', { class: 'segments' }, ...steps), row), page,
     el('div', { class: 'origin' }, origin(sheet.date), isWriting && el('span', { class: 'writing' }, el('span', { class: 'spin' }), t('正在写理由')), el('button', { class: 'soft', onclick: () => send('crib:pin', !isPinned) }, isPinned ? t('取下来') : t('钉在桌面上')))].filter(Boolean)
 }
 

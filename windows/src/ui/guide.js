@@ -110,7 +110,7 @@ const modelAt = (address) => data.people.map(({ brain }) => brain).find((brain) 
 
 /** 没填模型名也能先看地址和密钥通不通：读一遍列表给你选。只有一个就直接用，返回真表示能接着试了 */
 async function findModel(tell) {
-  const field = document.querySelector('[list=models]')
+  const field = document.getElementById('model')
   const names = await readModels(form)
   if (!names) tell('')
   if (!names || !field.isConnected) return false

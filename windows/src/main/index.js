@@ -10,11 +10,12 @@ import { registerAbilities } from './ability-calls.js'
 import { Connectors } from './connectors.js'
 import { PetController } from './controller.js'
 import { makeLog, makePaths, prepare } from './files.js'
+import { Glass } from './glass.js'
 import { registerGuide } from './guide.js'
 import { Hands } from './hands.js'
 import { Languages } from './languages.js'
 import { leagueRunning } from './match.js'
-import { buildMenu } from './menu.js'
+import { menuItems } from './menu.js'
 import { Notebook } from './notebook.js'
 import { parseInPage, prepareParser } from './parser.js'
 import { Peeker } from './peeker.js'
@@ -39,8 +40,10 @@ const log = makeLog(paths.log)
 
 speakWith(t, language)
 app.setAppUserModelId('local.desk-pet')
-// 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件
-app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU')
+// 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件。
+// 遮挡判定也关掉：窗口被全屏游戏盖住时，Chromium 会把收鼠标的那层藏起来，而我们关了后台降速，
+// 露出来后 Electron 不会把它放回去，不拿焦点的窗口（她和便签）就再也点不动
+app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU,CalculateNativeWinOcclusion')
 app.commandLine.appendSwitch('disable-dawn-features', 'use_dxc')
 app.setPath('userData', path.join(root, 'browser'))
 protocol.registerSchemesAsPrivileged([{ scheme: 'pet', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
@@ -56,10 +59,11 @@ function serve(request) {
 }
 
 function listen(controller, windows, settings) {
-  const popMenu = () => buildMenu(controller, () => settings.show()).popup({ window: windows.pet })
+  const { menu } = windows
   const handlers = {
     'pet:ready': () => windows.petReady(), 'pet:solid': (isSolid) => windows.setSolid(isSolid === true), 'pet:down': () => windows.pressDown(), 'pet:up': () => windows.pressUp(),
-    'pet:petted': () => controller.petted(), 'pet:hover': (isInside) => { controller.isHovered = isInside === true }, 'pet:menu': popMenu,
+    'pet:petted': () => controller.petted(), 'pet:hover': (isInside) => { controller.isHovered = isInside === true }, 'pet:menu': () => menu.open(menuItems(controller, () => settings.show())),
+    'menu:ready': () => menu.ready(), 'menu:measured': (size) => menu.measured(size), 'menu:placed': () => menu.placed(), 'menu:pick': (path) => menu.pick(path), 'menu:close': () => menu.close(),
     'bubble:ready': () => windows.refreshBubble(), 'bubble:measured': (size) => windows.bubbleMeasured(size), 'bubble:hold': (isHeld) => { controller.isHeld = isHeld === true },
     'bubble:tap': () => controller.tapSpeech(), 'bubble:close': () => controller.closeBubble(),
     'chat:send': (text) => controller.send(text), 'chat:stop': () => controller.stopReply(), 'chat:retry': () => controller.retry(), 'chat:dismiss': () => controller.dismissNotice(), 'chat:open': () => controller.openChat(),
@@ -97,7 +101,7 @@ function makeTray(controller, settings) {
   name()
   controller.on('language', name)
   tray.on('click', () => controller.openChat())
-  tray.on('right-click', () => tray.popUpContextMenu(buildMenu(controller, () => settings.show())))
+  tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(menuItems(controller, () => settings.show()))))
   return tray
 }
 
@@ -119,15 +123,17 @@ async function launch() {
   })
   const pipe = new ToolPipe({ host: controller.host, log })
   await pipe.open()
-  const windows = new PetWindows(controller)
-  const [settings, guide] = [settingsWindow(), guideWindow()]
+  // 系统给当前壁纸留的副本，哪种格式都没有后缀
+  const glass = new Glass({ file: process.env.LINZHUO_WALLPAPER || path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'), log })
+  const windows = new PetWindows(controller, glass)
+  const [settings, guide] = [settingsWindow(glass), guideWindow(glass)]
   listen(controller, windows, settings)
   registerSettings({ controller, vault, settings, connector, parse: parseInPage })
   registerAbilities({ controller, settings })
   registerSchedule({ controller, settings })
   registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })
   ipcMain.handle('language', () => wording())
-  controller.on('language', () => { for (const window of [windows, windows.note, settings, guide]) window.send('language', wording()) })
+  controller.on('language', () => { for (const window of [windows, windows.note, windows.menu, settings, guide]) window.send('language', wording()) })
   const tray = makeTray(controller, settings)
   app.on('second-instance', () => controller.openChat())
   app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); pipe.close(); tray.destroy() })

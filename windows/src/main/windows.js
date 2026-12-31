@@ -4,30 +4,47 @@ import { reachedEdge } from '../core/dock.js'
 import { placeBubble } from '../core/placement.js'
 import { STILL, isShaken, moveMeter } from '../core/temper.js'
 import { floating, secure } from './floating.js'
+import { MenuWindow } from './menu-window.js'
 import { NoteWindow } from './note-window.js'
 
 const [HEADROOM, DOCKED_HEIGHT, MARGIN, DRAG_THRESHOLD, FESTIVAL_SIDE] = [0.12, 0.56, 20, 4, 560]
+/** 她身上透明的地方要让鼠标穿过去，隔这么久看一次鼠标在哪 */
+const POINTER_MS = 40
+/** 对局里隔这么久把便签往上提一次 */
+const RAISE_MS = 2000
 const CHAT = { width: 372, height: 500 }
 const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)))
 
 /** 三个浮窗：人物、气泡、节日特效；气泡跟着人物走。坐标都是缩放后的逻辑像素。 */
 export class PetWindows {
-  constructor(controller) {
+  constructor(controller, glass) {
     this.controller = controller
     this.pet = floating('pet.html', { width: 186, height: 269, focusable: false })
     this.bubble = floating('bubble.html', { ...CHAT })
+    glass.dress(this.bubble)
     this.festival = null
     this.home = null
     this.press = null
     this.shownMode = 'hidden'
-    this.pet.setIgnoreMouseEvents(true, { forward: true })
+    this.pet.setIgnoreMouseEvents(true)
     this.bubble.on('close', (event) => { if (!this.isQuitting) { event.preventDefault(); controller.closeBubble() } })
     controller.on('look', () => this.refreshPet())
     controller.on('people', () => this.sendArt())
     controller.on('bubble', () => this.refreshBubble())
     controller.on('festival', (show) => this.celebrate(show))
-    this.note = new NoteWindow(controller)
+    this.note = new NoteWindow(controller, glass)
+    this.menu = new MenuWindow(controller, glass)
+    this.isPointed = false
+    this.timers = [setInterval(() => this.#point(), POINTER_MS), setInterval(() => this.#raise(), RAISE_MS)]
+    this.pet.on('closed', () => this.timers.forEach(clearInterval))
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => { this.placePet(); this.note.settle() })
+  }
+
+  /** 对局里把便签提到最前；聊天窗还在它上面，菜单开着时先不动 */
+  #raise() {
+    if (!this.controller.match.isPlaying || this.menu.isOpen) return
+    this.note.raise()
+    if (this.bubble.isVisible()) this.bubble.moveTop()
   }
 
   /** 页面准备好了才摆出来 */
@@ -98,9 +115,22 @@ export class PetWindows {
   // —— 鼠标 ——
 
   /** 透明的地方让鼠标穿过去，点到的是后面的窗口 */
-  setSolid(isSolid) { if (!this.press) this.pet.setIgnoreMouseEvents(!isSolid, { forward: true }) }
+  setSolid(isSolid) { if (!this.press) this.pet.setIgnoreMouseEvents(!isSolid) }
+
+  /**
+   * 鼠标穿过去时页面收不到移动，就由这里告诉它鼠标在哪，它再看碰没碰到她。
+   * 不用 Electron 的 `forward`：那是个全局鼠标钩子，前面是管理员身份的程序时收不到消息，打游戏时挂着也不合适
+   */
+  #point() {
+    if (this.press || this.pet.isDestroyed() || !this.pet.isVisible()) return
+    const [{ x, y }, box] = [screen.getCursorScreenPoint(), this.pet.getBounds()]
+    const isInside = x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height
+    if (isInside || this.isPointed) this.pet.webContents.send('pet:point', isInside ? { x: x - box.x, y: y - box.y } : null)
+    this.isPointed = isInside
+  }
 
   pressDown() {
+    this.menu.close()
     const pointer = screen.getCursorScreenPoint()
     const { x, y } = this.pet.getBounds()
     this.press = { at: pointer, grab: { x: pointer.x - x, y: pointer.y - y }, isDragging: false, meter: STILL, timer: setInterval(() => this.#drag(), 16) }
@@ -175,6 +205,7 @@ export class PetWindows {
   /** 截图时不拍到她自己 */
   hideFromCapture(isHidden) {
     for (const window of [this.pet, this.bubble, this.festival]) if (window && !window.isDestroyed()) window.setContentProtection(isHidden)
+    this.menu.close()
     this.note.hideFromCapture(isHidden)
   }
 
@@ -215,15 +246,16 @@ export class PetWindows {
 
 /** 设置和引导是普通窗口，开着的时候再点只会把它叫到前面。标题由页面自己写。事件：closed */
 export class PageWindow extends EventEmitter {
-  constructor(page, options) {
+  constructor(page, glass, options) {
     super()
-    Object.assign(this, { page, options, window: null })
+    Object.assign(this, { page, glass, options, window: null })
   }
 
   show() {
     if (this.window) { this.window.show(); this.window.focus(); return }
     const window = new BrowserWindow({ ...this.options, show: false, autoHideMenuBar: true, backgroundColor: '#fbf4f0', webPreferences: secure })
     this.window = window
+    this.glass.dress(window)
     window.removeMenu()
     window.loadURL(`pet://app/ui/${this.page}`)
     window.once('ready-to-show', () => { this.window?.show(); app.focus() })
@@ -235,5 +267,5 @@ export class PageWindow extends EventEmitter {
   refresh() { this.send('settings:changed') }
 }
 
-export const settingsWindow = () => new PageWindow('settings.html', { width: 800, height: 620, minWidth: 680, minHeight: 480 })
-export const guideWindow = () => new PageWindow('guide.html', { width: 780, height: 590, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false })
+export const settingsWindow = (glass) => new PageWindow('settings.html', glass, { width: 800, height: 620, minWidth: 680, minHeight: 480 })
+export const guideWindow = (glass) => new PageWindow('guide.html', glass, { width: 780, height: 590, useContentSize: true, resizable: false, maximizable: false, fullscreenable: false })

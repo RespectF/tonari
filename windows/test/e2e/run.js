@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
 import { fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
 
@@ -17,7 +18,9 @@ const server = await fakeServer(({ headers }) => (headers.authorization === `Bea
 const { step, finish } = runner()
 // 一键接上要改的是这两个临时目录，不碰真的配置
 const [harness, claudeHome] = ['linzhuo-dsh-', 'linzhuo-claude-home-'].map((name) => fs.mkdtempSync(path.join(os.tmpdir(), name)))
-const env = { ...process.env, LINZHUO_E2E: '1', DESKPET_HOME: home, DSH_HOME: harness, CLAUDE_CONFIG_DIR: claudeHome }
+// 测试机的桌面没有壁纸，给一张
+const wallpaper = fileURLToPath(new URL('../../../docs/images/social-preview.jpg', import.meta.url))
+const env = { ...process.env, LINZHUO_E2E: '1', DESKPET_HOME: home, DSH_HOME: harness, CLAUDE_CONFIG_DIR: claudeHome, LINZHUO_WALLPAPER: wallpaper }
 const launch = () => _electron.launch({ executablePath, env, timeout: 60_000 })
 const readConfig = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'))
 
@@ -36,6 +39,7 @@ await step('第一次打开：跟着系统说英语，她出现在桌面右下�
   assert.match(she.bubble.text, /Xiaoke/)
   assert.equal(she.bounds.y + she.bounds.height, screen.y + screen.height)
   assert.ok(she.bounds.x + she.bounds.width <= screen.x + screen.width)
+  for (const name of ['guide', 'bubble']) await until(`${name} 有玻璃底`, async () => (await page(name)).evaluate(() => document.documentElement.classList.contains('glassy')))
   await until('立绘画出来', async () => (await page('pet')).evaluate(() => document.getElementById('art').naturalWidth > 0))
   await pause(600)
   screenshot('01-第一次打开')
@@ -74,6 +78,11 @@ await step('引导：换人马上换，接自己的模型能测试连接，密�
   await line('密钥').fill(KEY)
   await guide.getByRole('button', { name: '读取列表' }).click()
   await guide.getByText('读到 2 个模型').waitFor()
+  assert.deepEqual(await guide.locator('.models button').allInnerTexts(), ['fake-small', 'fake-large'], '框里已经填了一个，也要全列出来')
+  await guide.screenshot({ path: path.join(shots, '03-引导-模型清单.png') })
+  await guide.getByRole('option', { name: 'fake-small' }).click()
+  assert.equal(await line('模型').inputValue(), 'fake-small')
+  await guide.getByRole('option', { name: 'fake-large' }).click()
   await test()
   await guide.getByText('连上了').waitFor({ timeout: 30_000 })
   assert.equal(await guide.locator('.saying').innerText(), REPLY)
@@ -187,25 +196,30 @@ await step('一直晃会晕、会生气，摸头哄好', async () => {
   assert.ok(await isCalm(), '摸了几轮还没哄好')
 })
 
-await step('右键菜单：能弹出来，点别处会收起，点「聊天」能打开聊天', async () => {
-  await app.evaluate(({ Menu }) => {
-    globalThis.menuEvents = []
-    const build = Menu.buildFromTemplate
-    Menu.buildFromTemplate = (...values) => {
-      const menu = build.apply(Menu, values)
-      for (const name of ['menu-will-show', 'menu-will-close']) menu.on(name, () => globalThis.menuEvents.push(name))
-      return menu
-    }
-  })
-  const events = () => app.evaluate(() => globalThis.menuEvents.join(' '))
+await step('右键菜单：能弹出来，点别处、按 Esc 都会收起，点「聊天」能打开聊天', async () => {
   await main(({ controller }) => controller.closeBubble())
   const [x, y] = await body()
-  // 截图要在同一个进程里做：另起一个程序会抢走焦点，菜单就收起来了
-  mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 700], ['shot', path.join(shots, '10-右键菜单.png')], ['glide', 300, 640, 200], ['down'], ['up'], ['wait', 300])
-  assert.equal(await events(), 'menu-will-show menu-will-close')
-  // 菜单右下角贴着鼠标，「聊天」在从下往上 301 像素的地方
-  mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 700], ['glide', x - 184, y - 301, 200], ['wait', 150], ['down'], ['up'])
-  await until('打开聊天', async () => (await pet()).bubble.mode === 'chat')
+  const isOpen = () => main(({ windows: { menu } }) => Boolean(menu.isOpen && menu.window?.isVisible()))
+  const open = async () => {
+    mouse(['glide', x, y - 40, 100], ['glide', x, y, 200], ['wait', 200], ['right'], ['wait', 300])
+    await until('菜单弹出来', isOpen)
+  }
+  await open()
+  const menu = await page('menu')
+  await menu.getByRole('menuitem', { name: '换装' }).hover()
+  await menu.getByRole('menuitemradio', { name: '睡衣' }).waitFor()
+  // 截图要在同一个进程里做：另起一个程序可能抢走焦点，菜单就收起来了
+  mouse(['shot', path.join(shots, '10-右键菜单.png')], ['glide', 300, 640, 200], ['down'], ['up'], ['wait', 300])
+  await until('点别处就收起', async () => !(await isOpen()), { timeout: 1000 })
+  await open()
+  await open()
+  assert.ok(await isOpen(), '开着时再右键一次，应该换个地方重新弹')
+  mouse(['key', 27], ['wait', 200])
+  await until('按 Esc 收起', async () => !(await isOpen()), { timeout: 1000 })
+  await open()
+  const [box, spot] = [await main(({ windows }) => windows.menu.window.getBounds()), await menu.getByRole('menuitem', { name: '聊天' }).boundingBox()]
+  mouse(['glide', box.x + spot.x + spot.width / 2, box.y + spot.y + spot.height / 2, 200], ['wait', 150], ['down'], ['up'])
+  await until('打开聊天', async () => (await pet()).bubble.mode === 'chat' && !(await isOpen()))
   await main(({ controller }) => controller.closeBubble())
 })
 

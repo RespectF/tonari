@@ -1,7 +1,8 @@
 import { call, field } from './form.js'
 import { addressOf, whileSame } from './fresh.js'
+import { modelsToShow } from '../core/models.js'
 import { t } from './i18n.js'
-import { el } from './icons.js'
+import { el, icon } from './icons.js'
 
 export const blankBrain = (kind) => ({ kind, model: kind === 'claude-code' ? 'sonnet' : '', path: '', baseURL: '' })
 
@@ -22,8 +23,25 @@ export const isFilled = (form) => form.brain.kind !== 'api' || Boolean(canReach(
 /** 读这一家有哪些模型；等的时候换了地址或密钥就返回 null */
 export const readModels = (form) => whileSame(form, () => call('settings:models', { baseURL: form.brain.baseURL, key: form.key }), addressOf)
 
-/** 把读到的模型名放进模型框的下拉里 */
-export const offerModels = (names) => document.getElementById('models')?.replaceChildren(...names.map((name) => el('option', { value: name })))
+/** 模型框下面的清单：读到几个列几个，点一个就选上 */
+function modelList(form, model) {
+  let names = []
+  const list = el('div', { class: 'models', role: 'listbox', 'aria-label': t('模型') })
+  const draw = () => {
+    list.hidden = names.length === 0
+    list.replaceChildren(...modelsToShow(names, form.brain.model).map((name) => {
+      const isPicked = name === form.brain.model.trim()
+      return el('button', { type: 'button', role: 'option', 'aria-selected': String(isPicked), onclick: () => { form.brain.model = name; model.value = name; draw() } }, el('span', {}, name), isPicked && icon('check'))
+    }))
+  }
+  model.addEventListener('input', draw)
+  list.offer = (found) => { names = found; draw() }
+  draw()
+  return list
+}
+
+/** 把读到的模型名列在模型框下面 */
+export const offerModels = (names) => document.querySelector('.models')?.offer(names)
 
 /** 自己的模型 API：地址、密钥、模型。`form` 里的 `brain`、`key`、`hasKey` 直接改；`rerender()` 整块重画；`modelAt(地址)` 给出这一家先填哪个模型 */
 export function apiFields(form, providers, rerender, tell, modelAt = () => '') {
@@ -43,19 +61,19 @@ export function apiFields(form, providers, rerender, tell, modelAt = () => '') {
   }
   showKey(form.hasKey)
   // 密钥按地址分开存，换了地址就重新看有没有存过
-  const address = text('baseURL', { placeholder: 'https://api.deepseek.com/v1', onchange: async () => { offerModels([]); showKey(await call('settings:key', form.brain.baseURL)) } })
+  const address = text('baseURL', { placeholder: 'https://api.deepseek.com/v1', onchange: async () => { list.offer([]); showKey(await call('settings:key', form.brain.baseURL)) } })
   const model = text('model', { placeholder: t('例如 deepseek-chat') })
-  model.setAttribute('list', 'models')
-  const list = el('datalist', { id: 'models' })
+  model.id = 'model'
+  const list = modelList(form, model)
   const load = el('button', { class: 'soft', onclick: async () => {
     tell(t('正在读取模型列表……'))
     try {
       const names = await readModels(form)
       if (!names) { tell(''); return }
       if (!list.isConnected) return
-      offerModels(names)
-      tell(names.length ? t('读到 {count} 个模型，点模型框挑一个', { count: names.length }) : t('这个接口没有给出模型列表，手动填一下'))
+      list.offer(names)
+      tell(names.length ? t('读到 {count} 个模型，点一个就选上', { count: names.length }) : t('这个接口没有给出模型列表，手动填一下'))
     } catch (error) { tell(error.message, true) }
   } }, t('读取列表'))
-  return [field(t('接口地址'), address, presets), field(t('密钥'), key, forget), field(t('模型'), model, list, load)]
+  return [field(t('接口地址'), address, presets), field(t('密钥'), key, forget), field(t('模型'), model, load), list]
 }

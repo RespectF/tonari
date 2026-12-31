@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { augments, heroes, numbers } from '../crib-data.js'
+import { augments, heroes, items, numbers } from '../crib-data.js'
 import { fakeLeague } from './fake-league.js'
 import { fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
 
@@ -20,13 +20,13 @@ const brain = { kind: 'api', model: 'fake', path: '', baseURL: `${server.base}/v
 fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ language: 'zh-Hans', changes: { claude: { brain } }, autoHide: false, festivals: false, crib: true }))
 const site = {
   '/data/versions.json': { latest: '16.24', versions: [{ version: '16.24', dataPath: 'data/16.24-test', resourcePath: 'resources/16.24-test', dataDate: '2026-12-31' }] },
-  '/resources/16.24-test/zh-CN/resources/champions.json': heroes, '/resources/16.24-test/zh-CN/resources/augments.json': augments,
+  '/resources/16.24-test/zh-CN/resources/champions.json': heroes, '/resources/16.24-test/zh-CN/resources/augments.json': augments, '/resources/16.24-test/zh-CN/resources/items.json': items,
   '/data/16.24-test/stats/all/champion-details/103.json': numbers(103), '/data/16.24-test/stats/all/champion-details/157.json': numbers(157),
 }
 
 const league = await fakeLeague(play)
 const { step, finish } = runner()
-const app = await _electron.launch({ executablePath, env: { ...process.env, ...league.env, LINZHUO_E2E: '1', DESKPET_HOME: home }, timeout: 60_000 })
+const app = await _electron.launch({ executablePath, env: { ...process.env, ...league.env, LINZHUO_E2E: '1', DESKPET_HOME: home, LINZHUO_WALLPAPER: at('../../../docs/images/social-preview.jpg') }, timeout: 60_000 })
 const main = (work, value) => app.evaluate((_electron, [source, input]) => (0, eval)(source)(globalThis.linzhuo, input), [work.toString(), value])
 const page = (name) => until(`${name} 页面`, () => app.windows().find((window) => window.url().endsWith(`/ui/${name}.html`)))
 const front = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', at('./front.ps1')], { encoding: 'utf8' }).stdout.trim()
@@ -46,14 +46,51 @@ await step('搜英雄、翻开小抄、理由写好就换上', async () => {
   await bubble.getByRole('button', { name: '黄金' }).click()
   await bubble.getByText('技能转得快').waitFor()
   await bubble.screenshot({ path: path.join(shots, '20-小抄.png'), omitBackground: true })
+  await bubble.getByRole('button', { name: '出装' }).click()
+  await bubble.getByText('收集者').first().waitFor()
+  await bubble.screenshot({ path: path.join(shots, '20-小抄-出装.png'), omitBackground: true })
   await bubble.getByRole('button', { name: '钉在桌面上' }).click()
   await until('便签出现', async () => (await note())?.isVisible)
   await main(({ controller }) => controller.closeBubble())
 })
 
 const program = path.join(play, 'League of Legends.exe')
-fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), program)
-const game = spawn(program, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', at('./window.ps1'), at('./window.ps1')], { stdio: 'ignore' })
+const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+fs.copyFileSync(powershell, program)
+const openWindow = (file, ...more) => spawn(file, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', at('./window.ps1'), at('./window.ps1'), ...more], { stdio: 'ignore' })
+/** 便签上某个按钮在屏幕的哪里 */
+const spotOf = async (locator) => {
+  const [{ bounds }, box] = [await note(), await locator.boundingBox()]
+  return [bounds.x + box.x + box.width / 2, bounds.y + box.y + box.height / 2]
+}
+const press = (x, y) => mouse(['glide', x, y, 200], ['wait', 100], ['down'], ['wait', 60], ['up'], ['wait', 300])
+
+await step('全屏游戏盖住过，退出来以后便签还能点、能拖、能关', async () => {
+  const cover = openWindow(powershell, '-Full')
+  await until('全屏窗口盖上来', () => front() === GAME, { timeout: 30_000 })
+  // 系统要过一会儿才判定「被盖住了」
+  await pause(4000)
+  cover.kill()
+  await until('全屏窗口没了', () => front() !== GAME)
+  await pause(500)
+  const sheet = await page('note')
+  press(...await spotOf(sheet.getByRole('button', { name: '出装' })))
+  await sheet.locator('.builds').waitFor({ timeout: 3000 })
+  await sheet.getByRole('button', { name: '收集者' }).hover()
+  await sheet.getByText('收集者的效果').waitFor()
+  await sheet.screenshot({ path: path.join(shots, '21-便签-出装.png'), omitBackground: true })
+  const { bounds } = await note()
+  const [x, y] = [bounds.x + 45, bounds.y + 36]
+  mouse(['glide', x, y, 100], ['down'], ['wait', 60], ['glide', x + 200, y + 60, 300], ['wait', 60], ['up'], ['wait', 300])
+  const moved = (await note()).bounds
+  assert.ok(Math.abs(moved.x - bounds.x - 200) < 20 && Math.abs(moved.y - bounds.y - 60) < 20, JSON.stringify([bounds, moved]))
+  press(...await spotOf(sheet.getByRole('button', { name: '取下来' })))
+  await until('关得掉', async () => !(await note()), { timeout: 3000 })
+  await main(({ controller }) => { controller.crib.pin(true); controller.update({ noteAt: null }) })
+  await until('再钉上', async () => (await note())?.isVisible)
+})
+
+const game = openWindow(program)
 
 await step('认出在对局：躲到边上，不看屏幕', async () => {
   await until('认出来', () => main(({ controller }) => controller.match.isPlaying), { timeout: 40_000 })
@@ -80,6 +117,17 @@ await step('点便签、拖便签，键盘还是归游戏', async () => {
   assert.ok(Math.abs(moved.x - bounds.x - 500) < 20 && Math.abs(moved.y - bounds.y - 40) < 20, JSON.stringify([bounds, moved]))
   assert.deepEqual(await main(({ controller }) => controller.config.noteAt), { x: moved.x, y: moved.y })
   assert.equal(front(), GAME, '拖便签抢了键盘')
+})
+
+await step('对局里别的窗口也抢着置顶：便签一会儿就回到上面', async () => {
+  const cover = openWindow(powershell, '-Full')
+  await until('盖上来', () => front() === GAME, { timeout: 30_000 })
+  await pause(4500)
+  const sheet = await page('note')
+  press(...await spotOf(sheet.getByRole('button', { name: '11 级' })))
+  screenshot('21-便签在全屏窗口上面')
+  await sheet.locator('.steps [aria-pressed=true]', { hasText: '11 级' }).waitFor({ timeout: 3000 })
+  cover.kill()
 })
 
 await step('打完：她出来', async () => {

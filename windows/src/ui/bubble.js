@@ -39,7 +39,7 @@ function report(mode, node) {
 
 function renderSpeech() {
   const close = iconButton('close', t('关掉'), (event) => { event.stopPropagation(); send('bubble:close') })
-  const card = el('div', { class: 'card', role: 'button', onclick: () => send('bubble:tap') }, view.text, (view.opensDiary || view.goes) && el('span', { class: 'hint' }, view.goes ? `${t('点一下就去办')} ›` : t('翻开日记 ›')), close, el('span', { class: 'tail' }))
+  const card = el('div', { class: 'card glass', role: 'button', onclick: () => send('bubble:tap') }, view.text, (view.opensDiary || view.goes) && el('span', { class: 'hint' }, view.goes ? `${t('点一下就去办')} ›` : t('翻开日记 ›')), close, el('span', { class: 'tail' }))
   const speech = el('div', { class: 'speech', onpointerenter: () => send('bubble:hold', true), onpointerleave: () => send('bubble:hold', false) }, card)
   root.replaceChildren(speech)
   report('speech', speech)
@@ -143,7 +143,7 @@ function buildChat() {
     event.preventDefault()
     submit()
   })
-  const panel = el('section', { class: 'panel entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'tasks', role: 'status' }), el('div', { id: 'extra' }), el('div', { id: 'picker', role: 'listbox' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
+  const panel = el('section', { class: 'panel glass entering', id: 'chat', 'data-drop': t('松手，我看看') }, el('div', { id: 'top' }), el('div', { id: 'messages', 'aria-live': 'polite' }), el('footer', {}, el('div', { id: 'tasks', role: 'status' }), el('div', { id: 'extra' }), el('div', { id: 'picker', role: 'listbox' }), el('div', { class: 'box' }, iconButton('clip', t('选一个文件给她看'), () => send('file:choose'), { id: 'clip' }), input, el('button', { class: 'primary', id: 'go', onclick: () => (view.isReplying ? send('chat:stop') : submit()) }))))
   root.replaceChildren(panel)
   acceptDrops(panel)
 }
@@ -195,7 +195,7 @@ function renderCrib() {
   const isNew = !entered.startsWith('crib:')
   entered = key
   const [title, detail, buttons, ...body] = cribPanel(view.crib)
-  root.replaceChildren(el('section', { class: `panel${isNew ? ' entering' : ''}`, id: 'crib' },
+  root.replaceChildren(el('section', { class: `panel glass${isNew ? ' entering' : ''}`, id: 'crib' },
     el('header', {}, avatar(view.person, 34), el('div', { class: 'who' }, el('b', {}, title), el('small', {}, detail)), ...buttons, iconButton('chat', t('去聊天'), () => send('chat:open')), iconButton('close', t('收起'), () => send('bubble:close'))), ...body))
 }
 
@@ -210,7 +210,7 @@ function renderDiary() {
   page = Math.min(page, Math.max(0, entries.length - 1))
   const entry = entries[page]
   const turn = (step) => { page = Math.max(0, Math.min(entries.length - 1, page + step)); renderDiary() }
-  root.replaceChildren(el('section', { class: `panel${isNew ? ' entering' : ''}` },
+  root.replaceChildren(el('section', { class: `panel glass${isNew ? ' entering' : ''}` },
     header(entries.length ? t('写了 {count} 篇', { count: entries.length }) : t('还没开始写'), iconButton('folder', t('打开日记文件夹'), () => send('diary:folder')), iconButton('chat', t('去聊天'), () => send('chat:open')), iconButton('close', t('收起'), () => send('bubble:close'))),
     el('div', { class: 'diary' },
       el('article', { class: 'page', tabIndex: 0 }, ...(entry ? [el('h2', {}, entry.title), el('p', {}, entry.text)] : [el('p', {}, t('本子还是空的。每晚 22 点写今天的，那会儿电脑关着的话，下次开机补上。'))])),

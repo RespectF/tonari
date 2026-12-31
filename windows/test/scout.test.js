@@ -125,12 +125,17 @@ test('别的模式只问一次；认不出哪行是你，问几次就算了', as
   }
 })
 
-test('找不到客户端：靠看到对局来认；一时没连上不算散', async () => {
+test('找不到客户端：靠看到对局来认；有客户端的一时没连上不算散', async () => {
   const { seen, events, look } = staged()
   await look()
   assert.equal(seen.gameAsks, 0)
   seen.game = { isMayhem: true, champion: 'ahri' }
   await look(true)
+  await look()
+  assert.deepEqual(events.splice(0), ['ahri', '散了'])
+  seen.client = play
+  await look()
+  seen.client = null
   await look()
   await look()
   assert.deepEqual(events, ['ahri'])
