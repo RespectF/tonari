@@ -45,19 +45,19 @@ final class AttachmentDesk {
     func read(_ items: [DroppedItem]) {
         guard let item = items.first, !isBusy else { return }
         // 网络盘、没下载完的云端文件可能一直读不回来
-        start(tooLate: "读了半天还没读完，先复制到本机再给我", tip: items.count > 1 ? { .tip("一次只能看一个，先看「\($0.label)」") } : nil) {
+        start(tooLate: L("读了半天还没读完，先复制到本机再给我"), tip: items.count > 1 ? { .tip(L("一次只能看一个，先看「{name}」", ["name": $0.label])) } : nil) {
             try await Task.detached(priority: .userInitiated) { try FileReader.read(item) }.value
         }
     }
 
     func capture(_ scope: PeekScope, app: FrontApp?) {
         guard !isBusy else { return }
-        start(tooLate: "系统一直没把截图给我，再点一次试试") { [peeker] in try await peeker.peek(scope, app: app) }
+        start(tooLate: L("系统一直没把截图给我，再点一次试试")) { [peeker] in try await peeker.peek(scope, app: app) }
     }
 
     static func choose(for name: String, then use: @escaping @MainActor (URL) -> Void) {
         let panel = NSOpenPanel()
-        panel.message = "选一个给\(name)看的文件，发送前你能先预览"
+        panel.message = L("选一个给{name}看的文件，发送前你能先预览", ["name": name])
         panel.allowsMultipleSelection = false
         NSApp.activate()
         panel.begin { answer in

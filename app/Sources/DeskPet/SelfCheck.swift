@@ -14,7 +14,7 @@ enum SelfCheck {
             // 会写数据的都要用临时目录，免得动到真的聊天和记忆
             if arguments[flag] != "--read", ProcessInfo.processInfo.environment["DESKPET_HOME"] == nil { fail("先用 DESKPET_HOME 指定一个临时目录") }
             switch (arguments[flag], rest.first) {
-            case let ("--snapshot", folder?): Snapshot.run(to: URL(fileURLWithPath: folder))
+            case let ("--snapshot", folder?): Snapshot.run(to: URL(fileURLWithPath: folder), language: rest.dropFirst().first ?? Language.zhHans.rawValue)
             case ("--say", _?): converse(rest)
             case ("--write-diary", _): writeDiary()
             case let ("--add-character", image?): addCharacter(image: image)

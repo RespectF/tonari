@@ -18,6 +18,9 @@ final class PetController {
     private(set) var summary = WorkSummary.empty
     private(set) var config = PetConfig()
     private(set) var packs: [CharacterPack] = []
+    /// 界面和她说话用的语言；窗口照它重画
+    private(set) var language = Language.zhHans
+    @ObservationIgnored var onLanguageChanged: (() -> Void)?
     /// 现在这个角色的设定，已经合上用户的改动
     private(set) var sheet = CharacterSheet(name: "小克")
     private(set) var look = PetLook(mood: .idle, pose: .stand)
@@ -36,7 +39,7 @@ final class PetController {
     /// 换人、换衣服后要换立绘
     @ObservationIgnored var onLookChanged: ((CharacterPack, Outfit?) -> Void)?
     @ObservationIgnored var onFestival: ((Festival) -> Void)?
-    @ObservationIgnored private let wardrobe = Wardrobe()
+    @ObservationIgnored let wardrobe = Wardrobe()
     /// 刚才主动问过什么，下一句话顺便告诉她
     @ObservationIgnored private var askedNews: String?
     /// 眼下这段对话里有没有你给的文件或截图
@@ -48,6 +51,7 @@ final class PetController {
     /// 正在赌气；单独记一份，聊天窗里那行小字才会跟着变
     private(set) var isSulky = false
     @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored var onOpenGuide: (() -> Void)?
     @ObservationIgnored private var engine: any ChatBackend
     @ObservationIgnored private var lines = PetLines()
     @ObservationIgnored private let tools: ToolHost
@@ -100,7 +104,7 @@ final class PetController {
         }
         desk.onNotice = { [weak self] in self?.notice = $0 }
         care.onAsk = { [weak self] in self?.askAbout($0) }
-        memory.onTidied = { [weak self] in self?.remember(note: "📒 整理了小本子：\($0)。在设置里能看能改") }
+        memory.onTidied = { [weak self] in self?.remember(note: "📒 " + L("整理了小本子：{news}。在设置里能看能改", ["news": $0])) }
     }
 
     // MARK: 启停
@@ -108,7 +112,7 @@ final class PetController {
     /// 之前要先 `loadConfig()`，窗口才知道该画谁。
     func start() {
         try? FileManager.default.removeItem(at: paths.quitFlag)
-        if isFirstRun { updateConfig { _ in } }
+        if isFirstRun { updateConfig { $0.guided = false } }
         loadTimers()
         diary.load()
         memory.load()
@@ -120,7 +124,8 @@ final class PetController {
         timer.tolerance = 0.03
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        if history.messages.isEmpty, case .hidden = bubble { speak(lines.greeting(name: sheet.name)) }
+        // 引导窗里她自己会打招呼
+        if config.guided, history.messages.isEmpty, case .hidden = bubble { speak(lines.greeting(name: sheet.name)) }
     }
 
     func stop() {
@@ -130,13 +135,6 @@ final class PetController {
         memory.stop()
         care.stop()
         toolSocket?.shutdown()
-    }
-
-    func quitByUser() {
-        if !FileManager.default.createFile(atPath: paths.quitFlag.path, contents: nil) {
-            Log.note("退出标记写入失败，下次开会话可能会自动出现")
-        }
-        NSApp.terminate(nil)
     }
 
     // MARK: 每帧
@@ -257,6 +255,9 @@ final class PetController {
 
     private static let speechGrace: Double = 6
 
+    /// 引导走完，她在桌面上接一句。
+    func say(_ text: String) { speak(text) }
+
     /// 正在聊天或翻日记时不打断，工作情况在聊天窗顶部能看到。
     private func speak(_ text: String, hostApp: String? = nil, opensDiary: Bool = false, seconds: Double = 10) {
         guard !bubble.isWindow else { return }
@@ -312,12 +313,6 @@ final class PetController {
         diary.reloadEntries()
         diary.markRead()
         bubble = .diary
-    }
-
-    func revealDiary() {
-        let folder = paths.diary(of: config.character)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        NSWorkspace.shared.open(folder)
     }
 
     /// 你在电脑前、没开着别的气泡，也没让她安静：这时候她才主动开口。
@@ -416,12 +411,6 @@ final class PetController {
         changeClothes(now: clock())
     }
 
-    var avatar: CGImage? { wardrobe.avatar }
-    var outfit: Outfit? { wardrobe.outfit }
-    var closet: [Outfit] { wardrobe.closet }
-    var outfitChoice: OutfitChoice { wardrobe.choice(config.outfit) }
-    func refreshCloset() { wardrobe.refresh(pack) }
-
     private func changeClothes(now: Date) {
         guard !isDragged, let pack, wardrobe.change(pack, sheet: sheet, choice: config.outfit, now: now) else { return }
         onLookChanged?(pack, outfit)
@@ -443,7 +432,7 @@ final class PetController {
         guard !items.isEmpty else { return }
         if bubble != .chat { openChat() }
         guard !desk.isBusy, !isReplying else {
-            notice = .tip("等这句说完再给我看")
+            notice = .tip(L("等这句说完再给我看"))
             return
         }
         notice = nil
@@ -457,7 +446,7 @@ final class PetController {
     /// 记住最近在用的 App；桌宠自己弹确认框时不算。
     private func updateFrontApp() {
         guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        frontApp = FrontApp(pid: app.processIdentifier, name: app.localizedName ?? "未知 App")
+        frontApp = FrontApp(pid: app.processIdentifier, name: app.localizedName ?? L("未知 App"))
     }
 
     /// 只由聊天窗里的按钮调用。拍好先放在输入框上方，你点发送才会传出去。
@@ -479,7 +468,7 @@ final class PetController {
             toolSocket = try ToolSocket(path: paths.toolSocket.path, session: { await host.session }) { await host.respond(to: $0, session: $1) }
         } catch {
             Log.note("工具通道打开失败：\(error.localizedDescription)")
-            speak("我的工具箱打不开，这次只能陪你聊天")
+            speak(L("我的工具箱打不开，这次只能陪你聊天"))
         }
     }
 
@@ -514,7 +503,7 @@ final class PetController {
     private func loadTimers() {
         do { try errands.load() } catch {
             Log.note("提醒读取失败：\(error)")
-            speak("之前让我记的提醒读不出来了，麻烦再说一遍")
+            speak(L("之前让我记的提醒读不出来了，麻烦再说一遍"))
         }
     }
 
@@ -532,15 +521,6 @@ final class PetController {
 
     // MARK: 聊天
 
-    private var workLine: String { summary.line(coder: sheet.coder) }
-
-    /// 聊天窗里名字下面那行小字
-    var statusLine: String {
-        if isReplying { return activity ?? (ask != nil ? "等你点头" : draft.isEmpty ? "正在想……" : "正在说……") }
-        if isSulky { return "还在赌气，哄哄她" }
-        return summary.news ?? "在旁边陪着你"
-    }
-
     /// 后端开始一段新对话时才会来要提示词，之前看过的文件它已经没有了。
     /// 不过她复述过的内容还在聊天记录里，会跟着提示词带进去，那就还算有外来内容。
     private func startConversation(history: ChatHistory) -> String {
@@ -548,16 +528,11 @@ final class PetController {
         return systemPrompt(history: history)
     }
 
-    private func systemPrompt(history: ChatHistory) -> String {
-        PromptBuilder.systemPrompt(sheet, tools: config.tools, history: history, memories: config.memory ? memory.book.lines : [],
-                                   followUps: config.care ? care.book.lines : nil, diary: diary.latest, me: config.me)
-    }
-
     func send(_ raw: String) {
         let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let shot = desk.peek
         guard !typed.isEmpty || shot != nil, !isReplying, !desk.isBusy else { return }
-        let question = typed.isEmpty ? "你看看这个" : typed
+        let question = typed.isEmpty ? L("你看看这个") : typed
         let text = shot.map { $0.scope == nil ? SharedFile.note($0.label, text: question) : PromptBuilder.peekNote($0.label, text: question) } ?? question
         let (earlier, said) = (history, ChatMessage(role: .user, text: text))
         notice = nil
@@ -568,7 +543,7 @@ final class PetController {
             let now = clock()
             let isForgiving = Temper.isApology(typed) && soothe(byApology: true) == .forgiven
             let feeling = isForgiving ? "你刚才在赌气，对方这句道歉让你消气了" : temper.line(at: now)
-            let message = PromptBuilder.userMessage(text, now: now, work: workLine, focus: focus.line(at: now), feeling: feeling, news: [wardrobe.news, askedNews].compactMap { $0 })
+            let message = PromptBuilder.userMessage(text, now: now, work: summary.line(coder: sheet.coder), focus: focus.line(at: now), feeling: feeling, news: [wardrobe.news, askedNews].compactMap { $0 })
             try engine.send(shot?.text.map { SharedFile.message(message, content: $0) } ?? message, jpeg: shot?.jpeg) { startConversation(history: earlier) }
             // 没发出去就留着，不用重新拖一遍
             desk.put(nil)
@@ -588,8 +563,8 @@ final class PetController {
         // 她可能已经定好提醒、写完备忘录了，原样再来一遍会重复
         let hasActed = attempt?.hasActed == true
         if hasActed { attempt = nil }
-        notice = ChatNotice(text: hasActed ? "\(reason)\n刚才那件事可能已经办了，先看一眼再决定要不要重说。" : reason, actions: wayOut)
-        if bubble != .chat { speak("刚才那句没接上，点开看看") }
+        notice = ChatNotice(text: hasActed ? reason + "\n" + L("刚才那件事可能已经办了，先看一眼再决定要不要重说。") : reason, actions: wayOut)
+        if bubble != .chat { speak(L("刚才那句没接上，点开看看")) }
     }
 
     /// 把刚才没成的那句原样再发一次，聊天里不留两遍。
@@ -652,7 +627,7 @@ final class PetController {
             let backup = historyFile.deletingLastPathComponent().appending(path: "chat-history.broken-\(Int(clock().timeIntervalSince1970)).json")
             try? FileManager.default.moveItem(at: historyFile, to: backup)
             history = ChatHistory()
-            speak("以前的聊天记录读不出来了，咱们重新认识一下")
+            speak(L("以前的聊天记录读不出来了，咱们重新认识一下"))
         }
     }
 
@@ -669,7 +644,7 @@ final class PetController {
     private func replaceHistory(_ next: ChatHistory) {
         history = next
         do { try next.save(to: historyFile) } catch {
-            notice = ChatNotice(text: "聊天记录没存上：\(error.localizedDescription)")
+            notice = ChatNotice(text: L("聊天记录没存上：{reason}", ["reason": error.localizedDescription]))
         }
     }
 
@@ -685,11 +660,20 @@ final class PetController {
             let backup = paths.config.deletingLastPathComponent().appending(path: "config.broken-\(Int(clock().timeIntervalSince1970)).json")
             try? FileManager.default.moveItem(at: paths.config, to: backup)
             try? config.save(to: paths.config)
-            speak("设置文件格式不对，我先按默认的来。原来那份改名叫 \(backup.lastPathComponent)")
+            speak(L("设置文件格式不对，我先按默认的来。原来那份改名叫 {file}", ["file": backup.lastPathComponent]))
         }
+        useLanguage(config.language)
         packs = PetArt.characters(custom: paths.characters)
         config = config.tidied(for: packs)
         enterCharacter()
+    }
+
+    /// 换语言：先换文字表，窗口和菜单再照着重画。
+    func useLanguage(_ choice: String) {
+        let next = LanguageTables.use(choice)
+        guard next != language else { return }
+        language = next
+        onLanguageChanged?()
     }
 
     /// 删了自己加的形象后，换人菜单里也去掉。
@@ -700,7 +684,7 @@ final class PetController {
         guard sheet.brain.kind == .api else { return }
         let wasReplying = isReplying
         cutOff()
-        if wasReplying { fail("密钥换了，刚才那句没说完") }
+        if wasReplying { fail(L("密钥换了，刚才那句没说完")) }
     }
 
     var pack: CharacterPack? { packs.first { $0.id == config.character } ?? packs.first }
@@ -735,16 +719,20 @@ final class PetController {
         onLookChanged?(pack, outfit)
     }
 
-    /// 换人、改设定都走这里；没动到桌面上这位的，不打断她说话。
+    /// 换人、改设定、换语言都走这里；没动到桌面上这位的，不打断她说话。
     func apply(_ next: PetConfig) throws {
         let (tidy, before) = (next.tidied(for: packs), config)
         try tidy.save(to: paths.config)
-        let isNewPerson = tidy.character != before.character
-        let isChanged = isNewPerson || tidy.changes[tidy.character] != before.changes[tidy.character] || tidy.tools != before.tools || tidy.me != before.me
+        let isNewPerson = tidy.character != before.character, isNewLanguage = Language.resolve(tidy.language) != language
+        let isChanged = isNewPerson || isNewLanguage || tidy.changes[tidy.character] != before.changes[tidy.character] || tidy.tools != before.tools || tidy.me != before.me
         // 半句话要记在原来这位的聊天里，得赶在换人之前
         let wasReplying = isReplying
         if isChanged { cutOff() }
         config = tidy
+        if isNewLanguage {
+            useLanguage(tidy.language)
+            if case .speech = bubble { bubble = .hidden }
+        }
         reloadPacks()
         guard isChanged else {
             // 图片文件夹里可能加了新图
@@ -753,14 +741,14 @@ final class PetController {
         }
         if isNewPerson { bubble = .hidden }
         enterCharacter(isSamePerson: !isNewPerson)
-        if isNewPerson { speak(lines.greeting(name: sheet.name)) } else if wasReplying { fail("设置改了，刚才那句没说完") }
+        if isNewPerson { speak(lines.greeting(name: sheet.name)) } else if wasReplying { fail(L("设置改了，刚才那句没说完")) }
     }
 
     func switchTo(_ id: String) {
         guard id != config.character else { return }
         var next = config
         next.character = id
-        do { try apply(next) } catch { speak("没换成，设置存不上：\(error.localizedDescription)") }
+        do { try apply(next) } catch { speak(L("没换成，设置存不上：{reason}", ["reason": error.localizedDescription])) }
     }
 
     /// 先重读文件再改，避免覆盖用户手动编辑的内容；文件坏了就不写。
@@ -769,11 +757,11 @@ final class PetController {
             var next = try PetConfig.load(from: paths.config) ?? config
             change(&next)
             // 你手动改过文件里的角色或设定，要整个换过去，不能只换名字
-            guard next.character == config.character, next.tidied(for: packs).changes == config.changes, next.tools == config.tools, next.me == config.me else { return try apply(next) }
+            guard next.character == config.character, next.tidied(for: packs).changes == config.changes, next.tools == config.tools, next.me == config.me, next.language == config.language else { return try apply(next) }
             try next.save(to: paths.config)
             config = next
         } catch {
-            speak("设置没存上，先检查一下设置文件的格式")
+            speak(L("设置没存上，先检查一下设置文件的格式"))
         }
     }
 

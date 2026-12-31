@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 in_plugin="$(plutil -extract version raw "$root/.claude-plugin/plugin.json")"
-[ "$in_plugin" = "$APP_VERSION" ] || { echo "版本号对不上：plugin.json 是 $in_plugin，bundle.sh 是 $APP_VERSION" >&2; exit 1; }
+[ "$in_plugin" = "$APP_VERSION" ] || { echo "版本号对不上：plugin.json 是 ${in_plugin}，bundle.sh 是 $APP_VERSION" >&2; exit 1; }
 
 echo "编译（苹果芯片 + Intel）……"
 swift build -c release --arch arm64 --arch x86_64 --package-path "$root/app" --scratch-path "$work/build" --product DeskPet >"$work/build.log" 2>&1 \

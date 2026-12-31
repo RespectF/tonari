@@ -12,22 +12,22 @@ final class PetMenu: NSObject {
         controller.refreshCloset()
         let menu = NSMenu()
         if let festival = Festival.on(controller.clock()) {
-            menu.addItem(item("再过一次\(festival.name)", "party.popper", #selector(replayFestival)))
+            menu.addItem(item(L("再过一次{festival}", ["festival": festival.name]), "party.popper", #selector(replayFestival)))
             menu.addItem(.separator())
         }
-        menu.addItem(item("聊天", "bubble.left.and.text.bubble.right", #selector(openChat)))
-        menu.addItem(item("给她看一个文件…", "paperclip", #selector(chooseFile)))
-        menu.addItem(item(controller.diary.hasUnread ? "看她的日记（有新的一篇）" : "看她的日记", "book.closed", #selector(openDiary)))
+        menu.addItem(item(L("聊天"), "bubble.left.and.text.bubble.right", #selector(openChat)))
+        menu.addItem(item(L("给她看一个文件…"), "paperclip", #selector(chooseFile)))
+        menu.addItem(item(controller.diary.hasUnread ? L("看她的日记（有新的一篇）") : L("看她的日记"), "book.closed", #selector(openDiary)))
         menu.addItem(.separator())
-        menu.addItem(submenu("换人", "person.2", makePeopleMenu()))
-        if !controller.closet.isEmpty { menu.addItem(submenu("换装", "tshirt", makeClosetMenu())) }
-        menu.addItem(submenu("大小", "arrow.up.left.and.arrow.down.right", makeSizeMenu()))
+        menu.addItem(submenu(L("换人"), "person.2", makePeopleMenu()))
+        if !controller.closet.isEmpty { menu.addItem(submenu(L("换装"), "tshirt", makeClosetMenu())) }
+        menu.addItem(submenu(L("大小"), "arrow.up.left.and.arrow.down.right", makeSizeMenu()))
         menu.addItem(.separator())
-        menu.addItem(item("安静一会儿（不主动说话）", "moon.zzz", #selector(toggleQuiet), isOn: controller.config.quiet))
-        menu.addItem(item("没事时躲到屏幕边上", "rectangle.righthalf.inset.filled.arrow.right", #selector(toggleHide), isOn: controller.config.autoHide))
+        menu.addItem(item(L("安静一会儿（不主动说话）"), "moon.zzz", #selector(toggleQuiet), isOn: controller.config.quiet))
+        menu.addItem(item(L("没事时躲到屏幕边上"), "rectangle.righthalf.inset.filled.arrow.right", #selector(toggleHide), isOn: controller.config.autoHide))
         menu.addItem(.separator())
-        menu.addItem(item("设置…", "gearshape", #selector(openSettings)))
-        menu.addItem(item("退出邻桌", "power", #selector(quit)))
+        menu.addItem(item(L("设置…"), "gearshape", #selector(openSettings)))
+        menu.addItem(item(L("退出邻桌"), "power", #selector(quit)))
         return menu
     }
 
@@ -39,7 +39,7 @@ final class PetMenu: NSObject {
             menu.addItem(entry)
         }
         menu.addItem(.separator())
-        menu.addItem(item("用自己的图…", nil, #selector(openSettings)))
+        menu.addItem(item(L("用自己的图…"), nil, #selector(openSettings)))
         return menu
     }
 
@@ -52,8 +52,8 @@ final class PetMenu: NSObject {
             return entry
         }
         let menu = NSMenu()
-        menu.addItem(entry("自动（跟着节日、早晚和季节）", .auto))
-        menu.addItem(entry("平时那身", .usual))
+        menu.addItem(entry(L("自动（跟着节日、早晚和季节）"), .auto))
+        menu.addItem(entry(L("平时那身"), .usual))
         menu.addItem(.separator())
         controller.closet.forEach { menu.addItem(entry($0.title, .fixed($0))) }
         return menu

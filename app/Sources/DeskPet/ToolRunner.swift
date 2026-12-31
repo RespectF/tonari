@@ -111,40 +111,8 @@ final class ToolRunner: ToolRunning {
         return result.output
     }
 
-    private struct Output: Sendable {
-        let status: Int32
-        let output: String
-        let errors: String
-    }
-
-    private static func launch(_ path: String, _ arguments: [String], timeout: Double) async throws -> Output {
-        let process = Process()
-        let (out, err) = (Pipe(), Pipe())
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = out
-        process.standardError = err
-        try process.run()
-        let watchdog = Task {
-            try await Task.sleep(for: .seconds(timeout))
-            process.terminate()
-        }
-        defer { watchdog.cancel() }
-        async let output = read(out)
-        async let errors = read(err)
-        let texts = await (output, errors)
-        process.waitUntilExit()
-        guard process.terminationReason == .exit else { throw ToolError("等太久了，没做完") }
-        return Output(status: process.terminationStatus, output: texts.0, errors: String(texts.1.trimmingCharacters(in: .whitespacesAndNewlines).suffix(200)))
-    }
-
-    private nonisolated static func read(_ pipe: Pipe) async -> String {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
-            }
-        }
+    private static func launch(_ path: String, _ arguments: [String], timeout: Double) async throws -> Command.Output {
+        do { return try await Command.run(path, arguments, timeout: timeout) } catch is Command.TimedOut { throw ToolError("等太久了，没做完") }
     }
 }
 

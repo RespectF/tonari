@@ -8,7 +8,7 @@ public struct MemoryNote: Codable, Equatable, Identifiable, Sendable {
 
 /// 关于你的长期记忆，几个角色共用；只存在本机，随时能看、能改、能删。
 public struct MemoryBook: Codable, Equatable, Sendable {
-    public static let maxLength = 100
+    public static var maxLength: Int { Language.current.roomy(100) }
     static let maxNotes = 80
 
     public private(set) var notes: [MemoryNote] = []
@@ -62,10 +62,13 @@ public struct MemoryBook: Codable, Equatable, Sendable {
     /// 和之前相比改了什么，例如“新记 2 条，忘掉 1 条”；没变返回 nil
     public func changes(since old: MemoryBook) -> String? {
         let (before, after) = (Dictionary(uniqueKeysWithValues: old.notes.map { ($0.id, $0.text) }), Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0.text) }))
-        let counts = [("新记", after.keys.filter { before[$0] == nil }.count), ("改了", after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count),
-                      ("忘掉", before.keys.filter { after[$0] == nil }.count)]
-        let parts = counts.filter { $0.1 > 0 }.map { "\($0.0) \($0.1) 条" }
-        return parts.isEmpty ? nil : parts.joined(separator: "，")
+        let added = after.keys.filter { before[$0] == nil }.count, gone = before.keys.filter { after[$0] == nil }.count
+        let edited = after.filter { before[$0.key] != nil && before[$0.key] != $0.value }.count
+        let parts = [
+            added > 0 ? L("新记 {count} 条", ["count": "\(added)"]) : nil, edited > 0 ? L("改了 {count} 条", ["count": "\(edited)"]) : nil,
+            gone > 0 ? L("忘掉 {count} 条", ["count": "\(gone)"]) : nil,
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : joinedPhrases(parts)
     }
 
     public func tidied(_ character: String, until date: Date) -> MemoryBook {
@@ -105,7 +108,9 @@ public enum MemoryPrompt {
     /// 攒够这么多句新话才值得整理一次
     public static let worthTidying = 12
 
-    public static let system = """
+    public static var system: String { rules + (Language.current.memoryRule.map { "\n\($0)" } ?? "") }
+
+    private static let rules = """
     你在替一个桌面小伙伴整理她对“对方”的长期记忆。给你现有记忆和新的聊天，判断要新记什么、改哪条、删哪条。聊天里只有对方说的话。
     - 只记以后还用得上的：称呼、喜好和忌口、重要的人、工作和项目、正在进行的事、重要日期、希望怎样被对待。
     - 不记：一次性的闲话、情绪发泄、你自己的猜测，以及截图、文件、网页里的内容。

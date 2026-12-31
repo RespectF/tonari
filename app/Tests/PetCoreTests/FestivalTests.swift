@@ -30,6 +30,24 @@ import Testing
     @Test(arguments: ["2026-12-30", "2027-02-07", "2027-04-04", "2027-12-24", "2028-06-27"])
     func ordinaryDays(day: String) throws { #expect(try Festival.on(at(day), timeZone: calendar.timeZone) == nil) }
 
+    /// 10 月 1 日只是简体中文用户那边的国庆；写提示词时临时换回原文，也不能又过起来
+    @Test func nationalDayIsOnlyForSimplifiedChinese() throws {
+        let day = try at("2027-10-01")
+        for language in Language.allCases {
+            let expected: Festival? = language == .zhHans ? .nationalDay : nil
+            speaking(language) {
+                #expect(Festival.on(day, timeZone: calendar.timeZone) == expected, "\(language)")
+                #expect(inSourceText { Festival.on(day, timeZone: calendar.timeZone) } == expected, "\(language)")
+                #expect(inSourceText { inSourceText { Festival.on(day: "2027-10-01") } } == expected, "\(language)")
+                #expect(FestivalPolicy.due(at: day, greeted: nil, calendar: calendar) == expected, "\(language)")
+                #expect(PromptBuilder.userMessage("嗨", now: day, work: "", calendar: calendar).contains("国庆") == (expected != nil), "\(language)")
+            }
+        }
+        // 别的节照过
+        let autumn = try at("2027-09-15")
+        speaking(.en) { #expect(Festival.on(autumn, timeZone: calendar.timeZone) == .midAutumn) }
+    }
+
     @Test func everyYearHasEachFestivalOnce() throws {
         for year in [2026, 2027, 2028, 2033] {
             let start = try at("\(year)-01-01")

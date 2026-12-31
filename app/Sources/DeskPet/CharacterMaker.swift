@@ -12,18 +12,18 @@ enum CharacterMaker {
     }
 
     static func create(name: String, image file: URL, brain: BrainConfig, in root: URL) throws -> String {
-        guard let original = PetArt.image(at: file) else { throw Failure("这张图读不出来，换一张 PNG 或 JPG 试试") }
+        guard let original = PetArt.image(at: file) else { throw Failure(L("这张图读不出来，换一张 PNG 或 JPG 试试")) }
         let figure = try hasClearCorners(original) ? original : cutOut(original)
-        guard let trimmed = trim(figure) else { throw Failure("图里没找到人物，换一张背景干净点的试试") }
+        guard let trimmed = trim(figure) else { throw Failure(L("图里没找到人物，换一张背景干净点的试试")) }
         let id = "my-" + UUID().uuidString.lowercased().prefix(8)
         let folder = root.appending(path: id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard let target = CGImageDestinationCreateWithURL(folder.appending(path: "stand.png") as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-            throw Failure("新形象存不下来")
+            throw Failure(L("新形象存不下来"))
         }
         CGImageDestinationAddImage(target, trimmed, nil)
-        guard CGImageDestinationFinalize(target) else { throw Failure("新形象存不下来") }
-        try CharacterStore.save(CharacterSheet(name: name, tagline: "你自己的形象", persona: "温和、好奇，说话自然，像认识很久的朋友。", brain: brain), in: folder)
+        guard CGImageDestinationFinalize(target) else { throw Failure(L("新形象存不下来")) }
+        try CharacterStore.save(CharacterSheet(name: name, tagline: L("你自己的形象"), persona: L("温和、好奇，说话自然，像认识很久的朋友。"), brain: brain), in: folder)
         return id
     }
 
@@ -31,10 +31,10 @@ enum CharacterMaker {
         let handler = VNImageRequestHandler(cgImage: image)
         let request = VNGenerateForegroundInstanceMaskRequest()
         try handler.perform([request])
-        guard let result = request.results?.first else { throw Failure("图里没找到人物，换一张背景干净点的试试") }
+        guard let result = request.results?.first else { throw Failure(L("图里没找到人物，换一张背景干净点的试试")) }
         let buffer = try result.generateMaskedImage(ofInstances: result.allInstances, from: handler, croppedToInstancesExtent: true)
         let picture = CIImage(cvPixelBuffer: buffer)
-        guard let cut = CIContext().createCGImage(picture, from: picture.extent) else { throw Failure("抠图没成功，换一张试试") }
+        guard let cut = CIContext().createCGImage(picture, from: picture.extent) else { throw Failure(L("抠图没成功，换一张试试")) }
         return cut
     }
 

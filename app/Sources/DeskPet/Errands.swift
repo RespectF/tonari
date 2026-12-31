@@ -34,12 +34,12 @@ final class Errands {
     /// 看过文件或截图后，里面可能藏着骗她的话：会留下来或删掉东西的事都先问你。
     func question(for call: ToolCall) -> ToolQuestion? {
         switch call {
-        case let .remember(text): ToolQuestion(title: "记住一件事", detail: text)
-        case let .forget(id): ToolQuestion(title: "忘掉一件事", detail: memory.book.notes.first { $0.id == id }?.text ?? "编号 \(id)")
-        case let .followUp(about, day, hour): ToolQuestion(title: "记下来，到时候问你", detail: "\(about)\n\(day) \(hour) 点后")
-        case let .dropFollowUp(id): ToolQuestion(title: "不再惦记一件事", detail: care.book.items.first { $0.id == id }?.about ?? "编号 \(id)")
-        case let .setTimer(minutes, text): ToolQuestion(title: "定一个提醒", detail: "\(ToolCall.spoken(minutes: minutes))后：\(text)")
-        case let .cancelTimer(id): ToolQuestion(title: "取消一个提醒", detail: timers.timers.first { $0.id == id }?.text ?? "编号 \(id)")
+        case let .remember(text): ToolQuestion(title: L("记住一件事"), detail: text)
+        case let .forget(id): ToolQuestion(title: L("忘掉一件事"), detail: memory.book.notes.first { $0.id == id }?.text ?? L("编号 {id}", ["id": "\(id)"]))
+        case let .followUp(about, day, hour): ToolQuestion(title: L("记下来，到时候问你"), detail: "\(about)\n\(FollowUp.after(day, hour: hour))")
+        case let .dropFollowUp(id): ToolQuestion(title: L("不再惦记一件事"), detail: care.book.items.first { $0.id == id }?.about ?? L("编号 {id}", ["id": "\(id)"]))
+        case let .setTimer(minutes, text): ToolQuestion(title: L("定一个提醒"), detail: L("{time}后：{text}", ["time": ToolCall.spoken(minutes: minutes), "text": text]))
+        case let .cancelTimer(id): ToolQuestion(title: L("取消一个提醒"), detail: timers.timers.first { $0.id == id }?.text ?? L("编号 {id}", ["id": "\(id)"]))
         default: nil
         }
     }
@@ -56,17 +56,17 @@ final class Errands {
         case let .forget(id):
             guard let note = memory.book.notes.first(where: { $0.id == id }) else { throw ToolError("没有编号 \(id) 的记忆") }
             try memory.change { $0.removing(id) }
-            onNote?("📒 已忘掉：\(note.text)")
+            onNote?("📒 " + L("已忘掉：{text}", ["text": note.text]))
             return "忘掉了"
         case let .followUp(about, day, hour):
             guard config.care else { throw ToolError("对方关掉了「惦记我提过的事」") }
             let item = try care.add(about, day: day, hour: hour, now: now)
-            onNote?("📌 会惦记着：\(about)，\(item.when())问你")
-            return "记下了，编号 \(item.id)，\(item.when())你会主动问"
+            onNote?("📌 " + L("会惦记着：{about}，{when}问你", ["about": about, "when": item.when()]))
+            return "记下了，编号 \(item.id)，\(inSourceText { item.when() })你会主动问"
         case let .dropFollowUp(id):
             guard let item = care.book.items.first(where: { $0.id == id }) else { throw ToolError("惦记清单里没有编号 \(id)") }
             try care.remove(id)
-            onNote?("📌 不惦记了：\(item.about)")
+            onNote?("📌 " + L("不惦记了：{about}", ["about": item.about]))
             return "去掉了"
         default: return nil
         }
@@ -76,8 +76,8 @@ final class Errands {
         let step = try timers.adding(text, minutes: minutes, now: now)
         try step.book.save(to: paths.timers)
         timers = step.book
-        let time = step.timer.dueAt.formatted(date: .omitted, time: .shortened)
-        onNote?("⏰ \(time) 提醒：\(text)")
+        let time = LocalDate.time(step.timer.dueAt)
+        onNote?("⏰ " + L("{time} 提醒：{text}", ["time": time, "text": text]))
         return "记下了，编号 \(step.timer.id)，\(time) 提醒"
     }
 
@@ -86,7 +86,7 @@ final class Errands {
         let next = try timers.cancelling(id)
         try next.save(to: paths.timers)
         timers = next
-        onNote?("⏰ 已取消提醒：\(text)")
+        onNote?("⏰ " + L("已取消提醒：{text}", ["text": text]))
         return "已取消"
     }
 
@@ -94,7 +94,7 @@ final class Errands {
         let before = memory.book
         try memory.change { $0.adding(text, at: now) }
         guard memory.book != before else { return "这件事已经记着了" }
-        onNote?("📒 已记住：\(text)")
+        onNote?("📒 " + L("已记住：{text}", ["text": text]))
         return "记下了"
     }
 }

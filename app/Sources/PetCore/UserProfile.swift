@@ -31,9 +31,9 @@ public struct UserProfile: Codable, Equatable, Sendable {
 
     /// 输入框里的年龄；空着就是不说。`30 岁`、全角数字也认。
     public static func age(from text: String) throws -> Int? {
-        let plain = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text).replacingOccurrences(of: "岁", with: "").trimmingCharacters(in: .whitespaces)
+        let plain = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text).replacing(/岁|歲|歳|才/, with: "").trimmingCharacters(in: .whitespaces)
         guard !plain.isEmpty else { return nil }
-        guard let age = Int(plain), ages.contains(age) else { throw ToolError("年龄填 \(ages.lowerBound) 到 \(ages.upperBound) 的整数，不想说就空着") }
+        guard let age = Int(plain), ages.contains(age) else { throw ToolError(L("年龄填 1 到 120 的整数，不想说就空着")) }
         return age
     }
 

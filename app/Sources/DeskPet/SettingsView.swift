@@ -7,10 +7,19 @@ struct SettingsView: View {
     @State var model: SettingsModel
     @State private var tab = Tab.character
 
-    enum Tab: String, CaseIterable, Identifiable {
-        case character = "角色和模型", me = "关于我", memory = "长期记忆", habits = "日常", work = "工作提醒"
+    enum Tab: CaseIterable, Identifiable {
+        case character, me, memory, habits, work
 
-        var id: String { rawValue }
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .character: L("角色和模型")
+            case .me: L("关于我")
+            case .memory: L("长期记忆")
+            case .habits: L("日常")
+            case .work: L("工作提醒")
+            }
+        }
         var symbol: String {
             switch self {
             case .character: "person.crop.circle"
@@ -45,8 +54,9 @@ struct SettingsView: View {
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .background { Paper() }
-        // 换了人，主色跟着变，整页重画
-        .id(model.controller.config.character)
+        // 换了人，主色跟着变；换了语言，字都要变。整页重画
+        .id("\(model.controller.config.character) \(model.controller.language.rawValue)")
+        .onChange(of: model.controller.language) { model.languageChanged() }
         .frame(width: Self.windowSize.width, height: Self.windowSize.height)
     }
 
@@ -56,7 +66,7 @@ struct SettingsView: View {
                 Avatar(image: model.controller.avatar, side: 42)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.controller.sheet.name).font(Theme.font(14, .bold)).lineLimit(1)
-                    Text("现在在桌面上").font(Theme.font(11)).foregroundStyle(Theme.faint)
+                    Text(L("现在在桌面上")).font(Theme.font(11)).foregroundStyle(Theme.faint)
                 }
             }
             .padding(.leading, 6)
@@ -66,7 +76,7 @@ struct SettingsView: View {
                 model.dismissNotice()
             } }
             Spacer()
-            Text("邻桌 " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(Theme.font(11)).foregroundStyle(Theme.faint).padding(.leading, 10)
+            Text(L("邻桌") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(Theme.font(11)).foregroundStyle(Theme.faint).padding(.leading, 10)
         }
         // 上面留给红黄绿三个按钮
         .padding(.top, 50)
@@ -87,7 +97,7 @@ private struct SidebarRow: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 Image(systemName: item.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(isSelected ? Theme.deep : Theme.faint).frame(width: 18)
-                Text(item.rawValue).font(Theme.font(13, isSelected ? .bold : .medium))
+                Text(item.title).font(Theme.font(13, isSelected ? .bold : .medium)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 9)

@@ -1,4 +1,5 @@
 import AppKit
+import PetCore
 import SwiftUI
 
 /// 次要按钮：浅底胶囊
@@ -115,7 +116,7 @@ struct ThinkingDots: View {
             }
         }
         .frame(height: 16)
-        .accessibilityLabel("正在想")
+        .accessibilityLabel(L("正在想"))
     }
 }
 

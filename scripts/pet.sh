@@ -76,7 +76,7 @@ stop() {
     [ -n "$(running_pid)" ] || return 0
     sleep 0.1
   done
-  echo "桌宠没有响应退出（进程 $pid）" >&2
+  echo "桌宠没有响应退出（进程 ${pid}）" >&2
   return 1
 }
 
@@ -104,7 +104,7 @@ packaged() {
       open -g -b local.desk-pet 2>/dev/null || { echo "没找到「邻桌」，把它放进「应用程序」再试" >&2; return 1; }
       echo "桌宠出来了" ;;
     stop) mkdir -p "$PET_HOME"; touch "$quit_flag"; [ -z "$pid" ] || kill -TERM "$pid"; echo "桌宠回窝了" ;;
-    status) [ -n "$pid" ] && echo "在桌面上（进程 $pid）" || echo "没在运行"; echo "数据目录：$PET_HOME" ;;
+    status) [ -n "$pid" ] && echo "在桌面上（进程 ${pid}）" || echo "没在运行"; echo "数据目录：$PET_HOME" ;;
     rebuild) echo "下载版不用编译，更新时到 https://github.com/RespectF/tonari/releases 下载新的" ;;
     autostart)
       [ "$(uname)" = Darwin ] && [ -z "${DESKPET_CHILD:-}" ] && [ ! -e "$quit_flag" ] && [ -z "$pid" ] || return 0
@@ -121,7 +121,7 @@ case "${1:-start}" in
   rebuild) rm -f "$stamp"; start ;;
   status)
     pid="$(running_pid)"
-    [ -n "$pid" ] && echo "在桌面上（进程 $pid）" || echo "没在运行"
+    [ -n "$pid" ] && echo "在桌面上（进程 ${pid}）" || echo "没在运行"
     is_current && echo "程序是最新的" || echo "程序需要编译"
     codesign -d -r- "$PET_APP" 2>&1 | grep -q 'certificate leaf' && echo "用的是固定签名" || echo "用的是临时签名，运行 sign-setup.sh 可以固定下来"
     echo "数据目录：$PET_HOME" ;;

@@ -10,12 +10,16 @@ struct BubbleRoot: View {
     var anchor = BubbleAnchor()
 
     var body: some View {
-        switch mode {
-        case .hidden: EmptyView()
-        case let .speech(note): SpeechView(note: note, anchor: anchor, controller: controller)
-        case .diary: DiaryView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
-        case .chat: ChatView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
+        Group {
+            switch mode {
+            case .hidden: EmptyView()
+            case let .speech(note): SpeechView(note: note, anchor: anchor, controller: controller)
+            case .diary: DiaryView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
+            case .chat: ChatView(controller: controller).frame(width: Self.windowSize.width, height: Self.windowSize.height)
+            }
         }
+        // 换了语言，整个重画
+        .id(controller.language)
     }
 }
 
@@ -73,21 +77,21 @@ struct ChatView: View {
 
     private var header: some View {
         BubbleHeader(avatar: controller.avatar, title: controller.sheet.name, subtitle: controller.statusLine) {
-            IconButton(symbol: "book.closed", label: controller.diary.hasUnread ? "看她的日记，有新的一篇" : "看她的日记") { controller.openDiary() }
+            IconButton(symbol: "book.closed", label: controller.diary.hasUnread ? L("看她的日记，有新的一篇") : L("看她的日记")) { controller.openDiary() }
                 .overlay(alignment: .topTrailing) {
                     if controller.diary.hasUnread { Circle().fill(Theme.danger).frame(width: 6, height: 6).padding(4).allowsHitTesting(false) }
                 }
             Menu {
-                Button("角色、模型和记忆…", systemImage: "slider.horizontal.3") { controller.onOpenSettings?() }
-                Button("清空聊天记录…", systemImage: "trash", role: .destructive) { ClearHistoryPrompt.run(controller) }.disabled(controller.history.messages.isEmpty)
+                Button(L("角色、模型和记忆…"), systemImage: "slider.horizontal.3") { controller.onOpenSettings?() }
+                Button(L("清空聊天记录…"), systemImage: "trash", role: .destructive) { ClearHistoryPrompt.run(controller) }.disabled(controller.history.messages.isEmpty)
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.button)
                 .buttonStyle(IconButtonStyle())
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("更多")
-                .accessibilityLabel("更多")
-            IconButton(symbol: "xmark", label: "收起聊天") { controller.closeBubble() }
+                .help(L("更多"))
+                .accessibilityLabel(L("更多"))
+            IconButton(symbol: "xmark", label: L("收起聊天")) { controller.closeBubble() }
         }
     }
 
@@ -98,7 +102,7 @@ struct ChatView: View {
                 ForEach(ChatTimeline.rows(controller.history.messages.suffix(60), now: Date())) { row in
                     switch row {
                     case let .time(_, label): Text(label).font(Theme.font(10, .medium)).foregroundStyle(Theme.ink.opacity(0.62)).frame(maxWidth: .infinity).padding(.top, 5)
-                    case let .message(message): if message.isNote { NoteRow(text: message.text) } else { MessageRow(role: message.role, text: message.text) }
+                    case let .message(message): if message.isNote { NoteRow(text: message.text) } else { MessageRow(role: message.role, text: SharedFile.shown(message.text)) }
                     }
                 }
                 if controller.isReplying, controller.ask == nil { replying }
@@ -150,8 +154,8 @@ struct ChatView: View {
     private var inputRow: some View {
         HStack(alignment: .bottom, spacing: 5) {
             HStack(spacing: 0) {
-                IconButton(symbol: "eye", label: "看一眼：给\(controller.sheet.name)看当前窗口，发送前你能先预览", side: 28) { controller.takePeek(.window) }
-                IconButton(symbol: "paperclip", label: "给\(controller.sheet.name)看文件，也可以直接拖到她身上", side: 28) { controller.chooseFile() }
+                IconButton(symbol: "eye", label: L("看一眼：给{name}看当前窗口，发送前你能先预览", ["name": controller.sheet.name]), side: 28) { controller.takePeek(.window) }
+                IconButton(symbol: "paperclip", label: L("给{name}看文件，也可以直接拖到她身上", ["name": controller.sheet.name]), side: 28) { controller.chooseFile() }
             }
             .disabled(controller.desk.isBusy || controller.isReplying)
             TextField("", text: $controller.typed, prompt: Text(prompt).foregroundStyle(Theme.ink.opacity(0.55)), axis: .vertical)
@@ -172,7 +176,7 @@ struct ChatView: View {
         }
     }
 
-    private var prompt: String { controller.desk.peek == nil ? "跟\(controller.sheet.name)说点什么" : "想问什么？直接发也行" }
+    private var prompt: String { controller.desk.peek == nil ? L("跟{name}说点什么", ["name": controller.sheet.name]) : L("想问什么？直接发也行") }
 
     /// 她说话的时候变成停止
     private var sendButton: some View {
@@ -187,8 +191,8 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isLit)
-        .help(controller.isReplying ? "别说了" : "发送（回车），换行按 Shift + 回车")
-        .accessibilityLabel(controller.isReplying ? "停止回复" : "发送")
+        .help(controller.isReplying ? L("别说了") : L("发送（回车），换行按 Shift + 回车"))
+        .accessibilityLabel(controller.isReplying ? L("停止回复") : L("发送"))
     }
 
     private var isLit: Bool { controller.isReplying || canSend }
@@ -208,7 +212,7 @@ struct ChatView: View {
     private var dropHint: some View {
         VStack(spacing: 8) {
             Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 26))
-            Text("松手，给\(controller.sheet.name)看看").font(Theme.font(14, .semibold))
+            Text(L("松手，给{name}看看", ["name": controller.sheet.name])).font(Theme.font(14, .semibold))
         }
         .foregroundStyle(Theme.deep)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

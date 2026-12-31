@@ -23,7 +23,7 @@ public enum ClaudeStream {
         case "result":
             let text = root["result"] as? String ?? ""
             let isError = root["is_error"] as? Bool ?? false
-            if isError || text.isEmpty { return .failed(text.isEmpty ? "没有收到回复" : text) }
+            if isError || text.isEmpty { return .failed(text.isEmpty ? L("没有收到回复") : text) }
             return .finished(text)
         default:
             return nil

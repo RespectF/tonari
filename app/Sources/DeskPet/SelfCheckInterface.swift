@@ -17,7 +17,7 @@ extension SelfCheck {
     done
     """#
 
-    /// 可以只跑其中几段：speech、places、replies、settings
+    /// 可以只跑其中几段：speech、places、replies、settings、guide
     static func interface(_ parts: [String]) {
         NSApplication.shared.setActivationPolicy(.accessory)
         do {
@@ -36,6 +36,7 @@ extension SelfCheck {
             var next = controller.config
             next.changes[next.character] = CharacterChanges(brain: BrainConfig(kind: .claudeCode, model: "fake", path: brain.path))
             next.festivals = false
+            next.language = Language.zhHans.rawValue
             try controller.apply(next)
             controller.clearHistory()
             controller.start()
@@ -45,6 +46,7 @@ extension SelfCheck {
             if isAsked("places") { checkPlaces(controller, windows: windows) }
             if isAsked("replies") { checkReplies(controller, busy: folder.appending(path: "busy")) }
             if isAsked("settings") { checkSettings(controller) }
+            if isAsked("guide") { checkGuide(controller, brain: brain, folder: folder) }
             controller.stop()
             print("通过")
         } catch {
@@ -52,7 +54,7 @@ extension SelfCheck {
         }
     }
 
-    private static func expect(_ step: String, _ isExpected: Bool) {
+    static func expect(_ step: String, _ isExpected: Bool) {
         print("\(isExpected ? "✓" : "✗") \(step)")
         if !isExpected { fail(step) }
     }

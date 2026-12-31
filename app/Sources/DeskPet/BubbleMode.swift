@@ -9,12 +9,12 @@ struct SpeechNote: Equatable {
     /// 点一下会怎样；空着就是打开聊天，不用特地说
     var hint: String?
 
-    /// 超过这么多字，气泡里显示不全
-    private static let longSpeech = 110
+    /// 超过这么多字，气泡里显示不全；英文字母窄，放得下一倍
+    private static var longSpeech: Int { Language.current == .en ? 220 : 110 }
 
     /// 按内容配上那行小字
     static func hinted(_ text: String, hostApp: String?, opensDiary: Bool) -> SpeechNote {
-        let hint = opensDiary ? "翻开日记" : hostApp.map { appName($0).map { "切到 \($0)" } ?? "切过去" } ?? (text.count > longSpeech ? "看全部" : nil)
+        let hint = opensDiary ? L("翻开日记") : hostApp.map { appName($0).map { L("切到 {app}", ["app": $0]) } ?? L("切过去") } ?? (text.count > longSpeech ? L("看全部") : nil)
         return SpeechNote(text: text, hostApp: hostApp, opensDiary: opensDiary, hint: hint)
     }
 

@@ -7,15 +7,15 @@ public enum Outfit: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .spring: "春装"
-        case .summer: "夏装"
-        case .autumn: "秋装"
-        case .winter: "冬装"
-        case .night: "居家睡衣"
-        case .newYear: "跨年礼服"
-        case .springFestival: "新春装"
-        case .hanfu: "汉服"
-        case .christmas: "圣诞装"
+        case .spring: L("春装")
+        case .summer: L("夏装")
+        case .autumn: L("秋装")
+        case .winter: L("冬装")
+        case .night: L("居家睡衣")
+        case .newYear: L("跨年礼服")
+        case .springFestival: L("新春装")
+        case .hanfu: L("汉服")
+        case .christmas: L("圣诞装")
         }
     }
 

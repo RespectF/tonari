@@ -12,6 +12,9 @@ import Testing
     }
 
     @Test func keyBelongsToOneOrigin() throws {
+        let brain = { (address: String, model: String) in BrainConfig(kind: .api, model: model, baseURL: address) }
+        #expect(APIChat.isFilled(brain("https://api.deepseek.com/v1", "m"), hasKey: true) && !APIChat.isFilled(brain("https://api.deepseek.com/v1", "m"), hasKey: false))
+        #expect(APIChat.isFilled(brain("http://localhost:11434/v1", "qwen"), hasKey: false) && !APIChat.isFilled(brain("http://localhost:11434/v1", " "), hasKey: true) && !APIChat.isFilled(brain("", "m"), hasKey: true))
         let origin = { (text: String) in APIChat.origin(of: try APIChat.base(text)) }
         #expect(try origin("https://API.a.com/v1") == "https://api.a.com" && origin("http://localhost:11434/v1") == "http://localhost:11434")
         #expect(try origin("https://api.a.com/v1") != origin("https://api.b.com/v1"))

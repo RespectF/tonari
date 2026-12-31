@@ -38,18 +38,27 @@ public enum SharedFile {
     /// 只取前面一段；返回给你看的说明，例如“共 5.3 万字，只看前 2 万字”。
     public static func trimmed(_ raw: String) -> (text: String, note: String) {
         let text = ToolCall.visible(raw).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count > maxCharacters else { return (text, "共 \(spoken(text.count))字") }
-        return (String(text.prefix(maxCharacters)), "共 \(spoken(text.count))字，只看前 \(spoken(maxCharacters))字")
+        guard text.count > maxCharacters else { return (text, L("共 {count}字", ["count": spoken(text.count)])) }
+        return (String(text.prefix(maxCharacters)), L("共 {count}字，只看前 {limit}字", ["count": spoken(text.count), "limit": spoken(maxCharacters)]))
     }
 
     private static func spoken(_ count: Int) -> String {
         guard count >= 10_000 else { return "\(count) " }
         let tens = Int((Double(count) / 1000).rounded())
-        return tens % 10 == 0 ? "\(tens / 10) 万" : "\(tens / 10).\(tens % 10) 万"
+        if Language.current == .en { return "\(tens)k " }
+        return "\(tens / 10)" + (tens % 10 == 0 ? "" : ".\(tens % 10)") + " " + L("万")
     }
 
-    /// 聊天记录里只留这行，文件内容不保存。
+    /// 聊天记录里只留这行，文件内容不保存。存的时候一律用这个写法，换了语言也认得出。
     public static func note(_ name: String, text: String) -> String { "（看文件：\(name)）\n\(text)" }
+
+    /// 显示时，“看文件”“看一眼”那行换成界面的语言
+    public static func shown(_ text: String) -> String {
+        guard let match = text.prefixMatch(of: /（看(文件|一眼)：([^\n]*)）(\n|$)/) else { return text }
+        let label = ["label": String(match.output.2)]
+        let head = match.output.1 == "文件" ? L("（看文件：{label}）", label) : L("（看一眼：{label}）", label)
+        return head + match.output.3 + text[match.range.upperBound...]
+    }
 
     /// 真正发给模型的内容。标记带一个每次都换的编号，文件里没法冒充结尾。
     public static func message(_ asked: String, content: String, code: String = UUID().uuidString.prefix(8).lowercased()) -> String {

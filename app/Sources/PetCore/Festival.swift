@@ -24,17 +24,17 @@ public enum Festival: String, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .newYear: "元旦"
-        case .newYearsEve: "除夕"
-        case .springFestival: "春节"
-        case .lantern: "元宵节"
-        case .qingming: "清明"
-        case .labor: "劳动节"
-        case .dragonBoat: "端午节"
-        case .qixi: "七夕"
-        case .midAutumn: "中秋节"
-        case .nationalDay: "国庆节"
-        case .christmas: "圣诞节"
+        case .newYear: L("元旦")
+        case .newYearsEve: L("除夕")
+        case .springFestival: L("春节")
+        case .lantern: L("元宵节")
+        case .qingming: L("清明")
+        case .labor: L("劳动节")
+        case .dragonBoat: L("端午节")
+        case .qixi: L("七夕")
+        case .midAutumn: L("中秋节")
+        case .nationalDay: L("国庆节")
+        case .christmas: L("圣诞节")
         }
     }
 
@@ -81,7 +81,8 @@ public enum Festival: String, CaseIterable, Sendable {
         switch (parts.month, parts.day) {
         case (1, 1): return .newYear
         case (5, 1): return .labor
-        case (10, 1): return .nationalDay
+        // 10 月 1 日只是简体中文用户那边的国庆
+        case (10, 1): return Language.chosen == .zhHans ? .nationalDay : nil
         case (12, 25): return .christmas
         case let (4, day): return day == qingmingDay(in: parts.year ?? 2000) ? .qingming : nil
         default: return nil

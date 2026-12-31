@@ -42,11 +42,11 @@ final class APIEngine: ChatBackend {
 
     func send(_ text: String, jpeg: Data?, systemPrompt: () -> String) throws {
         let base = try APIChat.base(brain.baseURL)
-        guard !brain.model.isEmpty else { throw APIChat.Failure("还没选模型，在设置里填一下模型名") }
+        guard !brain.model.isEmpty else { throw APIChat.Failure(L("还没填模型名，在设置里填一下")) }
         // 重新开始会丢掉缓存的密钥，所以要放在取密钥之前
         if turns >= Self.turnsPerConversation || Date().timeIntervalSince(lastUsed) > Self.idleReset { shutdown() }
         if key == nil { key = try readKey(base) }
-        guard key != nil || APIChat.isLocal(base) else { throw APIChat.Failure("还没填这个接口的密钥，在设置里填一下") }
+        guard key != nil || APIChat.isLocal(base) else { throw APIChat.Failure(L("还没填这个接口的密钥，在设置里填一下")) }
         if messages.isEmpty { messages = [["role": "system", "content": systemPrompt()]] }
         messages.append(APIChat.userMessage(text, jpeg: jpeg))
         turns += 1
@@ -62,7 +62,7 @@ final class APIEngine: ChatBackend {
                 guard !Task.isCancelled else { return }
                 messages.append(answer.message)
                 guard !answer.toolRequests.isEmpty, let tools, let ticket else {
-                    onEvent?(answer.text.isEmpty ? .failed("没有收到回复") : .finished(answer.text))
+                    onEvent?(answer.text.isEmpty ? .failed(L("没有收到回复")) : .finished(answer.text))
                     return
                 }
                 for request in answer.toolRequests {
@@ -71,7 +71,7 @@ final class APIEngine: ChatBackend {
                     messages.append(APIReply.toolResult(outcome.text, for: request))
                 }
             }
-            onEvent?(.failed("来回试了好几次都没做成，先停下了"))
+            onEvent?(.failed(L("来回试了好几次都没做成，先停下了")))
         } catch {
             guard !Task.isCancelled else { return }
             onEvent?(.failed(APIChat.hiding(key, in: Self.explain(error))))
@@ -112,8 +112,8 @@ final class APIEngine: ChatBackend {
 
     static func explain(_ error: any Error) -> String {
         switch (error as? URLError)?.code {
-        case .timedOut: "对方太久没回应"
-        case .cannotConnectToHost, .cannotFindHost, .notConnectedToInternet, .networkConnectionLost: "连不上这个接口，检查一下地址和网络"
+        case .timedOut: L("对方太久没回应")
+        case .cannotConnectToHost, .cannotFindHost, .notConnectedToInternet, .networkConnectionLost: L("连不上这个接口，检查一下网络和地址")
         default: error.localizedDescription
         }
     }

@@ -9,14 +9,14 @@ public enum APIChat {
     }
 
     /// 常见服务商，填地址时一键带出。
-    public static let providers: [(name: String, baseURL: String)] = [
+    public static var providers: [(name: String, baseURL: String)] { [
         ("DeepSeek", "https://api.deepseek.com/v1"),
         ("OpenAI", "https://api.openai.com/v1"),
         ("Kimi", "https://api.moonshot.cn/v1"),
-        ("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        (L("通义千问"), "https://dashscope.aliyuncs.com/compatible-mode/v1"),
         ("OpenRouter", "https://openrouter.ai/api/v1"),
-        ("本机 Ollama", "http://localhost:11434/v1"),
-    ]
+        (L("本机 Ollama"), "http://localhost:11434/v1"),
+    ] }
 
     private static let localHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
 
@@ -24,13 +24,19 @@ public enum APIChat {
     public static func base(_ text: String) throws -> URL {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         for ending in ["/chat/completions", "/"] where trimmed.hasSuffix(ending) { trimmed.removeLast(ending.count) }
-        guard let parts = URLComponents(string: trimmed), let host = parts.host, !host.isEmpty, let url = parts.url else { throw Failure("接口地址不对，应该像 https://api.deepseek.com/v1") }
-        guard parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { throw Failure("接口地址里不要带账号、密钥或参数") }
-        guard parts.scheme == "https" || (parts.scheme == "http" && isLocal(url)) else { throw Failure("接口地址要用 https 开头，只有本机的服务可以用 http") }
+        guard let parts = URLComponents(string: trimmed), let host = parts.host, !host.isEmpty, let url = parts.url else { throw Failure(L("接口地址不对，应该像 https://api.deepseek.com/v1")) }
+        guard parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { throw Failure(L("接口地址里不要带账号、密钥或参数")) }
+        guard parts.scheme == "https" || (parts.scheme == "http" && isLocal(url)) else { throw Failure(L("接口地址要用 https 开头，只有本机的服务可以用 http")) }
         return url
     }
 
     public static func isLocal(_ url: URL) -> Bool { url.host().map { localHosts.contains($0.trimmingCharacters(in: ["[", "]"])) } ?? false }
+
+    /// 要填的都填了没有：地址、模型名、密钥；本机的服务可以没有密钥
+    public static func isFilled(_ brain: BrainConfig, hasKey: Bool) -> Bool {
+        guard let base = try? base(brain.baseURL), !brain.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return hasKey || isLocal(base)
+    }
 
     /// 密钥按“协议 + 域名 + 端口”存，换了地址就取不到旧密钥，不会发错地方。
     public static func origin(of url: URL) -> String {
@@ -54,20 +60,20 @@ public enum APIChat {
         let root = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
         let detail = (root?["error"] as? [String: Any])?["message"] as? String ?? root?["message"] as? String ?? root?["error"] as? String ?? ""
         let hint = switch status {
-        case 401, 403: "密钥不对或没有权限"
-        case 402: "账户余额不足"
-        case 404: "地址或模型名不对"
-        case 429: "请求太频繁，或额度用完了"
-        case 500...: "对方服务出错了"
-        default: "对方没接受这次请求"
+        case 401, 403: L("密钥不对或没有权限")
+        case 402: L("账户余额不足")
+        case 404: L("地址或模型名不对")
+        case 429: L("请求太频繁，或额度用完了")
+        case 500...: L("对方服务出错了")
+        default: L("对方没接受这次请求")
         }
-        return "\(hint)（\(status)）" + (detail.isEmpty ? "" : "：\(detail.prefix(200))")
+        return detail.isEmpty ? L("{hint}（{status}）", ["hint": hint, "status": "\(status)"]) : L("{hint}（{status}）：{detail}", ["hint": hint, "status": "\(status)", "detail": String(detail.prefix(200))])
     }
 
     /// 有的服务会把密钥原样写进报错里，显示和记日志前先遮住。
     public static func hiding(_ key: String?, in text: String) -> String {
         guard let key, key.count >= 8 else { return text }
-        return text.replacingOccurrences(of: key, with: "[密钥]")
+        return text.replacingOccurrences(of: key, with: L("[密钥]"))
     }
 
     public static func models(from body: Data) -> [String] {

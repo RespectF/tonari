@@ -16,7 +16,7 @@ struct Peek: Sendable {
 
     init(label: String, scope: PeekScope?, image: CGImage, note: String? = nil) throws {
         guard let data = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.85])
-        else { throw PeekError.failed("图片转换失败") }
+        else { throw PeekError.failed(L("图片转换失败")) }
         (self.label, self.scope, self.image, jpeg, text, self.note) = (label, scope, image, data, nil, note)
     }
 
@@ -25,7 +25,7 @@ struct Peek: Sendable {
     }
 
     /// 发送前的提醒：预览只看得到开头，后面藏着密钥时你不一定发现
-    var warning: String? { text.map(SharedFile.mentionsSecret) == true ? "里面好像有密码或密钥，发之前先看看" : nil }
+    var warning: String? { text.map(SharedFile.mentionsSecret) == true ? L("里面好像有密码或密钥，发之前先看看") : nil }
 }
 
 enum PeekError: LocalizedError {
@@ -33,8 +33,8 @@ enum PeekError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notAllowed: "要先允许我看屏幕：在「录屏与系统录音」里打开「邻桌」，再点一次「看一眼」。如果列表里已经开着，先用减号删掉它再重新添加。"
-        case let .failed(reason): "没看成：\(reason)"
+        case .notAllowed: L("要先允许我看屏幕：在「录屏与系统录音」里打开「邻桌」，再点一次「看一眼」。如果列表里已经开着，先用减号删掉它再重新添加。")
+        case let .failed(reason): L("没看成：{reason}", ["reason": reason])
         }
     }
 }
@@ -60,15 +60,15 @@ struct ScreenPeeker: Peeking {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             let front = app.flatMap { PeekTarget.frontWindow(of: $0.pid, in: Self.windowsFrontToBack()) }
             if scope == .window, let front, let app, let window = content.windows.first(where: { $0.windowID == front.id }) {
-                return try await Peek(label: "「\(app.name)」窗口", scope: .window, image: capture(SCContentFilter(desktopIndependentWindow: window)))
+                return try await Peek(label: L("「{app}」窗口", ["app": app.name]), scope: .window, image: capture(SCContentFilter(desktopIndependentWindow: window)))
             }
             // 要整屏，或者当前 App 没有窗口：拍它所在的那块屏幕，去掉桌宠自己
             let center = front.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
             let display = content.displays.first { display in center.map(display.frame.contains) ?? false }
                 ?? content.displays.first { $0.displayID == CGMainDisplayID() } ?? content.displays.first
-            guard let display else { throw PeekError.failed("没找到屏幕") }
+            guard let display else { throw PeekError.failed(L("没找到屏幕")) }
             let me = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-            return try await Peek(label: "整个屏幕", scope: .screen,
+            return try await Peek(label: L("整个屏幕"), scope: .screen,
                                   image: capture(SCContentFilter(display: display, excludingApplications: me, exceptingWindows: [])))
         } catch let error as PeekError {
             throw error
@@ -109,6 +109,6 @@ struct FilePeeker: Peeking {
     func peek(_ scope: PeekScope, app: FrontApp?) async throws -> Peek {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw PeekError.failed("读不到测试图片") }
-        return try Peek(label: scope == .window ? "「测试」窗口" : "整个屏幕", scope: scope, image: image)
+        return try Peek(label: scope == .window ? "「测试」窗口" : L("整个屏幕"), scope: scope, image: image)
     }
 }

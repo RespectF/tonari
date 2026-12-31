@@ -36,7 +36,7 @@ struct MessageRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .chatBubble(role)
             if role == .pet {
-                IconButton(symbol: isCopied ? "checkmark" : "doc.on.doc", label: isCopied ? "复制好了" : "复制这句", side: 22, action: copy)
+                IconButton(symbol: isCopied ? "checkmark" : "doc.on.doc", label: isCopied ? L("复制好了") : L("复制这句"), side: 22, action: copy)
                     .opacity(isFinished && (isHovered || isCopied) ? 1 : 0)
                 Spacer(minLength: 16)
             }
@@ -77,12 +77,17 @@ struct NoteRow: View {
 struct EmptyChat: View {
     let controller: PetController
 
-    private var openers: [String] { ["陪我闲聊两句", "今天有点累"] + (controller.config.tools ? ["25 分钟后叫我歇会儿"] : ["给我讲个冷笑话"]) }
+    private var openers: [String] { [L("陪我闲聊两句"), L("今天有点累"), controller.config.tools ? L("25 分钟后叫我歇会儿") : L("讲个冷笑话")] }
+
+    private var greeting: String {
+        let name = controller.config.me.name
+        return name.isEmpty ? L("想到什么说什么，吐槽也行。") : L("{name}，想到什么说什么，吐槽也行。", ["name": name])
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             Avatar(image: controller.avatar, side: 76)
-            Text((controller.config.me.name.isEmpty ? "" : "\(controller.config.me.name)，") + "想到什么说什么，吐槽也行。").font(Theme.font(13, .medium)).foregroundStyle(Theme.ink)
+            Text(greeting).font(Theme.font(13, .medium)).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
             // 放着附件时不给，免得一点就把文件也带出去
             if controller.desk.peek == nil {
                 VStack(spacing: 7) {
@@ -90,7 +95,7 @@ struct EmptyChat: View {
                 }
                 .padding(.top, 2)
             }
-            Text("右键点她可以换人、换衣服").font(Theme.font(11)).foregroundStyle(Theme.faint)
+            Text(L("右键点她可以换人、换衣服")).font(Theme.font(11)).foregroundStyle(Theme.faint)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 22)
@@ -119,13 +124,13 @@ struct NoticeCard: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                IconButton(symbol: "xmark", label: "知道了", side: 20) { controller.dismissNotice() }
+                IconButton(symbol: "xmark", label: L("知道了"), side: 20) { controller.dismissNotice() }
             }
             if !notice.actions.isEmpty {
                 HStack(spacing: 8) {
-                    if notice.actions.contains(.retry) { Button("再试一次") { controller.retry() }.buttonStyle(PrimaryButtonStyle()) }
-                    if notice.actions.contains(.settings) { Button("打开设置") { controller.onOpenSettings?() }.buttonStyle(SoftButtonStyle()) }
-                    if notice.actions.contains(.screenAccess) { Button("打开系统设置") { openScreenSettings() }.buttonStyle(PrimaryButtonStyle()) }
+                    if notice.actions.contains(.retry) { Button(L("再试一次")) { controller.retry() }.buttonStyle(PrimaryButtonStyle()) }
+                    if notice.actions.contains(.settings) { Button(L("打开设置")) { controller.onOpenSettings?() }.buttonStyle(SoftButtonStyle()) }
+                    if notice.actions.contains(.screenAccess) { Button(L("打开系统设置")) { openScreenSettings() }.buttonStyle(PrimaryButtonStyle()) }
                 }
                 .padding(.leading, 20)
             }
@@ -159,7 +164,7 @@ struct PeekPreview: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
                 if let scope = peek.scope {
-                    Button(scope == .window ? "改拍整屏" : "只拍窗口") { controller.takePeek(scope == .window ? .screen : .window) }
+                    Button(scope == .window ? L("改拍整屏") : L("只拍窗口")) { controller.takePeek(scope == .window ? .screen : .window) }
                         .buttonStyle(SoftButtonStyle())
                         .disabled(controller.desk.isBusy)
                 }
@@ -176,7 +181,7 @@ struct PeekPreview: View {
         Button { controller.dropPeek() } label: {
             HStack(spacing: 3) {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .heavy))
-                Text("不发了").font(Theme.font(10, .semibold))
+                Text(L("不发了")).font(Theme.font(10, .semibold))
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 8)
@@ -212,7 +217,7 @@ struct AskCard: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: "hand.raised.fill").font(.system(size: 12)).foregroundStyle(Theme.deep)
-                Text("\(controller.sheet.name)想\(ask.question.title)").font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
+                Text(L("{name}想{action}", ["name": controller.sheet.name, "action": ask.question.title])).font(Theme.font(13, .bold)).fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
                 Text(ask.question.detail)
@@ -231,8 +236,8 @@ struct AskCard: View {
             // 故意不设回车键：你正打着字时弹出来，不能一按就同意了
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button("不用") { controller.answer(false, to: ask) }.buttonStyle(SoftButtonStyle(size: 12))
-                Button("好，去吧") { controller.answer(true, to: ask) }.buttonStyle(PrimaryButtonStyle(size: 12))
+                Button(L("不用")) { controller.answer(false, to: ask) }.buttonStyle(SoftButtonStyle(size: 12))
+                Button(L("好，去吧")) { controller.answer(true, to: ask) }.buttonStyle(PrimaryButtonStyle(size: 12))
             }
         }
         .foregroundStyle(Theme.ink)
@@ -246,10 +251,10 @@ struct AskCard: View {
 enum ClearHistoryPrompt {
     static func run(_ controller: PetController) {
         let alert = NSAlert()
-        alert.messageText = "清空和\(controller.sheet.name)的聊天记录？"
-        alert.informativeText = "她会忘掉你们聊过的事，不能恢复。长期记忆和日记会留着，分别在设置和日记本里删。"
-        alert.addButton(withTitle: "清空")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = L("清空和{name}的聊天记录？", ["name": controller.sheet.name])
+        alert.informativeText = L("她会忘掉你们聊过的事，不能恢复。长期记忆和日记会留着，分别在设置和日记本里删。")
+        alert.addButton(withTitle: L("清空"))
+        alert.addButton(withTitle: L("取消"))
         alert.buttons.first?.hasDestructiveAction = true
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn { controller.clearHistory() }

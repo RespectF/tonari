@@ -5,6 +5,10 @@ public struct PetConfig: Codable, Equatable, Sendable {
     public var character = CharacterStore.defaultID
     /// 用户对各个角色的改动，换来换去不会丢
     public var changes: [String: CharacterChanges] = [:]
+    /// 界面和她说话用的语言：`auto` 跟随系统，或者某个编号
+    public var language = Language.automatic
+    /// 新人引导走完了没有。只有第一次安装的人会从没走完开始
+    public var guided = true
     /// 你自己填的名字、年龄和描述
     public var me = UserProfile()
     /// 开启后不主动冒泡，只在你点它时说话。
@@ -30,7 +34,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
     /// 她在屏幕上有多高（点）
     public var height = 240
 
-    public static let sizes: [(title: String, height: Int)] = [("小", 180), ("中", 240), ("大", 320)]
+    public static var sizes: [(title: String, height: Int)] { [(L("小"), 180), (L("中"), 240), (L("大"), 320)] }
     /// 0.4 的形象头更大，同样一档现在要高一些才看得清脸
     private static let legacyHeights = [150: 180, 200: 240, 260: 320]
 
@@ -48,6 +52,8 @@ public struct PetConfig: Codable, Equatable, Sendable {
         character = CharacterStore.isValidID(id) ? id : base.character
         changes = try box.decodeIfPresent([String: CharacterChanges].self, forKey: .changes)
             ?? Self.legacyChanges(try decoder.container(keyedBy: LegacyKeys.self))
+        language = Language.tidy(try box.decodeIfPresent(String.self, forKey: .language) ?? base.language)
+        guided = try box.decodeIfPresent(Bool.self, forKey: .guided) ?? base.guided
         me = try box.decodeIfPresent(UserProfile.self, forKey: .me) ?? base.me
         quiet = try box.decodeIfPresent(Bool.self, forKey: .quiet) ?? base.quiet
         breakMinutes = max(0, try box.decodeIfPresent(Int.self, forKey: .breakMinutes) ?? base.breakMinutes)

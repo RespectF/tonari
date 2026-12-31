@@ -34,6 +34,8 @@ final class SettingsModel {
     @ObservationIgnored private var portraits: [String: CGImage] = [:]
     private var changes: [String: CharacterChanges]
     @ObservationIgnored private let probe: ModelTask
+    /// 正等着她试说的那一句
+    @ObservationIgnored private var waiting: CheckedContinuation<String, any Error>?
 
     init(controller: PetController) {
         self.controller = controller
@@ -59,6 +61,14 @@ final class SettingsModel {
         selected = id
         draft = pack?.sheet(with: changes[id]) ?? draft
         resetFields()
+    }
+
+    /// 换了语言：自带角色的名字、性格跟着换，没保存的改动留着。
+    func languageChanged() {
+        keepDraft()
+        packs = controller.packs
+        draft = pack?.sheet(with: changes[selected]) ?? draft
+        notice = nil
     }
 
     private func resetFields() { (models, notice) = ([], nil) }
@@ -94,8 +104,9 @@ final class SettingsModel {
     @discardableResult
     func save(isSwitching: Bool = true) -> Bool {
         do {
+            tidyAddress()
             keepDraft()
-            if packs.contains(where: { $0.sheet(with: changes[$0.id]).name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { throw ToolError("名字不能空着") }
+            if packs.contains(where: { $0.sheet(with: changes[$0.id]).name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { throw ToolError(L("名字不能空着")) }
             for id in newKeys.keys { try storeKey(of: id) }
             // 填了密钥又改用命令行的，那份用不上
             newKeys = [:]
@@ -104,7 +115,7 @@ final class SettingsModel {
             next.changes = changes
             try controller.apply(next)
             changes = controller.config.changes
-            notice = Notice(text: isSwitching ? "已保存，\(draft.name)在桌面上了" : "已保存")
+            notice = Notice(text: isSwitching ? L("已保存，{name}在桌面上了", ["name": draft.name]) : L("已保存"))
             return true
         } catch {
             notice = Notice(text: error.localizedDescription, isError: true)
@@ -132,14 +143,14 @@ final class SettingsModel {
     func saveProfile() -> Bool {
         do {
             _ = try UserProfile.age(from: ageText)
-            if me.name.count > UserProfile.maxName { throw ToolError("名字最多 \(UserProfile.maxName) 个字") }
-            if me.about.count > UserProfile.maxAbout { throw ToolError("描述最多 \(UserProfile.maxAbout) 字，现在多了 \(me.about.count - UserProfile.maxAbout) 字") }
+            if me.name.count > UserProfile.maxName { throw ToolError(L("名字最多 {count} 个字", ["count": "\(UserProfile.maxName)"])) }
+            if me.about.count > UserProfile.maxAbout { throw ToolError(L("描述最多 {limit} 字，现在多了 {count} 字", ["limit": "\(UserProfile.maxAbout)", "count": "\(me.about.count - UserProfile.maxAbout)"])) }
             var next = controller.config
             next.me = typedProfile
             try controller.apply(next)
             me = controller.config.me
             ageText = me.age.map(String.init) ?? ""
-            notice = Notice(text: me.isEmpty ? "已清空，她们不知道你是谁了" : me.name.isEmpty ? "已保存" : "记住了，\(me.name)")
+            notice = Notice(text: me.isEmpty ? L("已清空，她们不知道你是谁了") : me.name.isEmpty ? L("已保存") : L("记住了，{name}", ["name": me.name]))
             return true
         } catch {
             notice = Notice(text: error.localizedDescription, isError: true)
@@ -151,12 +162,18 @@ final class SettingsModel {
 
     var hasKey: Bool { (try? APIChat.base(draft.brain.baseURL)).map { KeyVault.has(APIChat.origin(of: $0)) } ?? false }
 
+    /// 地址先整理成要存的样子，免得存完又被当成改过；写得不对的先原样留着
+    func tidyAddress() {
+        guard draft.brain.kind == .api, let base = try? APIChat.base(draft.brain.baseURL) else { return }
+        draft.brain.baseURL = base.absoluteString
+    }
+
     /// 刚填的密钥是给原来那个地址的，换了地址就得重填。
     func addressChanged(from old: String, to new: String) {
         let origin = { (try? APIChat.base($0)).map(APIChat.origin) }
         guard !newKey.isEmpty, let before = origin(old), before != origin(new) else { return }
         newKey = ""
-        notice = Notice(text: "接口地址变了，密钥要重新填")
+        notice = Notice(text: L("接口地址变了，密钥要重新填"))
     }
 
     /// 把填好的密钥存进钥匙串；没填就什么也不做。
@@ -176,7 +193,7 @@ final class SettingsModel {
             try KeyVault.delete(APIChat.origin(of: APIChat.base(draft.brain.baseURL)))
             newKey = ""
             controller.forgetKey()
-            notice = Notice(text: "密钥已从钥匙串删除")
+            notice = Notice(text: L("密钥已从钥匙串删除"))
         } catch {
             notice = Notice(text: error.localizedDescription, isError: true)
         }
@@ -187,19 +204,35 @@ final class SettingsModel {
             try storeKey(of: selected)
             let base = try APIChat.base(draft.brain.baseURL)
             models = try await APIEngine.models(at: base, key: try KeyVault.read(APIChat.origin(of: base)))
-            return Notice(text: models.isEmpty ? "对方没有给出模型列表，直接填名字就行" : "找到 \(models.count) 个模型，在右边选")
+            return Notice(text: models.isEmpty ? L("这个接口没有给出模型列表，手动填一下") : L("找到 {count} 个模型，在右边选", ["count": "\(models.count)"]))
         }
     }
 
     /// 真的说一句话，确认能通。
     func tryOut() {
-        run { [self] in
-            try storeKey(of: selected)
-            let reply = try await withCheckedThrowingContinuation { continuation in
-                probe.ask("跟我打个招呼，一句话就好。", system: PromptBuilder.systemPrompt(draft, tools: false, history: ChatHistory()), brain: draft.brain) { continuation.resume(with: $0) }
-            }
-            return Notice(text: "通了。\(draft.name)：\(PromptBuilder.cleanReply(reply))")
+        run { [self] in Notice(text: L("通了。{name}：{reply}", ["name": draft.name, "reply": try await trial()])) }
+    }
+
+    /// 用填好的模型说一句，返回她的回复
+    func trial() async throws -> String {
+        cancelTrial()
+        try storeKey(of: selected)
+        let reply = try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
+            probe.ask("跟我打个招呼，一句话就好。", system: PromptBuilder.systemPrompt(draft, tools: false, history: ChatHistory()), brain: draft.brain) { [weak self] in self?.settleTrial($0) }
         }
+        return PromptBuilder.cleanReply(reply)
+    }
+
+    /// 不等了：把正在试的那一句停掉
+    func cancelTrial() {
+        probe.stop()
+        settleTrial(.failure(CancellationError()))
+    }
+
+    private func settleTrial(_ result: Result<String, any Error>) {
+        waiting?.resume(with: result)
+        waiting = nil
     }
 
     private func run(_ work: @escaping () async throws -> Notice) {
@@ -216,15 +249,15 @@ final class SettingsModel {
     func addCharacter() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
-        panel.message = "选一张人物图：最好是全身、背景干净。不是透明底也行，会在本机自动抠图，不上传。"
-        panel.prompt = "用这张"
+        panel.message = L("选一张人物图：最好是全身、背景干净。不是透明底也行，会在本机自动抠图，不上传。")
+        panel.prompt = L("用这张")
         guard panel.runModal() == .OK, let file = panel.url else { return }
         let brain = draft.brain, folder = controller.paths.characters
         run { [self] in
-            let id = try await Task.detached { try CharacterMaker.create(name: "新朋友", image: file, brain: brain, in: folder) }.value
+            let id = try await Task.detached { try CharacterMaker.create(name: L("新朋友"), image: file, brain: brain, in: folder) }.value
             packs = PetArt.characters(custom: folder)
             select(id)
-            return Notice(text: "形象做好了。给她起个名字、写写性格，再点保存")
+            return Notice(text: L("形象做好了。给她起个名字、写写性格，再点保存"))
         }
     }
 
@@ -246,7 +279,7 @@ final class SettingsModel {
             draft = self.pack?.sheet(with: changes[selected]) ?? draft
             resetFields()
         } catch {
-            notice = Notice(text: "没删掉：\(error.localizedDescription)", isError: true)
+            notice = Notice(text: L("没删掉：{reason}", ["reason": error.localizedDescription]), isError: true)
         }
     }
 
@@ -275,7 +308,7 @@ final class SettingsModel {
         let before = controller.memory.book
         changeMemory { $0.adding(text, at: Date()) }
         if controller.memory.book != before { return true }
-        if notice == nil { notice = Notice(text: "这条已经记着了", isError: true) }
+        if notice == nil { notice = Notice(text: L("这条已经记着了"), isError: true) }
         return false
     }
 
@@ -285,7 +318,7 @@ final class SettingsModel {
         guard controller.memory.book.notes.contains(where: { $0.id == note.id }), MemoryBook.clean(text) != note.text else { return false }
         changeMemory { $0.updating(note.id, to: text) }
         guard controller.memory.book.notes.first(where: { $0.id == note.id })?.text == note.text else { return true }
-        if notice == nil { notice = Notice(text: "没改：每条最多 \(MemoryBook.maxLength) 字，也不能是空的", isError: true) }
+        if notice == nil { notice = Notice(text: L("没改：每条最多 {count} 字，也不能是空的", ["count": "\(MemoryBook.maxLength)"]), isError: true) }
         return false
     }
 

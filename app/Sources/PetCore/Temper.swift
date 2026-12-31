@@ -48,8 +48,17 @@ public struct Temper: Equatable, Sendable {
         [.angry, .softening].contains(phase(at: now)) ? (Temper(), .forgiven) : (self, nil)
     }
 
+    /// 不看界面用哪种语言，哪种道歉都认
+    private static let apologies = [
+        "对不起", "抱歉", "我错了", "别生气", "不生气", "消消气", "原谅我",
+        "對不起", "我錯了", "別生氣", "不生氣", "消消氣", "原諒我",
+        "sorry", "apologize", "apologise", "apologies", "my bad", "my fault", "forgive me", "don't be mad", "don't be angry",
+        "ごめん", "すみません", "すいません", "申し訳", "許して", "ゆるして", "怒らないで", "悪かった",
+    ]
+
     public static func isApology(_ text: String) -> Bool {
-        ["对不起", "抱歉", "我错了", "别生气", "不生气", "消消气", "原谅我"].contains { text.contains($0) }
+        let plain = text.lowercased().replacingOccurrences(of: "’", with: "'")
+        return apologies.contains { plain.contains($0) }
     }
 
     /// 聊天时告诉她自己此刻的心情。

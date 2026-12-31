@@ -19,12 +19,11 @@ public enum DiaryClock {
         return hour >= writingHour || hour < lateUntilHour
     }
 
-    /// `12 月 30 日 周三`
+    /// `12 月 30 日 周三`，照当前语言的写法
     public static func title(of day: String) -> String {
         let parts = day.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return day }
-        let weekday = ["日", "一", "二", "三", "四", "五", "六"][calendar.component(.weekday, from: date) - 1]
-        return "\(parts[1]) 月 \(parts[2]) 日 周\(weekday)"
+        return LocalDate.day(date, hasWeekday: true, calendar: calendar)
     }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import PetCore
 import SwiftUI
 
 /// 普通的设置窗口；关掉只是藏起来。
@@ -24,13 +25,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             window.contentView = hosting
             window.setContentSize(SettingsView.windowSize)
         }
+        languageChanged()
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
+    func languageChanged() { window?.title = L("邻桌") }
+
+    /// 关掉设置窗；有改动没保存会先问，你点了取消就返回 false。
+    func close() -> Bool {
+        guard let window, window.isVisible else { return true }
+        window.performClose(nil)
+        return !window.isVisible
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: SettingsView.windowSize), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = "邻桌"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
@@ -46,11 +56,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         sender.makeFirstResponder(nil)
         guard let model, model.hasEdits else { return true }
         let alert = NSAlert()
-        let edited = (model.hasProfileEdits ? ["关于我"] : []) + model.editedNames
-        alert.messageText = "「\(edited.joined(separator: "」「"))」的改动还没保存"
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "不保存")
+        let edited = (model.hasProfileEdits ? [L("关于我")] : []) + model.editedNames
+        alert.messageText = L("{names}的改动还没保存", ["names": joinedPhrases(edited.map { L("「{name}」", ["name": $0]) })])
+        alert.addButton(withTitle: L("保存"))
+        alert.addButton(withTitle: L("取消"))
+        alert.addButton(withTitle: L("不保存"))
         switch alert.runModal() {
         case .alertFirstButtonReturn: return model.saveEverything()
         case .alertThirdButtonReturn: return true

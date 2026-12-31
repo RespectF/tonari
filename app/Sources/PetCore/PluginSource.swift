@@ -16,9 +16,10 @@ public enum PluginSource: Equatable, Sendable {
         return bundled.contains("/AppTranslocation/") ? .notInstalled : .found(bundled)
     }
 
+    /// 现在这份插件所在的文件夹
+    public var folder: String? { if case let .found(folder) = self { folder } else { nil } }
+    public var script: String? { folder.map { "\($0)/\(Self.connector)" } }
+
     /// 粘到终端里就能运行的安装命令
-    public func command(for coder: String) -> String? {
-        guard case let .found(folder) = self else { return nil }
-        return "'" + "\(folder)/\(Self.connector)".replacingOccurrences(of: "'", with: "'\\''") + "' \(coder)"
-    }
+    public func command(for coder: String) -> String? { script.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "' \(coder)" } }
 }

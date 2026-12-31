@@ -8,7 +8,7 @@ enum KeyVault {
 
     struct Failure: LocalizedError {
         let status: OSStatus
-        var errorDescription: String? { "钥匙串没有打开：\(SecCopyErrorMessageString(status, nil) as String? ?? "错误 \(status)")" }
+        var errorDescription: String? { L("钥匙串没有打开：{reason}", ["reason": SecCopyErrorMessageString(status, nil) as String? ?? L("错误 {code}", ["code": "\(status)"])]) }
     }
 
     static func read(_ origin: String) throws -> String? {
@@ -28,7 +28,7 @@ enum KeyVault {
     static func save(_ key: String, for origin: String) throws {
         try delete(origin)
         let status = SecItemAdd(base(origin).merging([
-            kSecValueData: Data(key.utf8), kSecAttrLabel: "邻桌：\(origin)", kSecAttrAccessible: kSecAttrAccessibleWhenUnlocked,
+            kSecValueData: Data(key.utf8), kSecAttrLabel: "\(L("邻桌"))：\(origin)", kSecAttrAccessible: kSecAttrAccessibleWhenUnlocked,
         ]) { $1 } as CFDictionary, nil)
         guard status == errSecSuccess else { throw Failure(status: status) }
     }

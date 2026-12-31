@@ -37,7 +37,7 @@ public struct SessionStatus: Codable, Equatable, Sendable {
     /// 项目名就是文件夹名，谁都能起；去掉换行、括号和看不见的字，免得混进她的提示里当成别的话。
     var withPlainProject: SessionStatus {
         let plain = ToolCall.visible(project).components(separatedBy: CharacterSet(charactersIn: " \n\t[]【】「」")).filter { !$0.isEmpty }.joined(separator: " ")
-        return SessionStatus(sessionID: sessionID, state: state, project: plain.isEmpty ? "未命名" : String(plain.prefix(Self.maxProjectLength)),
+        return SessionStatus(sessionID: sessionID, state: state, project: plain.isEmpty ? L("未命名") : String(plain.prefix(Self.maxProjectLength)),
                              updatedAt: updatedAt, hostApp: hostApp, source: source, turnStartedAt: turnStartedAt)
     }
 
@@ -71,12 +71,12 @@ public enum StatusStore {
 
     /// 每个编程助手最近一次报信是什么时候；`statuses` 从新到旧。没有的就是一天内没收到过
     public static func heard(from statuses: [SessionStatus], now: Date) -> [String: String] {
-        Dictionary(statuses.map { ($0.source ?? "claude-code", "\(ago(now.timeIntervalSince1970 - $0.updatedAt))收到「\($0.project)」的消息") }, uniquingKeysWith: { newest, _ in newest })
+        Dictionary(statuses.map { ($0.source ?? "claude-code", L("{when}收到「{project}」的消息", ["when": ago(now.timeIntervalSince1970 - $0.updatedAt), "project": $0.project])) }, uniquingKeysWith: { newest, _ in newest })
     }
 
     private static func ago(_ seconds: Double) -> String {
-        if seconds < 60 { return "刚刚" }
-        return seconds < 3600 ? "\(Int(seconds / 60)) 分钟前" : "\(Int(seconds / 3600)) 小时前"
+        if seconds < 60 { return L("刚刚") }
+        return seconds < 3600 ? L("{count} 分钟前", ["count": "\(Int(seconds / 60))"]) : L("{count} 小时前", ["count": "\(Int(seconds / 3600))"])
     }
 }
 
@@ -96,21 +96,22 @@ public struct WorkSummary: Equatable, Sendable {
         waiting = statuses.filter { $0.state == .waiting && time - $0.updatedAt < Self.waitingExpiresAfter }
     }
 
-    /// `coder` 是当前角色接的编程助手
-    public func line(coder: String) -> String { news ?? "\(coder) 现在没有任务在跑" }
+    /// 告诉她的那句；`coder` 是当前角色接的编程助手
+    public func line(coder: String) -> String { inSourceText { news } ?? "\(coder) 现在没有任务在跑" }
 
     /// 谁在等你、谁在干活；都没有就是 nil
     public var news: String? {
         let parts = [
-            waiting.isEmpty ? nil : "\(Self.names(waiting))在等你",
-            working.isEmpty ? nil : "\(Self.names(working))在干活",
+            waiting.isEmpty ? nil : L("{names}在等你", ["names": Self.names(waiting)]),
+            working.isEmpty ? nil : L("{names}在干活", ["names": Self.names(working)]),
         ].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: "，")
+        return parts.isEmpty ? nil : joinedPhrases(parts)
     }
 
     private static func names(_ items: [SessionStatus]) -> String {
         let unique = items.map(\.project).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        let shown = unique.prefix(2).map { "「\($0)」" }.joined()
-        return unique.count > 2 ? "\(shown)等 \(unique.count) 个项目" : shown
+        guard let first = unique.first else { return "" }
+        let shown = unique.count > 1 ? L("「{first}」「{second}」", ["first": first, "second": unique[1]]) : L("「{name}」", ["name": first])
+        return unique.count > 2 ? L("{names}等 {count} 个项目", ["names": shown, "count": "\(unique.count)"]) : shown
     }
 }

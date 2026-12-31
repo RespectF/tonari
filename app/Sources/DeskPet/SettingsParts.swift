@@ -1,3 +1,4 @@
+import PetCore
 import SwiftUI
 
 /// 设置里的一页：标题、一句说明，下面是一组组卡片
@@ -105,9 +106,12 @@ struct SettingsField<Field: View>: View {
     let title: String
     @ViewBuilder let field: Field
 
+    /// 英文、日文的名字长，宽一点；再长就换行
+    private var titleWidth: CGFloat { [.en, .ja].contains(Language.current) ? 88 : 62 }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(Theme.font(13, .medium)).frame(width: 62, alignment: .leading)
+            Text(title).font(Theme.font(13, .medium)).fixedSize(horizontal: false, vertical: true).frame(width: titleWidth, alignment: .leading)
             field
         }
     }

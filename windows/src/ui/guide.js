@@ -111,7 +111,10 @@ function giveBrain() {
     button.disabled = true
     tell(t('正在试…'))
     try {
-      saying = await call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } })
+      const reply = await call('settings:try', { id: person().id, form: { ...person(), brain: form.brain, key: form.key } })
+      // 等的时候换了接法、翻了页或者换了人，这句就不算了
+      if (!button.isConnected) return
+      saying = reply
       drawHer()
       tell(t('连上了'), 'good')
     } catch (error) { tell(error.message, true) }

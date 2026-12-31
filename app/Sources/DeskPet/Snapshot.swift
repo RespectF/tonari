@@ -5,9 +5,15 @@ import SwiftUI
 /// 开发自检：把画面离屏渲染成 PNG，不需要屏幕录制权限。
 @MainActor
 enum Snapshot {
-    static func run(to directory: URL) {
+    /// 开跑前已经确认过是临时目录
+    private static let paths = PetPaths.standard
+    private static var config = PetConfig()
+
+    static func run(to directory: URL, language: String) {
         _ = NSApplication.shared
         do {
+            try FileManager.default.createDirectory(at: paths.root, withIntermediateDirectories: true)
+            config.language = language
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             // 只改了界面时设 DESKPET_ONLY_UI=1，不用把立绘和特效也画一遍
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == nil {
@@ -17,6 +23,7 @@ enum Snapshot {
             }
             try save(bubbleSheet(), to: directory.appending(path: "bubbles.png"))
             try save(settingsSheet(), to: directory.appending(path: "settings.png"))
+            try save(guideSheet(), to: directory.appending(path: "guide.png"))
         } catch {
             FileHandle.standardError.write(Data("截图失败：\(error)\n".utf8))
             exit(1)
@@ -153,16 +160,14 @@ enum Snapshot {
             { $0.preview(bubble: .chat, history: history, notice: .failure(PeekError.notAllowed)) },
         ]
         return grid(scenes.map { scene in
-            let controller = PetController(paths: PetPaths(root: FileManager.default.temporaryDirectory.appending(path: "desk-pet-snapshot")))
-            controller.loadConfig()
+            let controller = makeController()
             scene(controller)
             return NSHostingView(rootView: BubbleRoot(mode: controller.bubble, controller: controller))
         }, columns: 4)
     }
 
     private static func settingsSheet() -> NSView {
-        let controller = PetController(paths: PetPaths(root: FileManager.default.temporaryDirectory.appending(path: "desk-pet-snapshot")))
-        controller.loadConfig()
+        let controller = makeController()
         controller.memory.preview(["对方叫阿远，不吃香菜", "对方在做「邻桌」，2027 年 1 月想发第一版", "对方养了一只叫年糕的猫"].reduce(MemoryBook()) { $0.adding($1, at: Date()) })
         if let book = try? FollowUpBook().adding("周五给老板演示新版本", day: "2027-01-08", hour: 18, now: Date(timeIntervalSince1970: 1_798_600_000)).book { controller.care.preview(book) }
         let scenes: [(String, SettingsView.Tab, SettingsModel.Notice?)] = [
@@ -177,6 +182,44 @@ enum Snapshot {
             view.appearance = NSAppearance(named: .aqua)
             return view
         }, columns: 2)
+    }
+
+    /// 每一张都从头来，前一张换过的人、改过的设置不带过去
+    private static func makeController() -> PetController {
+        try? config.save(to: paths.config)
+        let controller = PetController(paths: paths)
+        controller.loadConfig()
+        return controller
+    }
+
+    /// 每一步一张，模型那步把几种情形都画上
+    private static func guideSheet() -> NSView {
+        let mixed: [Coder: CoderConnector.State] = [.claude: .done(Coder.claude.success), .codex: .ready, .deepseek: .failed("没找到 /Users/me/.dsh，先打开一次 DeepSeek Harness")]
+        let scenes: [(GuideModel, CoderConnector) -> Void] = [
+            { model, _ in model.preview(.hello) }, { model, _ in model.preview(.person) },
+            { model, _ in model.preview(.brain, installed: [.claudeCode]) },
+            { model, _ in model.preview(.brain, trial: .connected, reply: "嗯……你好呀，茶刚泡上，坐。", installed: [.claudeCode, .codex], kind: .codex) },
+            { model, _ in model.preview(.brain, trial: .running, kind: .api) },
+            { model, _ in model.preview(.brain, trial: .failed(L("没找到 {command} 命令。装好后再试，或在设置里填它的位置。", ["command": "claude"]))) },
+            { model, connector in
+                connector.preview(mixed)
+                model.preview(.coders)
+            },
+            { model, connector in
+                connector.preview([.claude: .connected, .codex: .done(Coder.codex.success), .deepseek: .connecting])
+                model.preview(.coders)
+            },
+            { model, _ in model.preview(.coders) }, { model, _ in model.preview(.you) }, { model, _ in model.preview(.ready) },
+        ]
+        return grid(scenes.enumerated().map { index, scene in
+            let connector = CoderConnector(source: .found("/Users/me/desk-pet"))
+            let model = GuideModel(controller: makeController(), connector: connector)
+            if index == 1 { model.pick("deepseek") }
+            scene(model, connector)
+            let view = NSHostingView(rootView: GuideView(model: model))
+            view.appearance = NSAppearance(named: .aqua)
+            return view
+        }, columns: 3)
     }
 
     private static func grid(_ views: [NSView], columns: Int) -> NSView {

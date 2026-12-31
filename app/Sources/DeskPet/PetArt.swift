@@ -6,7 +6,7 @@ import PetCore
 struct PetArt {
     struct MissingArt: LocalizedError {
         let folder: URL
-        var errorDescription: String? { "「\(folder.lastPathComponent)」里没有能用的 stand.png" }
+        var errorDescription: String? { L("「{folder}」里没有能用的 stand.png", ["folder": folder.lastPathComponent]) }
     }
 
     private static let maxPixels = 1400
@@ -20,10 +20,12 @@ struct PetArt {
     let aspectRatio: CGFloat
     let peekAspectRatio: CGFloat
 
-    static var charactersFolder: URL {
-        let custom = ProcessInfo.processInfo.environment["DESKPET_ASSETS"].map { URL(fileURLWithPath: $0) }
-        return (custom ?? Bundle.main.resourceURL ?? Bundle.main.bundleURL).appending(path: "Characters")
+    /// 立绘和翻译表都在这里；自检时可以换到别的目录
+    static var assetsFolder: URL {
+        ProcessInfo.processInfo.environment["DESKPET_ASSETS"].map { URL(fileURLWithPath: $0) } ?? Bundle.main.resourceURL ?? Bundle.main.bundleURL
     }
+
+    static var charactersFolder: URL { assetsFolder.appending(path: "Characters") }
 
     /// 能用的全部角色；自己加的形象要是图坏了就先不列出来，免得换上去没有样子。
     static func characters(custom: URL) -> [CharacterPack] {

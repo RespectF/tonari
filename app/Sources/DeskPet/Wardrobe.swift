@@ -48,6 +48,6 @@ final class Wardrobe {
     private func wear(_ next: Outfit?, of pack: CharacterPack, sheet: CharacterSheet) {
         outfit = next
         avatar = PetArt.avatar(in: pack.folder, outfit: next)
-        news = next.map { "你现在穿着\($0.title)" + (sheet.outfits[$0.rawValue].map { "（\($0)）" } ?? "") } ?? "你换回了平时那身衣服"
+        news = next.map { worn in "你现在穿着\(inSourceText { worn.title })" + (sheet.outfits[worn.rawValue].map { "（\($0)）" } ?? "") } ?? "你换回了平时那身衣服"
     }
 }

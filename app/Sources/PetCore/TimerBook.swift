@@ -31,7 +31,7 @@ public struct TimerBook: Codable, Equatable, Sendable {
 
     public func summary(now: Date) -> String {
         guard !timers.isEmpty else { return "现在没有提醒" }
-        return timers.map { "编号 \($0.id)：\(ToolCall.spoken(minutes: max(0, $0.dueAt.timeIntervalSince(now) / 60)))后，\($0.text)" }.joined(separator: "\n")
+        return inSourceText { timers.map { "编号 \($0.id)：\(ToolCall.spoken(minutes: max(0, $0.dueAt.timeIntervalSince(now) / 60)))后，\($0.text)" }.joined(separator: "\n") }
     }
 
     public static func load(from file: URL) throws -> TimerBook {

@@ -3,8 +3,13 @@ import SwiftUI
 
 /// 她的日记本，一页一天。
 struct DiaryView: View {
-    /// 系统自带的手写体；没有时自动退回系统字体
-    private static let handwriting = "HanziPen SC"
+    /// 每种语言挑一款系统自带的手写体
+    private static let handwritings: [Language: String] = [.zhHant: "Kaiti TC", .en: "Noteworthy", .ja: "Klee"]
+    private static let usualHandwriting = "HanziPen SC"
+    /// 这台电脑上没装就用原来那款；那款也没有时系统会自己退回默认字体
+    private static var handwriting: String {
+        handwritings[.current].flatMap { NSFont(name: $0, size: 16) == nil ? nil : $0 } ?? usualHandwriting
+    }
 
     let controller: PetController
     /// 往前翻了几页，0 是最新一篇
@@ -15,10 +20,10 @@ struct DiaryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            BubbleHeader(avatar: controller.avatar, title: "\(controller.sheet.name)的日记", subtitle: entries.isEmpty ? "还没开始写" : "写了 \(entries.count) 篇") {
-                IconButton(symbol: "folder", label: "在访达里看，删也在那里删") { controller.revealDiary() }
-                IconButton(symbol: "bubble.left", label: "去聊天") { controller.openChat() }
-                IconButton(symbol: "xmark", label: "收起日记") { controller.closeBubble() }.keyboardShortcut(.cancelAction)
+            BubbleHeader(avatar: controller.avatar, title: L("{name}的日记", ["name": controller.sheet.name]), subtitle: entries.isEmpty ? L("还没开始写") : L("写了 {count} 篇", ["count": "\(entries.count)"])) {
+                IconButton(symbol: "folder", label: L("在访达里看，删也在那里删")) { controller.revealDiary() }
+                IconButton(symbol: "bubble.left", label: L("去聊天")) { controller.openChat() }
+                IconButton(symbol: "xmark", label: L("收起日记")) { controller.closeBubble() }.keyboardShortcut(.cancelAction)
             }
             book
             footer
@@ -52,7 +57,7 @@ struct DiaryView: View {
                         .textSelection(.enabled)
                 } else {
                     Image(systemName: "pencil.and.scribble").font(.system(size: 26, weight: .light)).foregroundStyle(Theme.deep).accessibilityHidden(true)
-                    Text(controller.diary.isWriting ? "正在写第一篇，等一下……" : "本子还是空的。每晚 \(DiaryClock.writingHour) 点写今天的，那会儿电脑关着的话，下次开机补上。")
+                    Text(controller.diary.isWriting ? L("正在写第一篇，等一下……") : L("本子还是空的。每晚 22 点写今天的，那会儿电脑关着的话，下次开机补上。"))
                         .font(.custom(Self.handwriting, size: 16))
                         .lineSpacing(7)
                 }
@@ -69,9 +74,9 @@ struct DiaryView: View {
 
     private var footer: some View {
         HStack(spacing: 14) {
-            turn(by: 1, symbol: "chevron.left", label: "前一篇", key: .leftArrow, isPossible: pagesBack + 1 < entries.count)
+            turn(by: 1, symbol: "chevron.left", label: L("前一篇"), key: .leftArrow, isPossible: pagesBack + 1 < entries.count)
             Text(entries.isEmpty ? "—" : "\(entries.count - pagesBack) / \(entries.count)").font(Theme.font(11, .medium)).monospacedDigit().foregroundStyle(Theme.faint).frame(minWidth: 44)
-            turn(by: -1, symbol: "chevron.right", label: "后一篇", key: .rightArrow, isPossible: pagesBack > 0)
+            turn(by: -1, symbol: "chevron.right", label: L("后一篇"), key: .rightArrow, isPossible: pagesBack > 0)
         }
         .frame(maxWidth: .infinity)
         .padding(.bottom, 10)

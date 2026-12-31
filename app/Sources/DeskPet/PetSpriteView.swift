@@ -321,7 +321,7 @@ final class PetSpriteView: NSView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { "桌宠，点按聊天" }
+    override func accessibilityLabel() -> String? { L("桌宠，点按聊天") }
     override func accessibilityPerformPress() -> Bool {
         onClick?()
         return true

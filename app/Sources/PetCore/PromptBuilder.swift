@@ -17,9 +17,13 @@ public enum PromptBuilder {
 
     private static let usingCard = "平时叫“你”就好，打招呼或认真说话时可以叫名字；描述里写了希望怎么相处，就照着来。别把这些背给对方听。和你记得的对不上时，以这里为准。"
 
-    /// `followUps` 是惦记清单，关掉这个功能时传 nil。
+    /// 提示词都用中文写，界面是别的语言时，最后加一条用那种语言说话。`followUps` 是惦记清单，关掉这个功能时传 nil。
     public static func systemPrompt(_ sheet: CharacterSheet, tools: Bool, history: ChatHistory, memories: [String] = [], followUps: [String]? = nil, diary: DiaryEntry? = nil,
                                     me: UserProfile = UserProfile()) -> String {
+        inSourceText { body(sheet, tools: tools, history: history, memories: memories, followUps: followUps, diary: diary, me: me) } + (Language.current.speakRule.map { "\n\n\($0)" } ?? "")
+    }
+
+    private static func body(_ sheet: CharacterSheet, tools: Bool, history: ChatHistory, memories: [String], followUps: [String]?, diary: DiaryEntry?, me: UserProfile) -> String {
         let rules = """
         \(identity(sheet))你像朋友一样陪对方上班、闲聊。
         - 像微信聊天那样说话：口语、简短，通常一两句，不超过 60 字；对方想深聊时可以长一点。
@@ -69,11 +73,11 @@ public enum PromptBuilder {
         history.messages.suffix(recalledMessages).contains { $0.role == .user && ($0.text.hasPrefix("（看文件：") || $0.text.hasPrefix("（看一眼：")) }
     }
 
-    /// 聊天记录里只留这行文字，截图本身不保存。
+    /// 聊天记录里只留这行文字，截图本身不保存。显示时由 `SharedFile.shown` 换成界面的语言。
     public static func peekNote(_ label: String, text: String) -> String { "（看一眼：\(label)）\n\(text)" }
 
     public static func userMessage(_ text: String, now: Date, work: String, focus: String? = nil, feeling: String? = nil, news: [String] = [], calendar: Calendar = .civil) -> String {
-        let festival = Festival.on(now, timeZone: calendar.timeZone).map { "今天是\($0.name)" }
+        let festival = Festival.on(now, timeZone: calendar.timeZone).map { festival in inSourceText { "今天是\(festival.name)" } }
         let facts = ([clock(now, calendar: calendar), festival, focus, work, feeling].compactMap { $0 } + news).filter { !$0.isEmpty }.joined(separator: "，")
         return "[\(facts)]\n\(text)"
     }

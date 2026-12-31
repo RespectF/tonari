@@ -80,7 +80,7 @@ struct SpeechView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(note.hint ?? "打开聊天")
+        .accessibilityHint(note.hint ?? L("打开聊天"))
         .floatingPaper(SpeechShape(isTailBelow: isTailBelow, tail: anchor.tail))
         .overlay(alignment: .topTrailing) { if isHovered { closeButton } }
         .onPointer { isInside in
@@ -104,6 +104,6 @@ struct SpeechView: View {
         .buttonStyle(.plain)
         .padding(Theme.shadowMargin - 8)
         .padding(.top, isTailBelow ? 0 : SpeechShape.tailHeight)
-        .accessibilityLabel("知道了，收起来")
+        .accessibilityLabel(L("知道了，收起来"))
     }
 }

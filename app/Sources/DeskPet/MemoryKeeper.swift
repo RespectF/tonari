@@ -48,7 +48,7 @@ final class MemoryKeeper {
     }
 
     func change(_ edit: (MemoryBook) -> MemoryBook) throws {
-        guard isReadable else { throw ToolError("记忆文件读不出来，先检查一下 \(file.lastPathComponent)") }
+        guard isReadable else { throw ToolError(L("记忆文件读不出来，先检查一下 {file}", ["file": file.lastPathComponent])) }
         let next = edit(book)
         guard next != book else { return }
         try next.save(to: file)

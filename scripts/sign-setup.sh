@@ -28,4 +28,4 @@ PASS="$pass" /usr/bin/openssl pkcs12 -export -name "$SIGN_NAME" -inkey "$work/ke
 # -x：私钥不能再导出；-T：只允许系统的 codesign 用它
 security import "$work/identity.p12" -k "$HOME/Library/Keychains/login.keychain-db" -f pkcs12 -x -T /usr/bin/codesign -P "$pass" >/dev/null
 [ -n "$(signing_identity)" ] || { echo "证书没存进钥匙串" >&2; exit 1; }
-echo "固定签名建好了：$SIGN_NAME。第一次用它签名时系统会问一次，输入开机密码后点「始终允许」。"
+echo "固定签名建好了：${SIGN_NAME}。第一次用它签名时系统会问一次，输入开机密码后点「始终允许」。"

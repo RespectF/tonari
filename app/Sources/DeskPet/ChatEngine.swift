@@ -9,9 +9,9 @@ final class ChatEngine: ChatBackend {
 
         var errorDescription: String? {
             switch self {
-            case let .notFound(command): "没找到 \(command) 命令。装好后再试，或在设置里填它的位置。"
-            case .timedOut: "想太久了，没接上话。再说一次？"
-            case let .exited(detail): detail.isEmpty ? "聊天进程意外退出了，再说一次试试。" : "聊天进程退出了：\(detail)"
+            case let .notFound(command): L("没找到 {command} 命令。装好后再试，或在设置里填它的位置。", ["command": command])
+            case .timedOut: L("想太久了，没接上话。再说一次？")
+            case let .exited(detail): detail.isEmpty ? L("聊天进程意外退出了，再说一次试试。") : L("聊天进程退出了：{reason}", ["reason": detail])
             }
         }
     }
@@ -123,7 +123,8 @@ final class ChatEngine: ChatBackend {
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = dialect.arguments
         process.currentDirectoryURL = workingDirectory
-        process.environment = Self.childEnvironment(program: path, plugins: plugins)
+        // `DESKPET_CHILD` 让插件 hook 忽略桌宠自己的聊天进程
+        process.environment = ChildEnvironment.make(beside: path, adding: ["DESKPET_CHILD": "1", "CLAUDE_CODE_PLUGIN_CACHE_DIR": plugins.path])
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr
@@ -216,19 +217,5 @@ final class ChatEngine: ChatBackend {
             guard !Task.isCancelled, let self else { return }
             action(self)
         }
-    }
-
-    /// 只传必要的环境变量。`DESKPET_CHILD` 让插件 hook 忽略桌宠自己的聊天进程。
-    private static func childEnvironment(program: String, plugins: URL) -> [String: String] {
-        let current = ProcessInfo.processInfo.environment
-        let passed = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
-                      "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"]
-        let kept = current.filter { passed.contains($0.key) }
-        let binDirectory = URL(fileURLWithPath: program).deletingLastPathComponent().path
-        return kept.merging([
-            "PATH": "\(binDirectory):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-            "DESKPET_CHILD": "1",
-            "CLAUDE_CODE_PLUGIN_CACHE_DIR": plugins.path,
-        ]) { $1 }
     }
 }

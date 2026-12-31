@@ -76,7 +76,7 @@ final class CareKeeper {
     }
 
     private func save(_ next: FollowUpBook) throws {
-        guard isUsable else { throw ToolError("惦记清单读不出来，先检查一下 \(file.lastPathComponent)") }
+        guard isUsable else { throw ToolError(L("惦记清单读不出来，先检查一下 {file}", ["file": file.lastPathComponent])) }
         try next.save(to: file)
         book = next
     }

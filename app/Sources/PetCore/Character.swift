@@ -8,11 +8,20 @@ public enum BrainKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
-        case .api: "自己的模型 API"
+        case .api: L("自己的模型 API")
         }
     }
 
     public var command: String { self == .codex ? "codex" : "claude" }
+
+    /// 没装时给你看的安装说明；自己的接口不用装
+    public var installGuide: URL? {
+        switch self {
+        case .claudeCode: URL(string: "https://code.claude.com/docs/en/setup")
+        case .codex: URL(string: "https://openai.com/codex/")
+        case .api: nil
+        }
+    }
 }
 
 public struct BrainConfig: Codable, Equatable, Sendable {
@@ -90,6 +99,27 @@ public struct CharacterSheet: Codable, Equatable, Sendable {
     }
 }
 
+/// 自带角色的翻译，在角色文件夹的 `<语言编号>.json` 里，写了哪项换哪项；用什么模型不归它管。
+struct CharacterTranslation: Decodable {
+    let name: String?
+    let tagline: String?
+    let look: String?
+    let persona: String?
+    let lines: [String: [String]]?
+    let outfits: [String: String]?
+
+    func laid(over sheet: CharacterSheet) -> CharacterSheet {
+        var next = sheet
+        next.name = name ?? sheet.name
+        next.tagline = tagline ?? sheet.tagline
+        next.look = look ?? sheet.look
+        next.persona = persona ?? sheet.persona
+        next.lines = lines ?? sheet.lines
+        next.outfits = outfits ?? sheet.outfits
+        return next
+    }
+}
+
 /// 用户在预设之上改过的部分；没改的留空，跟着预设走。
 public struct CharacterChanges: Codable, Equatable, Sendable {
     public var name: String?
@@ -135,9 +165,9 @@ public enum CharacterStore {
     /// 编号会拼进路径，只认这些字符。
     public static func isValidID(_ id: String) -> Bool { id.wholeMatch(of: /[a-z0-9][a-z0-9-]{0,39}/) != nil }
 
-    /// 读不懂的文件夹跳过；和自带角色重名的不算数。
-    public static func load(builtIn: URL, custom: URL) -> [CharacterPack] {
-        let own = builtInOrder.compactMap { pack($0, in: builtIn, isBuiltIn: true) }
+    /// 读不懂的文件夹跳过；和自带角色重名的不算数。自带的角色跟着语言换名字、性格和台词，自己加的不动。
+    public static func load(builtIn: URL, custom: URL, language: Language = .current) -> [CharacterPack] {
+        let own = builtInOrder.compactMap { pack($0, in: builtIn, isBuiltIn: true) }.map { translated($0, language) }
         let folders = (try? FileManager.default.contentsOfDirectory(at: custom, includingPropertiesForKeys: nil)) ?? []
         let added = folders.map(\.lastPathComponent).sorted()
             .filter { isValidID($0) && !builtInOrder.contains($0) }
@@ -152,6 +182,13 @@ public enum CharacterStore {
         // 角色文件夹可能是别人给的，不能由它指定运行哪个程序；要改位置只能在设置里填
         sheet.brain.path = ""
         return CharacterPack(id: id, preset: sheet, folder: folder, isBuiltIn: isBuiltIn)
+    }
+
+    /// 还没翻、翻坏了的都用原来的
+    private static func translated(_ pack: CharacterPack, _ language: Language) -> CharacterPack {
+        guard language != .zhHans, let data = try? Data(contentsOf: pack.folder.appending(path: "\(language.rawValue).json")),
+              let translation = try? JSONDecoder().decode(CharacterTranslation.self, from: data) else { return pack }
+        return CharacterPack(id: pack.id, preset: translation.laid(over: pack.preset), folder: pack.folder, isBuiltIn: pack.isBuiltIn)
     }
 
     public static func save(_ sheet: CharacterSheet, in folder: URL) throws {

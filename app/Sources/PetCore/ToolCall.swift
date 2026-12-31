@@ -8,7 +8,7 @@ public struct ToolError: LocalizedError, Equatable, Sendable {
 
 /// 确认卡片的内容，必须和实际执行的一字不差。
 public struct ToolQuestion: Equatable, Sendable {
-    static let longDetail = 120
+    private static var longDetail: Int { Language.current.roomy(120) }
 
     public let title: String
     public let detail: String
@@ -19,7 +19,7 @@ public struct ToolQuestion: Equatable, Sendable {
     }
 
     /// 一眼看不完时要告诉用户还有多少
-    public var lengthNote: String? { detail.count > Self.longDetail ? "共 \(detail.count) 字，往下滚动看完整内容" : nil }
+    public var lengthNote: String? { detail.count > Self.longDetail ? L("共 {count} 字，往下滚动看完整内容", ["count": "\(detail.count)"]) : nil }
 }
 
 /// 桌宠能做的全部事情。没有列在这里的一律做不了：不能执行命令、改删文件、替人发消息、模拟点击。
@@ -51,35 +51,32 @@ public enum ToolCall: Equatable, Sendable {
     public var question: ToolQuestion? {
         switch self {
         case .openApp, .findFiles, .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp, .setVolume, .listShortcuts: nil
-        case let .openWebsite(url): ToolQuestion(title: "打开网页 \(url.host() ?? "")", detail: url.absoluteString)
-        case let .openFile(path): ToolQuestion(title: "打开文件 \((path as NSString).lastPathComponent)", detail: (path as NSString).abbreviatingWithTildeInPath)
-        case let .addNote(title, content): ToolQuestion(title: "写进备忘录：\(title)", detail: content)
-        case let .addTodo(title, minutes): ToolQuestion(title: "加一条待办", detail: title + (minutes.map { "\n\(Self.spoken(minutes: $0))后提醒" } ?? ""))
-        case let .runShortcut(name): ToolQuestion(title: "运行快捷指令", detail: name)
+        case let .openWebsite(url): ToolQuestion(title: L("打开网页 {host}", ["host": url.host() ?? ""]), detail: url.absoluteString)
+        case let .openFile(path): ToolQuestion(title: L("打开文件 {name}", ["name": (path as NSString).lastPathComponent]), detail: (path as NSString).abbreviatingWithTildeInPath)
+        case let .addNote(title, content): ToolQuestion(title: L("写进备忘录：{title}", ["title": title]), detail: content)
+        case let .addTodo(title, minutes): ToolQuestion(title: L("加一条待办"), detail: title + (minutes.map { "\n" + L("{time}后提醒", ["time": Self.spoken(minutes: $0)]) } ?? ""))
+        case let .runShortcut(name): ToolQuestion(title: L("运行快捷指令"), detail: name)
         }
     }
 
     public var activity: String {
         switch self {
-        case let .openApp(name): "正在打开「\(name)」…"
-        case let .findFiles(name): "正在找「\(name)」…"
-        case .setTimer, .listTimers, .cancelTimer: "正在看提醒…"
-        case .remember, .forget, .followUp, .dropFollowUp: "正在翻小本子…"
-        case .setVolume: "正在调音量…"
-        case .listShortcuts: "正在看快捷指令…"
-        case .openWebsite: "正在打开网页…"
-        case .openFile: "正在打开文件…"
-        case .addNote: "正在写备忘录…"
-        case .addTodo: "正在加待办…"
-        case let .runShortcut(name): "正在运行「\(name)」…"
+        case let .openApp(name): L("正在打开「{name}」…", ["name": name])
+        case let .findFiles(name): L("正在找「{name}」…", ["name": name])
+        case .setTimer, .listTimers, .cancelTimer: L("正在看提醒…")
+        case .remember, .forget, .followUp, .dropFollowUp: L("正在翻小本子…")
+        case .setVolume: L("正在调音量…")
+        case .listShortcuts: L("正在看快捷指令…")
+        case .openWebsite: L("正在打开网页…")
+        case .openFile: L("正在打开文件…")
+        case .addNote: L("正在写备忘录…")
+        case .addTodo: L("正在加待办…")
+        case let .runShortcut(name): L("正在运行「{name}」…", ["name": name])
         }
     }
 
     public static func spoken(minutes: Double) -> String {
-        if minutes < 1 { return "\(Int((minutes * 60).rounded())) 秒" }
-        if minutes < 60 { return "\(Int(minutes.rounded())) 分钟" }
-        let (hours, rest) = (Int(minutes) / 60, Int(minutes) % 60)
-        return rest == 0 ? "\(hours) 小时" : "\(hours) 小时 \(rest) 分钟"
+        LocalDate.duration(seconds: minutes < 1 ? Int((minutes * 60).rounded()) : Int(minutes.rounded()) * 60)
     }
 }
 

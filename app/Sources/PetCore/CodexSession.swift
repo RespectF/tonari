@@ -22,7 +22,7 @@ public struct CodexSession: Sendable {
     ]
     /// 纯聊天只会出现这些；冒出别的，说明它带着我们不认识的本事
     private static let expectedItems: Set<String> = ["userMessage", "agentMessage", "reasoning", "dynamicToolCall", "contextCompaction"]
-    private static let unsafeReason = "这个版本的 Codex 关不掉它自带的工具，为安全起见没有接上。更新 ChatGPT 桌面版或 Codex 后再试，也可以在设置里改用自己的模型 API。"
+    private static var unsafeReason: String { L("这个版本的 Codex 关不掉它自带的工具，为安全起见没有接上。更新 ChatGPT 桌面版或 Codex 后再试，也可以在设置里改用自己的模型 API。") }
 
     private let model: String
     private let systemPrompt: String
@@ -90,7 +90,7 @@ public struct CodexSession: Sendable {
     private mutating func readingReply(_ root: [String: Any]) -> ChatStep {
         guard let id = root["id"] as? Int else { return ChatStep() }
         if let error = root["error"] as? [String: Any] {
-            return .refuse("Codex 没接上：\(String((error["message"] as? String ?? "未知原因").prefix(200)))")
+            return .refuse(L("Codex 没接上：{reason}", ["reason": String((error["message"] as? String ?? L("未知原因")).prefix(200))]))
         }
         let result = root["result"] as? [String: Any] ?? [:]
         switch id {
@@ -100,7 +100,7 @@ public struct CodexSession: Sendable {
         case RequestID.models:
             let models = result["data"] as? [[String: Any]] ?? []
             let usual = models.first { $0["isDefault"] as? Bool == true } ?? models.first
-            guard let name = model.isEmpty ? usual?["id"] as? String : model else { return .refuse("Codex 没有可用的模型，先在终端运行 codex login 看看") }
+            guard let name = model.isEmpty ? usual?["id"] as? String : model else { return .refuse(L("Codex 没有可用的模型，先在终端运行 codex login 看看")) }
             chosenModel = name
             return startThreadIfReady()
         case RequestID.start: return checkThread(result)
@@ -128,7 +128,7 @@ public struct CodexSession: Sendable {
     private mutating func checkThread(_ result: [String: Any]) -> ChatStep {
         let thread = result["thread"] as? [String: Any] ?? [:]
         let sandbox = result["sandbox"] as? [String: Any] ?? [:]
-        guard let id = thread["id"] as? String else { return .refuse("Codex 没接上：没有返回会话") }
+        guard let id = thread["id"] as? String else { return .refuse(L("Codex 没接上：{reason}", ["reason": L("没有返回会话")])) }
         guard result["approvalPolicy"] as? String == "never", sandbox["type"] as? String == "readOnly", sandbox["networkAccess"] as? Bool != true,
               (thread["environments"] as? [Any])?.isEmpty == true else { return .refuse(Self.unsafeReason) }
         stage = .checking(thread: id)
@@ -166,7 +166,7 @@ public struct CodexSession: Sendable {
         case "turn/completed":
             let turn = params["turn"] as? [String: Any] ?? [:]
             let reason = (turn["error"] as? [String: Any])?["message"] as? String
-            guard turn["status"] as? String == "completed", !lastText.isEmpty else { return ChatStep(events: [.failed(reason.map { "Codex：\($0.prefix(200))" } ?? "没有收到回复")]) }
+            guard turn["status"] as? String == "completed", !lastText.isEmpty else { return ChatStep(events: [.failed(reason.map { "Codex：\($0.prefix(200))" } ?? L("没有收到回复"))]) }
             return ChatStep(events: [.finished(lastText)])
         default: return ChatStep()
         }
