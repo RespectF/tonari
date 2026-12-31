@@ -100,6 +100,18 @@ await step('看一眼：拍到的是正在用的那个窗口，发出去才传�
   assert.match(content[1].text, /（看一眼：「Windows PowerShell.*」窗口）\n这是什么颜色/)
 })
 
+/** 把她的窗口收起来再拍一张，当作“没有她”的样子 */
+async function withoutHer() {
+  await main(({ windows }) => { windows.pet.hide(); windows.bubble.hide() })
+  await pause(600)
+  const jpeg = await app.evaluate(async ({ desktopCapturer, screen }) => {
+    const [source] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: screen.getPrimaryDisplay().size })
+    return source.thumbnail.toJPEG(85).toString('base64')
+  })
+  await main(({ windows }) => { windows.pet.showInactive(); windows.bubble.showInactive() })
+  return jpeg
+}
+
 await step('改拍整屏：不把她自己拍进去，拍完她还在', async () => {
   await main(({ controller }) => { controller.openChat(); controller.takePeek('screen') })
   const { peek } = await until('拍好', async () => { const now = await state(); return now.peek && now }, { timeout: 30_000 })
@@ -108,10 +120,11 @@ await step('改拍整屏：不把她自己拍进去，拍完她还在', async ()
   assert.equal(peek.label, '整个屏幕')
   const { size } = await app.evaluate(({ screen }) => screen.getPrimaryDisplay())
   const spots = await main(({ windows }, { width, height }) => [windows.pet, windows.bubble].map((window) => { const box = window.getBounds(); return [(box.x + box.width / 2) / width, (box.y + box.height / 2) / height] }), size)
-  const { at } = await colors(peek.jpeg, [...spots, [0.5, 0.02]])
-  console.log(`      她和聊天窗的位置拍到的颜色：${JSON.stringify(at)}`)
-  assert.ok(isNear(at[0], at[2]) && isNear(at[1], at[2]), '把她自己拍进去了')
   assert.ok(await main(({ windows }) => windows.pet.isVisible() && windows.bubble.isVisible() && !windows.pet.isContentProtected()))
+  const { at } = await colors(peek.jpeg, spots)
+  const { at: bare } = await colors(await withoutHer(), spots)
+  console.log(`      她和聊天窗的位置拍到的颜色：${JSON.stringify(at)}，没有她时：${JSON.stringify(bare)}`)
+  assert.ok(at.every((color, index) => isNear(color, bare[index])), '把她自己拍进去了')
   await main(({ controller }) => controller.closeBubble())
   assert.equal((await state()).peek, null)
 })
@@ -197,7 +210,8 @@ await step('调音量：有扬声器就调好，没有就照实说', async () =>
 })
 
 await step('提醒到点会冒泡，安静模式也会', async () => {
-  await main(({ controller }) => controller.update({ quiet: true }))
+  // 前面找过文件，定提醒会先问；清空聊天后又可以直接定
+  await main(({ controller }) => { controller.clearChat(); controller.update({ quiet: true }) })
   assert.match(await use('6 秒后叫我', 'set_timer', { minutes: 0.1, text: '水开啦' }), /记下了/)
   await main(({ controller }) => controller.closeBubble())
   const { bubble } = await until('冒泡', async () => { const now = await state(); return now.bubble.mode === 'speech' && now }, { timeout: 15_000 })
@@ -207,6 +221,8 @@ await step('提醒到点会冒泡，安静模式也会', async () => {
   await main(({ controller }) => { controller.update({ quiet: false }); controller.closeBubble() })
 })
 
+/** Claude Code 自己放的占位，说明里写着别调用，调用了也会被拒绝 */
+const PLACEHOLDER = 'DeferredToolPlaceholder'
 /** 不能同步等：假接口就在这个进程里，一等就把它也堵住了 */
 function runClaude(program, values, { input, ...options }) {
   return new Promise((resolve) => {
@@ -234,7 +250,7 @@ await step('真的 Claude Code 能用上她的工具，不带上你自己的设�
   console.log(`      退出码 ${child.status}，给模型的工具：${asked[0]?.body.tools.map((tool) => tool.name).join(' ')}\n      ${child.stderr.trim().slice(0, 300)}`)
   assert.ok(asked.length, `没有请求，输出是：${child.stdout.slice(-300)}`)
   assert.ok(!JSON.stringify(asked.map((item) => item.body)).includes('不该出现'))
-  assert.deepEqual(asked[0].body.tools.map((tool) => tool.name).filter((name) => !name.startsWith('mcp__desk__')), [])
+  assert.deepEqual(asked[0].body.tools.map((tool) => tool.name).filter((name) => !name.startsWith('mcp__desk__') && name !== PLACEHOLDER), [])
   assert.match(JSON.stringify(asked.at(-1).body.messages), /记下了，编号 \d/)
   assert.ok(await main(({ controller }) => controller.errands.timers.some((item) => item.text === '该起来走走了')))
 })

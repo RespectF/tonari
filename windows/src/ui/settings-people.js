@@ -73,7 +73,7 @@ function draw(data, person, form, active) {
     await call('settings:remove-figure', person.id)
     return true
   }, async (isRemoved) => { if (isRemoved) { selected = null; await refresh() } else tell('') })
-  const own = person.isOwn ? [el('p', { class: 'foot own' }, el('button', { class: 'soft', onclick: () => call('settings:open-figure', person.id) }, '打开图片文件夹'), el('button', { class: 'soft danger', onclick: remove }, '删除形象'), '想要更多动作，往文件夹里放同名的透明底 PNG，再点保存')] : []
+  const own = person.isOwn ? [el('p', { class: 'foot own' }, el('button', { class: 'soft', onclick: () => call('settings:open-figure', person.id) }, '打开图片文件夹'), el('button', { class: 'soft danger', onclick: remove }, '删除形象'), '想加动作，放进同名的透明底 PNG，再点保存')] : []
   show([...lead('角色和模型', '挑一个人坐你旁边，再给她选个会说话的脑子。改完点保存才生效。'), el('div', { class: 'people' }, ...cards, addCard), ...own,
     ...brainFields(form, data.providers, () => draw(data, person, form, active), (...say) => tell(...say)), ...group('她是谁', field('名字', name), field('外貌', area('look', 2)), field('性格', area('persona', 7)))], node)
 }
