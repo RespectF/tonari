@@ -88,8 +88,8 @@ public struct ServerDraft: Equatable, Sendable {
         /// 看着就是一个密钥的才换掉；带空格、分号、括号这些的可能是要运行的命令，原样留着让你看见
         func hide(_ name: String, _ value: String, _ isPlain: Bool? = nil) -> String {
             guard isPlaceholder(value) || isPlain ?? (value.wholeMatch(of: #/(?:(?i:bearer|basic|token) )?[\w\-.~+/=:@%,]+/#) != nil) else { return value }
-            // 同一个名字出现两次的，编上号
-            let free = ([name] + (2...99).map { "\(name)\($0)" }).first { slot in !secrets.contains { $0.secret.name == slot && $0.value != value } } ?? name
+            // 同一个名字出现两次的，编上号；多得不像话的不藏了
+            guard let free = ([name] + (2...99).map({ "\(name)\($0)" })).first(where: { slot in !secrets.contains { $0.secret.name == slot && $0.value != value } }) else { return value }
             let item = filled(free, value, .arg)
             if !secrets.contains(item) { secrets.append(item) }
             return "{{\(free)}}"
@@ -109,7 +109,7 @@ public struct ServerDraft: Equatable, Sendable {
 
     /// 启动前把密钥填回参数里。`values` 按 `ServerSecret.slot` 取。只填一遍，填进去的值里就算有同样的写法也不再动
     public static func filling(_ arguments: [String], with values: [String: String]) -> [String] {
-        arguments.map { $0.replacing(#/\{\{(.+?)\}\}/#) { values["arg:\($0.1)"] ?? String($0.0) } }
+        arguments.map { $0.replacing(#/\{\{([^{}]+)\}\}/#) { values["arg:\($0.1)"] ?? String($0.0) } }
     }
 
     /// JSON 里能用转义写出看不见、倒着显示的字，读出来以后再去一遍

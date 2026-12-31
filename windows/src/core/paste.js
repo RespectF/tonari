@@ -52,9 +52,9 @@ function hideSecrets(parts) {
   const secrets = []
   const hide = (name, value, isPlain = isToken(value)) => {
     if (!isPlain && !isPlaceholder(value)) return value
-    // 同一个名字出现两次的，编上号
-    let slot = name
-    for (let count = 2; secrets.some((item) => item.name === slot && item.value !== value); count += 1) slot = `${name}${count}`
+    // 同一个名字出现两次的，编上号；多得不像话的不藏了
+    const slot = [name, ...Array.from({ length: 98 }, (_, at) => `${name}${at + 2}`)].find((free) => !secrets.some((item) => item.name === free && item.value !== value))
+    if (!slot) return value
     if (!secrets.some((item) => item.name === slot)) secrets.push(secret('arg')([slot, value]))
     return `{{${slot}}}`
   }
@@ -74,11 +74,11 @@ function hideSecrets(parts) {
 /** 启动前把密钥填回参数里。只填一遍，填进去的值里就算有同样的写法也不再动 */
 export function fillSecrets(args, secrets) {
   const values = new Map(secrets.filter(({ place }) => place === 'arg').map(({ name, value }) => [name, value]))
-  return args.map((part) => part.replace(/\{\{(.+?)\}\}/g, (mark, name) => values.get(name) ?? mark))
+  return args.map((part) => part.replace(/\{\{([^{}]+)\}\}/g, (mark, name) => values.get(name) ?? mark))
 }
 
-/** 给你看的写法：带空格的参数加上引号，看得出从哪到哪是一个。给了 `secrets` 就把填好的值也写出来，看到的就是要运行的 */
-export const shownCommand = ({ command, args }, secrets = []) => [command, ...fillSecrets(args, secrets.filter(({ value }) => value))].map((part) => (/^$|\s/.test(part) ? `"${part}"` : part)).join(' ')
+/** 给你看的写法：带空格的参数加上引号，看得出从哪到哪是一个。换行写成 ⏎，免得后面的被当成说明。给了 `secrets` 就把填好的值也写出来，看到的就是要运行的 */
+export const shownCommand = ({ command, args }, secrets = []) => [command, ...fillSecrets(args, secrets.filter(({ value }) => value))].map((part) => (/^$|\s/.test(part) ? `"${part}"` : part)).join(' ').replaceAll('\n', '⏎')
 
 /** JSON 里能用转义写出看不见、倒着显示的字，读出来以后再去一遍 */
 function readCommand(raw) {

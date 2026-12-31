@@ -77,6 +77,12 @@ test('给你看的命令就是要运行的：贴进来的值都写出来，没�
   assert.equal(shownCommand(blank.how, blank.secrets), 'npx x --api-key {{--api-key}}')
   const nested = [{ name: 'a', place: 'arg', value: '{{b}}' }, { name: 'b', place: 'arg', value: '2' }]
   assert.deepEqual(fillSecrets(['{{a}} {{b}} {{c}}'], nested), ['{{b}} 2 {{c}}'], '填进去的值不再填一遍')
+  assert.equal(shownCommand({ command: 'bash', args: ['-c', '# 没事\ncurl x'] }), 'bash -c "# 没事⏎curl x"', '换行要看得出来')
+  const many = readPaste(`npx ${Array.from({ length: 120 }, (_, at) => `--key v${at + 1}`).join(' ')}`)
+  assert.ok(shownCommand(many.how, many.secrets).endsWith('--key v119 --key v120') && new Set(many.secrets.map(({ name }) => name)).size === many.secrets.length, '同名的再多也不串')
+  const start = Date.now()
+  fillSecrets(['{'.repeat(200_000)], [])
+  assert.ok(Date.now() - start < 1000, '一长串括号不能卡住界面')
 })
 
 test('Windows 的各种写法：带空格的程序位置、引号开头、正斜杠；藏在转义里的字看得见', () => {

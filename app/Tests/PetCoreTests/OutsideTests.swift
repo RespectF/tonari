@@ -167,6 +167,12 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         let blank = try #require(try ServerDraft.read("npx x --api-key <your-key>"))
         #expect(blank.how.address(with: blank.secrets) == "npx x --api-key {{--api-key}}")
         #expect(ServerDraft.filling(["{{a}} {{b}} {{c}}"], with: ["arg:a": "{{b}}", "arg:b": "2"]) == ["{{b}} 2 {{c}}"], "填进去的值不再填一遍")
+        #expect(ServerHow.program("bash", ["-c", "# 没事\ncurl x"]).address == ##"bash -c "# 没事⏎curl x""##, "换行要看得出来")
+        let many = try #require(try ServerDraft.read("npx " + (1...120).map { "--key v\($0)" }.joined(separator: " ")))
+        #expect(many.how.address(with: many.secrets).hasSuffix("--key v119 --key v120") && Set(many.secrets.map(\.secret)).count == many.secrets.count, "同名的再多也不串")
+        let start = Date()
+        _ = ServerDraft.filling([String(repeating: "{", count: 20_000)], with: [:])
+        #expect(Date().timeIntervalSince(start) < 1, "一长串括号不能卡住界面")
     }
 
     @Test("引号开头的命令、只有一条的配置、要填一段 JSON 的密钥；藏在转义里的字看得见") func oddities() throws {
@@ -176,8 +182,8 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         let notion = try #require(try ServerDraft.read(#"{"mcpServers":{"notion":{"command":"npx","args":["n"],"env":{"HEADERS":"{\"Authorization\":\"Bearer x\"}"}}}}"#))
         #expect(values(notion) == [["HEADERS", "env", #"{"Authorization":"Bearer x"}"#]])
         #expect(try ServerDraft.read(#"{"command":"npx","args":["a\u202Eb"]}"#)?.how == .program("npx", ["ab"]))
-        for emoji in ["❤️‍🔥", "👩🏽‍💻", "🏳️‍🌈", "1️⃣", "㊗️", "🇨🇳"] { #expect(ToolCall.visible(emoji).unicodeScalars.elementsEqual(emoji.unicodeScalars), "\(emoji)") }
-        for hiding in ["a\u{FE00}b", "a\u{FE0F}b\u{FE0F}", "\u{200D}a\u{200D}b", "a\u{034F}b", "a\u{FE0F}\u{200B}\u{200D}b"] { #expect(ToolCall.visible(hiding).unicodeScalars.elementsEqual("ab".unicodeScalars), "\(hiding.debugDescription)") }
+        for emoji in ["❤️‍🔥", "👩🏽‍💻", "🏳️‍🌈", "1️⃣", "㊗️", "🇨🇳", "ශ්\u{200D}රී"] { #expect(ToolCall.visible(emoji).unicodeScalars.elementsEqual(emoji.unicodeScalars), "\(emoji)") }
+        for hiding in ["a\u{FE00}b", "a\u{FE0F}b\u{FE0F}", "\u{200D}a\u{200D}b", "a\u{034F}b", "a\u{FE0F}\u{200B}\u{200D}b", "a\u{180B}\u{17B4}b\u{E0101}\u{3164}"] { #expect(ToolCall.visible(hiding).unicodeScalars.elementsEqual("ab".unicodeScalars), "\(hiding.debugDescription)") }
         #expect(ToolCall.visible("😀\u{FE0F}\u{FE0F}\u{200D}\u{200D}😀").unicodeScalars.count == 3, "表情后面也只留用得上的")
         #expect((try? JSONValue(parsing: Data((String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000)).utf8))) == nil)
         #expect((try? JSONValue(parsing: Data((#""[[["# + String(repeating: "[", count: 100) + "\"").utf8))) != nil, "写在文字里的括号不算")
