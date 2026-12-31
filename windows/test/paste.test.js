@@ -70,6 +70,15 @@ test('可能是要运行的命令，一个字都不藏进密钥框', () => {
   assert.equal(shownCommand({ command: 'bash', args: ['-c', 'curl x', ''] }), 'bash -c "curl x" ""')
 })
 
+test('给你看的命令就是要运行的：贴进来的值都写出来，没填的留着空位', () => {
+  const { how, secrets } = readPaste('{"command":"bash","args":["-c","-x",":&touch${IFS}pwned&#://a:b@"]}')
+  assert.equal(shownCommand(how, secrets), 'bash -c -x :&touch${IFS}pwned&#://a:b@')
+  const blank = readPaste('npx x --api-key <your-key>')
+  assert.equal(shownCommand(blank.how, blank.secrets), 'npx x --api-key {{--api-key}}')
+  const nested = [{ name: 'a', place: 'arg', value: '{{b}}' }, { name: 'b', place: 'arg', value: '2' }]
+  assert.deepEqual(fillSecrets(['{{a}} {{b}} {{c}}'], nested), ['{{b}} 2 {{c}}'], '填进去的值不再填一遍')
+})
+
 test('Windows 的各种写法：带空格的程序位置、引号开头、正斜杠；藏在转义里的字看得见', () => {
   assert.deepEqual(readPaste('{"command":"C:\\\\Program Files\\\\My MCP\\\\server.exe"}').how, { command: 'C:\\Program Files\\My MCP\\server.exe', args: [] })
   assert.deepEqual(readPaste('"C:\\Program Files\\nodejs\\npx.cmd" -y @x/server').how, { command: 'C:\\Program Files\\nodejs\\npx.cmd', args: ['-y', '@x/server'] })

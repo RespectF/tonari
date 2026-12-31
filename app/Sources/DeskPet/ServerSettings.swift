@@ -34,7 +34,7 @@ struct AddServerPage: View {
         SettingsGroup(title: L("看懂了，是这样"), note: notes(draft)) {
             SettingsField(title: L("叫它")) { TextField(L("叫它"), text: $desk.name).paperField() }
             SettingsField(title: draft.how.isLocal ? L("运行") : L("连到")) {
-                Text(draft.how.address).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Text(draft.how.address(with: desk.secrets)).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach($desk.secrets, id: \.secret) { $item in SecretRow(item: $item) }
         }
@@ -115,7 +115,7 @@ private struct ToolRow: View {
     let tool: OutsideTool
     let desk: AbilityDesk
 
-    private var summary: String { String((tool.summary.split(separator: "\n").first ?? "").prefix(160)) }
+    private var summary: String { tool.headline }
 
     var body: some View {
         HStack(spacing: 10) {

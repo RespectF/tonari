@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkInput, definitionOf, firstChoice, idFor, kept, mergeTools, publicNames, resultText, showInput, tidyTools, weigh } from '../src/core/outside.js'
+import { checkInput, definitionOf, firstChoice, headline, idFor, kept, mergeTools, publicNames, resultText, showInput, tidyTools, weigh } from '../src/core/outside.js'
 import { calledSkill, isScript, lesson, parseSkill, skillLines } from '../src/core/skills.js'
 import { visible } from '../src/core/tools.js'
 
@@ -46,12 +46,17 @@ test('发出去之前查参数，看不见的字去掉，卡片和实际发的�
   assert.deepEqual(checkInput(schema, { city: '杭\u200B州', days: null, more: { 'a\u202E': ['b\u2066'] } }), { city: '杭州', days: null, more: { a: ['b'] } })
   assert.throws(() => checkInput(schema, {}), /缺少参数 city/)
   assert.throws(() => checkInput(schema, { city: 1 }), /city 应该是 string/)
+  const deep = (layers) => Array.from({ length: layers }).reduce((inner) => [inner], null)
+  assert.throws(() => checkInput(schema, { city: 'a', x: deep(64) }), /套得太深/)
+  assert.deepEqual(checkInput(schema, { city: 'a', x: deep(63) }).x, deep(63))
   assert.throws(() => checkInput(schema, { city: 'a', unit: 'k' }), /只能是 c、f/)
   assert.throws(() => checkInput(schema, { city: 'a'.repeat(30_000) }), /太长/)
   assert.deepEqual(checkInput({}, null), {})
   assert.equal(showInput({ city: '杭州', to: { id: 1 } }), 'city：杭州\nto：{\n     "id": 1\n    }')
   assert.equal(showInput({ city: '杭州\n收件人：老板' }), 'city：杭州\n    收件人：老板', '换行不能装成另一项')
-  assert.ok(visible('❤️‍🔥') === '❤️‍🔥' && visible('a\uFE00\uFE01\uFE02\uFE03b').length === 4)
+  for (const emoji of ['❤️‍🔥', '👩🏽‍💻', '🏳️‍🌈', '1️⃣', '㊗️', '🇨🇳']) assert.equal(visible(emoji), emoji)
+  for (const hiding of ['a\uFE00b', 'a\uFE0Fb\uFE0F', '\u200Da\u200Db', 'a\u034Fb', 'a\uFE0F\u200B\u200Db']) assert.equal(visible(hiding), 'ab', JSON.stringify(hiding))
+  assert.equal([...visible('😀\uFE0F\uFE0F\u200D\u200D😀')].length, 3, '表情后面也只留用得上的')
   assert.equal(showInput({}), '（不带内容）')
 })
 
@@ -78,4 +83,10 @@ test('点名：打 /名字 才算；给她看的正文说明白哪些做不了',
   assert.deepEqual([calledSkill(' /weekly-report 帮我写 ', skills)?.rest, calledSkill('/没有 x', skills), calledSkill('说说 /weekly-report', skills), calledSkill('/', skills)], ['帮我写', null, null, null])
   assert.match(lesson(skills[0]), /做不了[\s\S]*references\/a\.md[\s\S]*正文/)
   assert.deepEqual(skillLines(skills), ['- weekly-report：周报'])
+})
+
+test('清单里的说明只取第一行，太长收成省略号', () => {
+  assert.deepEqual([headline('查库存\n第二行'), headline('')], ['查库存', ''])
+  const long = headline('a'.repeat(400))
+  assert.deepEqual([long.length, long.at(-1)], [160, '…'])
 })

@@ -76,11 +76,11 @@ export const asFunctions = (definitions) => definitions.map(({ name, description
 /** 外接工具的名字都带着 `编号__`，自带的没有 */
 export const isOutsideName = (name) => name.includes('__')
 
+/** 没在拼表情的连接符：别处用不上，出现就是在藏东西 */
+const STRAY = /[\u034F\uFE00-\uFE0E]|(?<![\p{Emoji}--\p{ASCII}])\uFE0F(?!\u20E3)|(?<![\p{Emoji}--\p{ASCII}]\uFE0F?)\u200D|\u200D(?![\p{Emoji}--\p{ASCII}])/gv
 /** 换行、制表和拼表情的连接符留着，其余看不见的字去掉，免得有人把话藏在里面，你看到的和实际内容不一样 */
 export const visible = (raw) => String(raw ?? '').replace(/\r\n/g, '\n')
-  // 拼表情时最多连着两个，再多就是在藏东西
-  .replace(/[\u200D\u034F\uFE00-\uFE0F]{3,}/g, (run) => run.slice(0, 2))
-  .replace(/(?![\n\t\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\u115F\u1160\u3164\uFFA0\u{E0100}-\u{E01EF}]/gu, '')
+  .replace(/(?![\n\t\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\u115F\u1160\u3164\uFFA0\u{E0100}-\u{E01EF}]/gu, '').replace(STRAY, '')
 
 /** 只放行普通网址，挡掉 file:、javascript: 和会唤起其他程序的自定义协议 */
 function webAddress(raw) {

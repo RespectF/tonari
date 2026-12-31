@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { t } from '../core/lang.js'
-import { MAX_OPEN, checkInput, definitionOf, firstChoice, framed, idFor, kept, mergeTools, publicNames, resultText, showInput, tidyTools } from '../core/outside.js'
+import { MAX_OPEN, checkInput, definitionOf, firstChoice, framed, headline, idFor, kept, mergeTools, publicNames, resultText, showInput, tidyTools } from '../core/outside.js'
 import { isSafeAddress, shownCommand } from '../core/paste.js'
 import { ToolError } from '../core/tools.js'
 import { readList, writeJSON } from './files.js'
@@ -322,7 +322,7 @@ export class OutsideTools extends EventEmitter {
     const state = !on ? 'off' : entry?.trouble ? 'down' : entry?.opening ? 'opening' : 'on'
     return {
       id, name, on, state, trouble: entry?.trouble ?? null, address: how.url ?? shownCommand(how), isLocal: !how.url, host: how.url ? hostOf(how) : null, secrets: secrets.map((item) => item.name),
-      tools: tools.map(({ name: tool, title, summary, kind, on: isOn, mode, print }) => ({ name: tool, print, title, summary: summary.split('\n')[0].slice(0, 160), kind, on: isOn, mode })),
+      tools: tools.map(({ name: tool, title, summary, kind, on: isOn, mode, print }) => ({ name: tool, print, title, summary: headline(summary), kind, on: isOn, mode })),
     }
   }
 

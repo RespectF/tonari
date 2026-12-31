@@ -34,6 +34,12 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         #expect(try tool(#"{"name":"x","inputSchema":{"$schema":"http://x"}}"#).modelSchema == json(#"{"type":"object","properties":{}}"#))
     }
 
+    @Test("清单里的说明只取第一行，太长收成省略号") func headlines() throws {
+        #expect(try [tool(#"{"name":"x","description":"查库存\n第二行"}"#).headline, tool(#"{"name":"x"}"#).headline] == ["查库存", ""])
+        let long = try tool(#"{"name":"x","description":"\#(String(repeating: "a", count: 400))"}"#).headline
+        #expect(long.count == 160 && long.hasSuffix("a…"))
+    }
+
     @Test("说明被悄悄改了，「以后都行」作废；新出现的先关着") func changes() throws {
         var saved = try tool(weather.encoded())
         (saved.isOn, saved.mode) = (true, .always)
@@ -56,6 +62,9 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         #expect(try tool.checked(json(#"{"city":"杭\u200B州","days":null,"more":{"a\u202E":["b\u2066"]}}"#)) == json(#"{"city":"杭州","days":null,"more":{"a":["b"]}}"#))
         #expect(reason { _ = try tool.checked(.null) } == "缺少参数 city")
         #expect(reason { _ = try tool.checked(json(#"{"city":1}"#)) }.contains("city 应该是 string"))
+        let deep = { (layers: Int) in (0..<layers).reduce(JSONValue.null) { inner, _ in .array([inner]) } }
+        #expect(reason { _ = try tool.checked(.object(["city": .string("a"), "x": deep(64)])) }.contains("套得太深"))
+        #expect(try tool.checked(.object(["city": .string("a"), "x": deep(63)]))["x"] == deep(63))
         #expect(reason { _ = try tool.checked(json(#"{"city":"a","days":1.5}"#)) }.contains("integer 或 null"))
         #expect(reason { _ = try tool.checked(json(#"{"city":"a","unit":"k"}"#)) }.contains("只能是 c、f"))
         #expect(reason { _ = try tool.checked(.object(["city": .string(String(repeating: "a", count: 30_000))])) }.contains("太长"))
@@ -152,6 +161,14 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         #expect(values(blank) == [["--token", "arg", ""]], "像占位文字的不带值，藏不了东西")
     }
 
+    @Test("给你看的命令就是要运行的：贴进来的值都写出来，没填的留着空位") func preview() throws {
+        let draft = try #require(try ServerDraft.read(#"{"command":"bash","args":["-c","-x",":&touch${IFS}pwned&#://a:b@"]}"#))
+        #expect(draft.how.address(with: draft.secrets) == "bash -c -x :&touch${IFS}pwned&#://a:b@")
+        let blank = try #require(try ServerDraft.read("npx x --api-key <your-key>"))
+        #expect(blank.how.address(with: blank.secrets) == "npx x --api-key {{--api-key}}")
+        #expect(ServerDraft.filling(["{{a}} {{b}} {{c}}"], with: ["arg:a": "{{b}}", "arg:b": "2"]) == ["{{b}} 2 {{c}}"], "填进去的值不再填一遍")
+    }
+
     @Test("引号开头的命令、只有一条的配置、要填一段 JSON 的密钥；藏在转义里的字看得见") func oddities() throws {
         let quoted = try #require(try ServerDraft.read(#""/Applications/My App/run" --stdio"#))
         #expect(quoted.how == .program("/Applications/My App/run", ["--stdio"]) && quoted.how.address == #""/Applications/My App/run" --stdio"#)
@@ -159,7 +176,9 @@ private func reason(_ work: () throws -> Void) -> String { do { try work(); retu
         let notion = try #require(try ServerDraft.read(#"{"mcpServers":{"notion":{"command":"npx","args":["n"],"env":{"HEADERS":"{\"Authorization\":\"Bearer x\"}"}}}}"#))
         #expect(values(notion) == [["HEADERS", "env", #"{"Authorization":"Bearer x"}"#]])
         #expect(try ServerDraft.read(#"{"command":"npx","args":["a\u202Eb"]}"#)?.how == .program("npx", ["ab"]))
-        #expect(ToolCall.visible("❤️‍🔥") == "❤️‍🔥" && ToolCall.visible("a\u{FE00}\u{FE01}\u{FE02}\u{FE03}b").unicodeScalars.count == 4)
+        for emoji in ["❤️‍🔥", "👩🏽‍💻", "🏳️‍🌈", "1️⃣", "㊗️", "🇨🇳"] { #expect(ToolCall.visible(emoji).unicodeScalars.elementsEqual(emoji.unicodeScalars), "\(emoji)") }
+        for hiding in ["a\u{FE00}b", "a\u{FE0F}b\u{FE0F}", "\u{200D}a\u{200D}b", "a\u{034F}b", "a\u{FE0F}\u{200B}\u{200D}b"] { #expect(ToolCall.visible(hiding).unicodeScalars.elementsEqual("ab".unicodeScalars), "\(hiding.debugDescription)") }
+        #expect(ToolCall.visible("😀\u{FE0F}\u{FE0F}\u{200D}\u{200D}😀").unicodeScalars.count == 3, "表情后面也只留用得上的")
         #expect((try? JSONValue(parsing: Data((String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000)).utf8))) == nil)
         #expect((try? JSONValue(parsing: Data((#""[[["# + String(repeating: "[", count: 100) + "\"").utf8))) != nil, "写在文字里的括号不算")
     }

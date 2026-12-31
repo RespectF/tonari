@@ -28,13 +28,16 @@ export function addPage({ text = '' }) {
 
   function explain(read) {
     const name = el('input', { type: 'text', value: read.name, maxLength: 20, oninput: () => { draft.name = name.value } })
+    const { url } = read.how
+    // 要运行的命令整条写出来，参数里的值也不遮，改了跟着变：藏在哪儿都看得见
+    const target = el('span', { class: 'code' })
+    const showTarget = () => { target.textContent = url ?? shownCommand(read.how, draft.secrets) }
+    showTarget()
     const rows = read.secrets.map((secret, at) => {
-      // 参数里的会跟着命令一起运行，不遮住，让你看清楚
-      const input = el('input', { type: isSecret(secret.name) && secret.place !== 'arg' ? 'password' : 'text', value: secret.value, placeholder: t('要填'), 'aria-label': secret.name, oninput: () => { draft.secrets = draft.secrets.map((item, index) => (index === at ? { ...item, value: input.value } : item)) } })
+      const input = el('input', { type: isSecret(secret.name) && secret.place !== 'arg' ? 'password' : 'text', value: secret.value, placeholder: t('要填'), 'aria-label': secret.name, oninput: () => { draft.secrets = draft.secrets.map((item, index) => (index === at ? { ...item, value: input.value } : item)); showTarget() } })
       return el('div', { class: 'line' }, el('span', { class: 'label key' }, secret.name), input)
     })
-    const { url } = read.how
-    return [...group(t('看懂了，是这样'), field(t('叫它'), name), field(url ? t('连到') : t('运行'), el('span', { class: 'code' }, url ?? shownCommand(read.how))), ...rows),
+    return [...group(t('看懂了，是这样'), field(t('叫它'), name), field(url ? t('连到') : t('运行'), target), ...rows),
       rows.length > 0 && foot(t('这些用你的 Windows 账户加密后存在本机，设置文件里不留。')), read.more > 0 && foot(t('这段里一共有 {count} 个，先接第一个。', { count: read.more + 1 })),
       risk(url ? t('她用它的工具时，要查的内容会发给这个网址。只接你信得过的。') : t('这会在你电脑上运行一个程序。卡片只管她什么时候叫它，管不了它自己做什么。只接你信得过的。'))].filter(Boolean)
   }

@@ -71,11 +71,14 @@ function hideSecrets(parts) {
   return { args, secrets }
 }
 
-/** 给你看的写法：带空格的参数加上引号，看得出从哪到哪是一个 */
-export const shownCommand = ({ command, args }) => [command, ...args].map((part) => (/^$|\s/.test(part) ? `"${part}"` : part)).join(' ')
+/** 启动前把密钥填回参数里。只填一遍，填进去的值里就算有同样的写法也不再动 */
+export function fillSecrets(args, secrets) {
+  const values = new Map(secrets.filter(({ place }) => place === 'arg').map(({ name, value }) => [name, value]))
+  return args.map((part) => part.replace(/\{\{(.+?)\}\}/g, (mark, name) => values.get(name) ?? mark))
+}
 
-/** 启动前把密钥填回参数里 */
-export const fillSecrets = (args, secrets) => args.map((part) => secrets.filter(({ place }) => place === 'arg').reduce((text, { name, value }) => text.replaceAll(`{{${name}}}`, () => value), part))
+/** 给你看的写法：带空格的参数加上引号，看得出从哪到哪是一个。给了 `secrets` 就把填好的值也写出来，看到的就是要运行的 */
+export const shownCommand = ({ command, args }, secrets = []) => [command, ...fillSecrets(args, secrets.filter(({ value }) => value))].map((part) => (/^$|\s/.test(part) ? `"${part}"` : part)).join(' ')
 
 /** JSON 里能用转义写出看不见、倒着显示的字，读出来以后再去一遍 */
 function readCommand(raw) {

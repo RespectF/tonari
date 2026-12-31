@@ -75,6 +75,13 @@ extension JSONValue {
         }
     }
 
+    var isShallow: Bool { fits(Self.maxDepth) }
+
+    private func fits(_ room: Int) -> Bool {
+        guard let inner = list ?? fields.map({ Array($0.values) }) else { return true }
+        return room > 0 && inner.allSatisfy { $0.fits(room - 1) }
+    }
+
     /// 键按字母排好，同样的内容每次写出来都一样。
     public func encoded(isPretty: Bool = false) -> String {
         let encoder = JSONEncoder()

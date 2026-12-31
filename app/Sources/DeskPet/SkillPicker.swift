@@ -25,8 +25,9 @@ struct SkillPicker: View {
                         row("/\(skill.name)", skill.summary, isChosen: index == chosen) { onPick(skill) }.id(index)
                     }
                 }
-                .slimScroller()
             }
+            // 常显的滚动条会占掉右边一条，选中的底色就铺不满
+            .scrollIndicators(.never)
             .frame(maxHeight: 176)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: chosen) { scroller.scrollTo(chosen) }

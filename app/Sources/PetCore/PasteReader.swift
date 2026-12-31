@@ -107,10 +107,9 @@ public struct ServerDraft: Equatable, Sendable {
         return (arguments, secrets)
     }
 
-    /// 启动前把密钥填回参数里。`values` 按 `ServerSecret.slot` 取。
+    /// 启动前把密钥填回参数里。`values` 按 `ServerSecret.slot` 取。只填一遍，填进去的值里就算有同样的写法也不再动
     public static func filling(_ arguments: [String], with values: [String: String]) -> [String] {
-        let known = values.compactMap { slot, value in slot.hasPrefix("arg:") ? (mark: "{{\(slot.dropFirst(4))}}", value: value) : nil }
-        return arguments.map { known.reduce($0) { $0.replacingOccurrences(of: $1.mark, with: $1.value) } }
+        arguments.map { $0.replacing(#/\{\{(.+?)\}\}/#) { values["arg:\($0.1)"] ?? String($0.0) } }
     }
 
     /// JSON 里能用转义写出看不见、倒着显示的字，读出来以后再去一遍

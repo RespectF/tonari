@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import http from 'node:http'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -56,4 +56,23 @@ for (const era of ['old', 'new']) {
 test('连不上、已经喊停的，都马上报错', async () => {
   await assert.rejects(siteFetch(net)('http://127.0.0.1:1/'), /ECONNREFUSED/)
   await assert.rejects(siteFetch(net)('http://127.0.0.1:1/', { signal: AbortSignal.abort(new Error('不要了')) }), /不要了/)
+})
+
+test('回来的状态码不成样子，算连不上，不会把程序带崩', async () => {
+  const server = http.createServer((_request, response) => { response.writeHead(999); response.end('x') }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  await assert.rejects(siteFetch(net)(`http://127.0.0.1:${server.address().port}/`), RangeError)
+  server.close()
+})
+
+test('正文收到一半喊停，马上断开，不会一直等', async () => {
+  const server = http.createServer((_request, response) => { response.writeHead(200); response.write('开头') }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const stop = new AbortController()
+  const reader = (await siteFetch(net)(`http://127.0.0.1:${server.address().port}/`, { signal: stop.signal })).body.getReader()
+  await reader.read()
+  const rest = reader.read()
+  stop.abort(new Error('不要了'))
+  await assert.rejects(rest, /不要了/)
+  server.close()
 })

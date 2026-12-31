@@ -25,7 +25,7 @@ public struct OutsideTool: Codable, Equatable, Identifiable, Sendable {
 
     /// 一共最多开多少个：多了她挑不准，也费额度
     public static let maxOpen = 40
-    private static let (maxName, maxContent) = (128, 50_000)
+    private static let (maxName, maxHeadline, maxContent) = (128, 160, 50_000)
 
     public let name: String
     public let title: String
@@ -39,6 +39,11 @@ public struct OutsideTool: Codable, Equatable, Identifiable, Sendable {
 
     public var id: String { name }
     public var hasTitle: Bool { title != name }
+    /// 清单里只放说明的第一行，太长收成省略号
+    public var headline: String {
+        let first = summary.prefix { !$0.isNewline }
+        return first.count > Self.maxHeadline ? first.prefix(Self.maxHeadline - 1).trimmingCharacters(in: .whitespaces) + "…" : String(first)
+    }
 
     public init?(raw: JSONValue) {
         // 名字会写在卡片上，太长、换行、藏着看不见的字的不收
@@ -101,6 +106,7 @@ extension OutsideTool {
 
     /// 发出去之前查一遍：缺没缺、类型对不对。看不见的字去掉，免得卡片上看着没事、实际带了别的。
     public func checked(_ arguments: JSONValue) throws -> JSONValue {
+        guard arguments.isShallow else { throw ToolError("参数套得太深") }
         let input = (arguments.fields == nil ? .object([:]) : arguments).mapText(ToolCall.visible)
         guard input.encoded().count <= Self.maxInput else { throw ToolError("参数太长，一共最多 \(Self.maxInput) 字") }
         let fields = input.fields ?? [:]

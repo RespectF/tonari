@@ -132,17 +132,25 @@ extension ToolCall {
 
     /// 去掉看不见的字符，免得有人把话藏在里面，你看到的和实际内容不一样
     public static func visible(_ text: String) -> String {
-        var joined = 0
-        return String(String.UnicodeScalarView(text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars.filter { scalar in
-            // 拼表情时最多连着两个，再多就是在藏东西
-            if isJoiner(scalar) { joined += 1; return joined <= 2 }
-            guard harmless.contains(scalar) || !(hiddenKinds.contains(scalar.properties.generalCategory) || blankLetters.contains(scalar) || (0xE0100...0xE01EF).contains(scalar.value)) else { return false }
-            joined = 0
-            return true
-        }))
+        let shown = text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars.filter { scalar in
+            harmless.contains(scalar) || isJoiner(scalar) || !(hiddenKinds.contains(scalar.properties.generalCategory) || blankLetters.contains(scalar) || (0xE0100...0xE01EF).contains(scalar.value))
+        }
+        return String(String.UnicodeScalarView(shown.contains(where: isJoiner) ? withoutStrayJoiners(Array(shown)) : Array(shown)))
     }
 
     private static func isJoiner(_ scalar: Unicode.Scalar) -> Bool { scalar == "\u{200D}" || scalar == "\u{034F}" || (0xFE00...0xFE0F).contains(scalar.value) }
+
+    /// 连接符只在真的拼表情时留着，别处用不上，出现就是在藏东西
+    private static func withoutStrayJoiners(_ scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        func isEmoji(_ index: Int) -> Bool { scalars.indices.contains(index) && !scalars[index].isASCII && scalars[index].properties.isEmoji }
+        return scalars.indices.filter { index in
+            switch scalars[index] {
+            case "\u{FE0F}": isEmoji(index - 1) || (index + 1 < scalars.count && scalars[index + 1] == "\u{20E3}")
+            case "\u{200D}": isEmoji(index + 1) && (isEmoji(index - 1) || (index > 0 && scalars[index - 1] == "\u{FE0F}" && isEmoji(index - 2)))
+            default: !isJoiner(scalars[index])
+            }
+        }.map { scalars[$0] }
+    }
 
     private struct Arguments {
         let values: [String: Any]

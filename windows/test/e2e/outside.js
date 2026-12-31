@@ -32,6 +32,18 @@ let strangers = 0
 const elsewhere = http.createServer((_request, response) => { strangers += 1; response.end() })
 await new Promise((resolve) => { elsewhere.listen(0, '127.0.0.1', resolve) })
 
+// 毛病多的网站：一处回来的状态码不成样子，别处开了头就不往下说
+let hanging = 0
+const odd = http.createServer((request, response) => {
+  if (request.url === '/999') { response.writeHead(999); response.end(); return }
+  hanging += 1
+  response.on('close', () => { hanging -= 1 })
+  response.writeHead(200, { 'content-type': 'text/event-stream' })
+  response.write(': 等着\n\n')
+})
+await new Promise((resolve) => { odd.listen(0, '127.0.0.1', resolve) })
+const oddAt = (place) => JSON.stringify({ url: `http://127.0.0.1:${odd.address().port}/${place}` })
+
 // 网址的那个，密钥对了才回话
 const cloud = spawn(process.execPath, [source, 'http', 'old'], { env: { ...process.env, OUTSIDE_KEY: REMOTE_KEY, OUTSIDE_AWAY: String(elsewhere.address().port) }, stdio: ['ignore', 'pipe', 'inherit'] })
 const port = await new Promise((resolve) => { cloud.stdout.once('data', (chunk) => resolve(Number(chunk))) })
@@ -53,14 +65,20 @@ const view = () => main(({ controller }) => controller.abilities.view())
 const idOf = async (name) => (await view()).servers.find((item) => item.name === name).id
 const shoot = async (name, file) => (await page(name)).screenshot({ path: path.join(shots, `${file}.png`) })
 
-/** 在设置里贴一段配置、连上；`fill` 是要补的密钥 */
-async function connect(text, fill = {}) {
+/** 在设置里贴一段配置 */
+async function paste(text) {
   await main(({ settings }) => settings.show())
   const settings = await page('settings')
   await settings.locator('#nav [data-tab=abilities]').click()
   await settings.getByRole('button', { name: '接一个…' }).click()
   await settings.locator('textarea.paste').fill(text)
   await settings.getByText('看懂了，是这样').waitFor()
+  return settings
+}
+
+/** 贴一段配置、连上；`fill` 是要补的密钥 */
+async function connect(text, fill = {}) {
+  const settings = await paste(text)
   for (const [name, value] of Object.entries(fill)) await settings.getByLabel(name, { exact: true }).fill(value)
   await settings.getByRole('button', { name: '连上试试' }).click()
   return settings
@@ -81,6 +99,15 @@ async function say(text, answers, card) {
   return now.history
 }
 const press = (name) => (card) => card.getByRole('button', { name, exact: true }).click()
+
+await step('确认页写出来的就是要运行的整条命令，改了跟着变', async () => {
+  const settings = await paste(JSON.stringify({ command: 'bash', args: ['-c', '-x', ':&calc&#://a:b@'] }))
+  const shown = () => settings.locator('.code').first().innerText()
+  assert.equal(await shown(), 'bash -c -x :&calc&#://a:b@')
+  await settings.getByLabel('连接地址', { exact: true }).fill('x')
+  assert.equal(await shown(), 'bash -c -x x')
+  await settings.getByRole('button', { name: '算了' }).click()
+})
 
 await step('贴一段 npx 配置，真的接上官方的测试服务；关掉它，套在里面的程序一起退出', async () => {
   const settings = await connect(JSON.stringify({ mcpServers: { everything: { command: 'npx', args: ['-y', EVERYTHING] } } }))
@@ -114,6 +141,16 @@ await step('网址：跳去别的网站的不跟，密钥不会带过去', async
   const settings = await connect(JSON.stringify({ mcpServers: { 别处: { url: `http://127.0.0.1:${port}/away`, headers: { Authorization: `Bearer ${REMOTE_KEY}` } } } }))
   await settings.locator('.bar .say.bad').waitFor({ timeout: 40_000 })
   assert.equal(strangers, 0)
+})
+
+await step('网址：状态码不成样子只算连不上；开了头不往下说的，不要了就马上断开', async () => {
+  const settings = await connect(oddAt('999'))
+  await settings.locator('.bar .say.bad').waitFor({ timeout: 40_000 })
+  await settings.getByRole('button', { name: '算了' }).click()
+  await connect(oddAt('hang'))
+  await until('连上去了', () => hanging > 0, { timeout: 20_000 })
+  await settings.getByRole('button', { name: '算了' }).click()
+  await until('断开了', () => hanging === 0, { timeout: 5_000 })
 })
 
 await step('网址：在同一个网站里跳转的跟过去；密钥不对会说清楚，改对了就接上', async () => {
@@ -226,5 +263,6 @@ await step('设置、日志、聊天记录里都没有密钥，日志里没有�
 await app.close().catch(() => {})
 cloud.kill()
 elsewhere.close()
+odd.close()
 server.close()
 finish()

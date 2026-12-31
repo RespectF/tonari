@@ -21,11 +21,15 @@ public enum ServerHow: Equatable, Sendable {
     }
 
     /// 给你看的写法
-    public var address: String {
-        switch self {
+    public var address: String { address(with: []) }
+
+    /// 填好的值也写出来，看到的就是要运行的：命令藏在哪儿都看得见
+    public func address(with filled: [ServerDraft.Filled]) -> String {
+        let values = Dictionary(filled.filter { !$0.value.isEmpty }.map { ($0.secret.slot, $0.value) }) { first, _ in first }
+        return switch self {
         case let .web(url): url.absoluteString
         // 带空格的参数加上引号，看得出从哪到哪是一个
-        case let .program(command, arguments): ([command] + arguments).map { $0.isEmpty || $0.contains(where: \.isWhitespace) ? "\"\($0)\"" : $0 }.joined(separator: " ")
+        case let .program(command, arguments): ([command] + ServerDraft.filling(arguments, with: values)).map { $0.isEmpty || $0.contains(where: \.isWhitespace) ? "\"\($0)\"" : $0 }.joined(separator: " ")
         }
     }
 

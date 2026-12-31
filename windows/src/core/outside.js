@@ -8,11 +8,16 @@ export const MAX_OPEN = 40
 export const MAX_RESULT = 20_000
 /** 各家最长只认 64 个字，Claude Code 还会在前面加 `mcp__desk__` */
 const MAX_PUBLIC_NAME = 53
-const [MAX_NAME, MAX_CONTENT, MAX_SUMMARY, MAX_INPUT, MAX_KEPT] = [128, 50_000, 2000, 20_000, 1000]
+const [MAX_NAME, MAX_CONTENT, MAX_SUMMARY, MAX_HEADLINE, MAX_INPUT, MAX_KEPT] = [128, 50_000, 2000, 160, 20_000, 1000]
 /** `mcp__` 开头的名字 Codex 自己要用，有一个它就不肯开聊 */
 const RESERVED = ['mcp']
 
 const line = (text, limit) => visible(text).replace(/\s+/g, ' ').trim().slice(0, limit)
+/** 清单里只放说明的第一行，太长收成省略号 */
+export const headline = (summary) => {
+  const [first] = summary.split('\n')
+  return first.length > MAX_HEADLINE ? `${first.slice(0, MAX_HEADLINE - 1).trimEnd()}…` : first
+}
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 /** 服务给的工具，挑有用的留下。没标「只查不改」的一律当会改东西 */
@@ -72,6 +77,8 @@ export function definitionOf(name, serverName, { summary, schema }) {
   return { name, description: `「${serverName}」${summary}`, inputSchema: { ...rest, type: 'object', properties: Object.assign({}, ...branches.reverse(), isObject(schema.properties) ? schema.properties : {}) } }
 }
 
+/** 套得太深的，后面转换、发送时会把程序撑爆 */
+const isShallow = (value, room = 64) => value === null || typeof value !== 'object' || (room > 0 && Object.values(value).every((item) => isShallow(item, room - 1)))
 const deepClean = (value) => {
   if (typeof value === 'string') return visible(value)
   if (Array.isArray(value)) return value.map(deepClean)
@@ -85,6 +92,7 @@ const TYPES = {
 
 /** 发出去之前查一遍：缺没缺、类型对不对。看不见的字去掉，免得卡片上看着没事、实际带了别的 */
 export function checkInput(schema, args) {
+  if (!isShallow(args)) throw new ToolError('参数套得太深')
   const input = deepClean(isObject(args) ? args : {})
   if (JSON.stringify(input).length > MAX_INPUT) throw new ToolError(`参数太长，一共最多 ${MAX_INPUT} 字`)
   const missing = (Array.isArray(schema.required) ? schema.required : []).filter((key) => input[key] === undefined)

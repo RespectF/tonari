@@ -298,7 +298,7 @@ extension OutsideTools {
         server.tools = tools
         try checkRoom(servers + [server])
         // 以前同一个编号留下的密钥，不能带给新接的这家
-        if trial.values.isEmpty { try? vault.remove(server.id) } else { try vault.save(server.id, trial.values) }
+        if trial.values.isEmpty { try vault.remove(server.id) } else { try vault.save(server.id, trial.values) }
         try announcing {
             try save(servers + [server])
             if trial.link?.isOpen == true { live[server.id] = Entry(link: trial.link, usedAt: Date()) }
