@@ -4,7 +4,7 @@ name: Windows
 on:
   workflow_dispatch:
   push:
-    paths: ['windows/**', 'app/Assets/**', 'integrations/**', '.github/workflows/windows.yml']
+    paths: ['windows/**', 'core/**', 'app/Assets/**', 'integrations/**', '.github/workflows/windows.yml']
 
 permissions:
   contents: read

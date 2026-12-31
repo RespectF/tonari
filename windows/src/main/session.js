@@ -1,135 +1,20 @@
-import { apiBase, callValues, describeFailure, describeStatus, endpoint, isLocal, joinCalls, lineReader, parseSSE, replyMessage, toolResult, userContent } from '../core/api.js'
-import { asFunctions, isOutsideName } from '../core/tools.js'
+import { openSession as open } from '../../../core/src/brain/session.js'
+import { childEnvironment } from '../core/claude.js'
 import { t } from '../core/lang.js'
-import { ClaudeSession, CodexSession } from './command-session.js'
-import { Stopped, stallTimer } from './stall.js'
+import { findClaude, findCodex } from './programs.js'
 
-/** 一句话里最多来回用几轮工具，防止绕圈烧钱。外接的工具常要先搜、再翻、再查 */
-const MAX_ROUNDS = 10
-
-/** 掐断时立刻报错。不能只靠 fetch 自己停：连接卡住时，读取可能一直等下去 */
-function orAborted(signal, work) {
-  return new Promise((resolve, reject) => {
-    const stop = () => reject(new Error('已掐断'))
-    if (signal.aborted) stop()
-    signal.addEventListener('abort', stop, { once: true })
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
-  })
+/** 这种模型要用的本机程序在哪 */
+function programFor(brain, env = process.env) {
+  const program = brain.kind === 'codex' ? findCodex(env, brain.path) : findClaude(env, brain.path)
+  if (!program) throw new Error(brain.kind === 'codex' ? t('没找到 codex.exe。先装好 Codex，或在设置里填它的位置') : t('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置'))
+  return program
 }
 
-/** 接口说自己不会用工具。有的模型就是不支持，那就只聊天 */
-class NoTools extends Error {}
+/** 接口要密钥，命令行工具要程序位置、启动它的空文件夹和环境变量 */
+export const settingFor = (brain, { vault, paths }) => (brain.kind === 'api' ? { key: vault.read(brain.baseURL) }
+  : { program: programFor(brain), folder: paths.chatHome, environment: childEnvironment(process.env, paths.chatPlugins) })
 
-/** OpenAI 兼容接口。一次对话一个实例，记着前面几轮。 */
-class ApiSession {
-  /** `tools` 是 `{ definitions: 她能用的, call(名字, 参数) → { text }, onRefused: 接口不收外接工具时 }`；`plainSystem` 是不带工具时的提示词 */
-  constructor({ brain, system, plainSystem = system, tools = null, vault, fetch, stallMs }) {
-    this.base = apiBase(brain.baseURL)
-    this.key = vault.read(brain.baseURL)
-    if (!this.key && !isLocal(this.base)) throw new Error(t('还没填这个接口的密钥，在设置里填一下'))
-    if (!brain.model.trim()) throw new Error(t('还没填模型名，在设置里填一下'))
-    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, tools, plainSystem, messages: [{ role: 'system', content: system }], abort: null })
-  }
-
-  /** `jpeg` 是随这句话带上的图片（base64） */
-  async send(text, onDelta = () => {}, { jpeg = null } = {}) {
-    const abort = new AbortController()
-    this.abort = abort
-    try {
-      const { reply, messages } = await this.#converse([...this.messages, userContent(text, jpeg)], abort, onDelta)
-      this.messages = messages
-      return reply
-    } catch (error) {
-      if (abort.signal.aborted && !error.hasStalled) throw new Stopped()
-      throw this.#explain(error)
-    }
-  }
-
-  async #converse(start, abort, onDelta) {
-    let messages = start
-    for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const { reply, calls, sent } = await this.#roundWithTools(messages, abort, onDelta)
-      messages = [...sent, replyMessage(reply, calls)]
-      if (!calls.length) {
-        if (!reply.trim()) throw new Error(t('没有收到回复'))
-        return { reply, messages }
-      }
-      for (const call of calls) {
-        const outcome = this.tools ? await orAborted(abort.signal, this.tools.call(call.name, callValues(call))) : { text: '没有工具可用' }
-        messages = [...messages, toolResult(call, outcome.text)]
-      }
-    }
-    throw new Error(t('来回试了好几次都没做成，先停下了'))
-  }
-
-  /** 接口不收这些工具：可能是哪个外接工具的写法它不认，先去掉外接的；还不行就只聊天 */
-  async #roundWithTools(messages, abort, onDelta) {
-    let sent = messages
-    for (;;) {
-      try { return { ...await this.#round(sent, abort, onDelta), sent } } catch (error) {
-        if (!(error instanceof NoTools)) throw error
-        const { definitions, onRefused } = this.tools
-        const own = definitions.filter(({ name }) => !isOutsideName(name))
-        if (own.length < definitions.length) onRefused?.()
-        this.tools = own.length < definitions.length ? { ...this.tools, definitions: own } : null
-        if (!this.tools) sent = [{ role: 'system', content: this.plainSystem }, ...sent.slice(1)]
-      }
-    }
-  }
-
-  async #round(messages, abort, onDelta) {
-    let hasStalled = false
-    const timer = stallTimer(() => { hasStalled = true; abort.abort() }, this.stallMs)
-    try { return await this.#stream(messages, abort.signal, timer, onDelta) } catch (error) {
-      if (hasStalled) throw Object.assign(new Error(t('等太久没有回音，检查一下网络再试')), { hasStalled })
-      throw error
-    } finally { timer.clear() }
-  }
-
-  #explain(error) {
-    const reason = describeFailure(error)
-    // 有的服务会把密钥原样写进报错里
-    return new Error(this.key.length >= 8 ? reason.replaceAll(this.key, t('[密钥]')) : reason)
-  }
-
-  async #stream(messages, signal, timer, onDelta) {
-    const response = await orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
-      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.tools ? { tools: asFunctions(this.tools.definitions) } : {}) }),
-      headers: { 'content-type': 'application/json', ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
-    }))
-    if (!response.ok) {
-      const detail = await orAborted(signal, response.text().catch(() => ''))
-      if (this.tools && [400, 404, 422].includes(response.status) && /tool|function.?call/i.test(detail)) throw new NoTools(detail)
-      throw new Error(describeStatus(response.status, detail))
-    }
-    const reader = response.body.getReader()
-    try { return await this.#read(reader, signal, timer, onDelta) } finally { reader.cancel().catch(() => {}) }
-  }
-
-  async #read(reader, signal, timer, onDelta) {
-    const lines = lineReader()
-    let reply = ''
-    let calls = []
-    for (;;) {
-      const { done, value } = await orAborted(signal, reader.read())
-      if (done) return { reply, calls }
-      timer.touch()
-      for (const event of lines(value).map(parseSSE)) {
-        if (event?.error) throw new Error(event.error)
-        if (event?.done) return { reply, calls }
-        if (event?.calls) calls = joinCalls(calls, event.calls)
-        if (event?.delta) { reply += event.delta; onDelta(reply) }
-      }
-    }
-  }
-
-  close() { this.abort?.abort() }
-  get isAlive() { return true }
-}
-
-const SESSIONS = { api: ApiSession, codex: CodexSession, 'claude-code': ClaudeSession }
-
-export const openSession = (options) => new SESSIONS[options.brain.kind](options)
+export const openSession = ({ vault, paths, ...options }) => open({ ...options, ...settingFor(options.brain, { vault, paths }) })
 
 /** 问一次就走，写日记和整理记忆用 */
 export async function askOnce(options, text) {

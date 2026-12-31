@@ -1,4 +1,4 @@
-import { apiBase } from '../core/api.js'
+import { apiBase } from '../../../core/src/brain/api.js'
 import { readJSON, writeJSON } from './files.js'
 
 /** 密钥用 Windows 的账户加密保护（DPAPI）后存在本机。模型接口的按地址分开存，换了地址就取不到旧密钥；外接工具的按编号存。 */

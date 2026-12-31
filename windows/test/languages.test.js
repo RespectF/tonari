@@ -14,6 +14,7 @@ import { Languages } from '../src/main/languages.js'
 import { assets, makePet, pause } from './helpers.js'
 
 const source = fileURLToPath(new URL('../src/', import.meta.url))
+const core = fileURLToPath(new URL('../../core/src/', import.meta.url))
 const folder = path.join(assets, '..', 'Languages')
 const others = LANGUAGE_IDS.filter((id) => id !== 'zh-Hans')
 const readTable = (id) => JSON.parse(fs.readFileSync(path.join(folder, `${id}.json`), 'utf8'))
@@ -22,9 +23,11 @@ const files = (root, ending) => fs.readdirSync(root, { recursive: true }).filter
 
 afterEach(() => setLanguage('zh-Hans'))
 
-/** 源码里所有 `t('…')`、`msg('…')`，加上那张公用台词表 */
+const sources = () => [source, core].flatMap((root) => files(root, '.js'))
+
+/** 源码里所有 `t('…')`、`msg('…')`，加上那张公用台词表；两端共用的核心也算 */
 function windowsKeys() {
-  const found = files(source, '.js').flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?<![\w.$])(?:t|msg)\('((?:[^'\\]|\\.)*)'/g)].map(([, text]) => text.replace(/\\n/g, '\n').replace(/\\'/g, "'")))
+  const found = sources().flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/(?<![\w.$])(?:t|msg)\('((?:[^'\\]|\\.)*)'/g)].map(([, text]) => text.replace(/\\n/g, '\n').replace(/\\'/g, "'")))
   return new Set([...found, ...Object.values(COMMON).flat()])
 }
 function macKeys() {
@@ -33,7 +36,7 @@ function macKeys() {
 }
 
 test('要翻译的原文都直接写在 t() 里，不拼接', () => {
-  for (const file of files(source, '.js').filter((name) => !name.endsWith('lang.js'))) {
+  for (const file of sources().filter((name) => !name.endsWith('lang.js'))) {
     const text = fs.readFileSync(file, 'utf8')
     assert.doesNotMatch(text, /(?<![\w.$])t\(`/, `${file} 里有拼出来的原文`)
   }

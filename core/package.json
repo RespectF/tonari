@@ -1,0 +1,10 @@
+{
+  "name": "linzhuo-core",
+  "description": "邻桌两端共用的核心，跑在单独的 Node 进程里",
+  "author": "RespectF",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test --test-timeout=30000 \"test/*.test.js\"" }
+}

@@ -7,7 +7,7 @@ import { systemPrompt } from '../src/core/prompt.js'
 import { readJSON } from '../src/main/files.js'
 import { DiaryKeeper, MemoryKeeper } from '../src/main/keepers.js'
 import { openSession } from '../src/main/session.js'
-import { Stopped } from '../src/main/stall.js'
+import { Stopped } from '../../core/src/brain/stall.js'
 import { assets, brain, fakeAPI, makePet, pause, temporary, vault } from './helpers.js'
 
 test('回复途中改了资料、记忆或角色，这句照样说完，下一句换新对话', async () => {

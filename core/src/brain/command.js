@@ -1,16 +1,16 @@
 import { spawn } from 'node:child_process'
-import { lineReader } from '../core/api.js'
-import { childEnvironment, claudeArguments, encodeUserLine, parseClaudeLine } from '../core/claude.js'
-import { CODEX_ARGUMENTS, CodexTalk } from '../core/codex.js'
-import { t } from '../core/lang.js'
-import { findClaude, findCodex } from './programs.js'
+import { t } from '../words.js'
+import { lineReader } from './api.js'
+import { claudeArguments, encodeUserLine, parseClaudeLine } from './claude.js'
+import { CODEX_ARGUMENTS, CodexTalk } from './codex.js'
 import { Stopped, stallTimer } from './stall.js'
 
 /** 和本机的命令行工具聊天：一个进程聊一段，第一句之后就不用再等启动。各家怎么说话由子类管 */
 class CommandSession {
-  constructor({ name, program, values, paths }) {
+  /** `program` 是它的位置，从空文件夹 `folder` 启动，只给 `environment` 里的环境变量 */
+  constructor({ name, program, values, folder, environment }) {
     Object.assign(this, { name, pending: null, isAlive: true, errors: '' })
-    this.child = spawn(program, values, { cwd: paths.chatHome, env: childEnvironment(process.env, paths.chatPlugins), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawn(program, values, { cwd: folder, env: environment, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     const read = lineReader()
     this.child.stdout.on('data', (chunk) => read(chunk).forEach((line) => { if (this.isAlive) this.readLine(line) }))
     this.child.stderr.on('data', (chunk) => { this.errors = (this.errors + chunk).slice(-400) })
@@ -70,10 +70,8 @@ class CommandSession {
 
 /** 本机的 Claude Code，走订阅额度 */
 export class ClaudeSession extends CommandSession {
-  constructor({ brain, system, tools = null, paths }) {
-    const program = findClaude(process.env, brain.path)
-    if (!program) throw new Error(t('没找到 claude.exe。先装好 Claude Code，或在设置里填它的位置'))
-    super({ name: 'Claude Code', program, values: claudeArguments(brain.model, system, tools?.server), paths })
+  constructor({ brain, system, tools = null, program, folder, environment }) {
+    super({ name: 'Claude Code', program, values: claudeArguments(brain.model, system, tools?.server), folder, environment })
   }
 
   asking(text, jpeg) { return [encodeUserLine(text, jpeg)] }
@@ -86,12 +84,10 @@ export class ClaudeSession extends CommandSession {
 
 /** 本机的 Codex，走 ChatGPT 额度。它的工具直接在对话里请求，不用另开通道 */
 export class CodexSession extends CommandSession {
-  constructor({ brain, system, tools = null, paths }) {
-    const program = findCodex(process.env, brain.path)
-    if (!program) throw new Error(t('没找到 codex.exe。先装好 Codex，或在设置里填它的位置'))
-    super({ name: 'Codex', program, values: CODEX_ARGUMENTS, paths })
+  constructor({ brain, system, tools = null, program, folder, environment }) {
+    super({ name: 'Codex', program, values: CODEX_ARGUMENTS, folder, environment })
     this.tools = tools
-    this.talk = new CodexTalk({ model: brain.model, system, folder: paths.chatHome, tools: tools?.definitions })
+    this.talk = new CodexTalk({ model: brain.model, system, folder, tools: tools?.definitions })
     this.write(this.talk.opening())
   }
 

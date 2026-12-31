@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Menu, Tray, app, clipboard, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, shell } from 'electron'
+import { ToolPipe } from '../../../core/src/brain/pipe.js'
+import { speakWith } from '../../../core/src/words.js'
 import { CHARACTER_IDS } from '../core/config.js'
 import { t, wording } from '../core/lang.js'
 import { registerAbilities } from './ability-calls.js'
@@ -19,7 +21,6 @@ import { scriptRunner } from './powershell.js'
 import { fileReader } from './reader.js'
 import { registerSettings } from './settings.js'
 import { siteFetch } from './site-fetch.js'
-import { ToolPipe } from './toolpipe.js'
 import { KeyVault } from './vault.js'
 import { PetWindows, guideWindow, settingsWindow } from './windows.js'
 
@@ -35,6 +36,7 @@ const paths = makePaths(root)
 const log = makeLog(paths.log)
 
 app.setAppUserModelId('local.desk-pet')
+speakWith(t)
 // 界面用不到 WebGPU，关掉后安装包里就不用带它的 25 MB 组件
 app.commandLine.appendSwitch('disable-features', 'SkiaGraphite,WebGPU')
 app.commandLine.appendSwitch('disable-dawn-features', 'use_dxc')
@@ -110,7 +112,7 @@ async function launch() {
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
     read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, home: app.getPath('home'), env: process.env,
   })
-  const pipe = new ToolPipe({ host: controller.host, relay: path.join(toolFolder, 'relay.cjs'), program: process.execPath, log })
+  const pipe = new ToolPipe({ host: controller.host, log })
   await pipe.open()
   const windows = new PetWindows(controller)
   const [settings, guide] = [settingsWindow(), guideWindow()]

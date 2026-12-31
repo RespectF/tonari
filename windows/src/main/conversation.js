@@ -4,7 +4,7 @@ import { isSharedNote, sharedNote } from '../core/label.js'
 import { sharedMessage } from '../core/shared.js'
 import { readJSON, writeJSON } from './files.js'
 import { openSession } from './session.js'
-import { Stopped } from './stall.js'
+import { Stopped } from '../../../core/src/brain/stall.js'
 import { t } from '../core/lang.js'
 
 const MAX_HISTORY = 200

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, dialog, net, shell } from 'electron'
-import { PROVIDERS, apiBase, describeFailure, describeStatus, endpoint } from '../core/api.js'
+import { PROVIDERS, apiBase, describeFailure, describeStatus, endpoint } from '../../../core/src/brain/api.js'
 import { SIZES, SWITCHES, sheetWith, tidyBrain } from '../core/config.js'
 import { whenOf } from '../core/followup.js'
 import { addNote, clearNotes, removeNote, updateNote } from '../core/memory.js'

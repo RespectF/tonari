@@ -1,31 +1,5 @@
 import path from 'node:path'
 
-/** 不加载用户配置，内置工具（命令行、读写文件等）全部关掉。`toolServer` 是桌宠自己的工具通道，不给就只会聊天；--safe-mode 会连它一起屏蔽，所以给工具时不用 */
-export const claudeArguments = (model, system, toolServer = null) => [
-  '-p', ...(toolServer ? ['--mcp-config', JSON.stringify({ mcpServers: { desk: toolServer } }), '--allowedTools', 'mcp__desk'] : ['--safe-mode']), '--setting-sources', '', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
-  '--model', model || 'sonnet', '--system-prompt', system, '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose',
-]
-
-/** `jpeg` 是图片的 base64 */
-export function encodeUserLine(text, jpeg = null) {
-  const picture = jpeg ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } }] : []
-  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [...picture, { type: 'text', text }] } })}\n`
-}
-
-/** 一行输出：`{ began }`、`{ delta }`、`{ finished }`、`{ error }` 或 null */
-export function parseClaudeLine(line) {
-  let root
-  try { root = JSON.parse(line) } catch { return null }
-  if (root.type === 'stream_event') {
-    if (root.event?.type === 'message_start') return { began: true }
-    const delta = root.event?.delta
-    return delta?.type === 'text_delta' && delta.text ? { delta: delta.text } : null
-  }
-  if (root.type !== 'result') return null
-  const text = root.result ?? ''
-  return root.is_error || !text ? { error: text || '没有收到回复' } : { finished: text }
-}
-
 /** 资源管理器的「复制文件地址」会带上引号 */
 export const typedPath = (raw) => (raw ?? '').trim().replace(/^"(.*)"$/, '$1')
 

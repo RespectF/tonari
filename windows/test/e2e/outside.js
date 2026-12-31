@@ -9,7 +9,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { claudeArguments, claudeCandidates } from '../../src/core/claude.js'
+import { claudeArguments } from '../../../core/src/brain/claude.js'
+import { claudeCandidates } from '../../src/core/claude.js'
 import { claudeSays, claudeUses, codexConfig, codexSays, codexUses, countRunning, fakeServer, runClaude, runner, shots, until } from './tools.js'
 
 const executablePath = process.env.LINZHUO_EXE

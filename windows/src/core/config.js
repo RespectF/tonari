@@ -1,4 +1,4 @@
-import { PROVIDERS } from './api.js'
+import { PROVIDERS } from '../../../core/src/brain/api.js'
 import { cleanProfile } from './profile.js'
 import { OUTFITS } from './outfit.js'
 import { LANGUAGE_IDS, msg } from './lang.js'

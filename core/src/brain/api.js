@@ -1,4 +1,4 @@
-import { msg, t } from './lang.js'
+import { msg, t } from '../words.js'
 
 export const PROVIDERS = [
   ['DeepSeek', 'https://api.deepseek.com/v1'], ['OpenAI', 'https://api.openai.com/v1'], ['Kimi', 'https://api.moonshot.cn/v1'],
@@ -96,3 +96,8 @@ export const toolResult = (call, text) => ({ role: 'tool', tool_call_id: call.id
 
 /** `jpeg` 是图片的 base64 */
 export const userContent = (text, jpeg) => ({ role: 'user', content: jpeg ? [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg}` } }, { type: 'text', text }] : text })
+
+/** 工具换成 OpenAI 兼容接口的写法 */
+export const asFunctions = (definitions) => definitions.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } }))
+/** 外接工具的名字都带着 `编号__`，自带的没有 */
+export const isOutsideName = (name) => name.includes('__')

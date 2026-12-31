@@ -2,17 +2,20 @@ import { randomUUID } from 'node:crypto'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { lineReader } from '../core/api.js'
-import { readRequest, respond } from '../core/mcp.js'
+import { fileURLToPath } from 'node:url'
+import { lineReader } from './api.js'
+import { readRequest, respond } from './mcp.js'
 
 const MAX_LINE = 1_000_000
+/** 转接脚本，由 Claude Code 启动 */
+const relay = fileURLToPath(new URL('./relay.cjs', import.meta.url))
 
 /** 桌宠和 Claude Code 聊天进程之间的本机通道，不开网络端口。连上后第一行要对得上口令。 */
 export class ToolPipe {
-  /** `relay` 是转接脚本的位置，由 `program`（桌宠自己的程序，当 Node 用）来跑 */
-  constructor({ host, relay, program, log }) {
+  /** `host` 提供 `ticket`、`definitions` 和 `call(名字, 参数, ticket)` */
+  constructor({ host, log }) {
     const name = `linzhuo-${randomUUID()}`
-    Object.assign(this, { host, relay, program, log, token: randomUUID(), address: process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`), isOpen: false })
+    Object.assign(this, { host, log, token: randomUUID(), address: process.platform === 'win32' ? `\\\\.\\pipe\\${name}` : path.join(os.tmpdir(), `${name}.sock`), isOpen: false })
   }
 
   open() {
@@ -25,7 +28,8 @@ export class ToolPipe {
 
   /** 交给 Claude Code 的启动方式；通道没开就是 null，只聊天 */
   get command() {
-    return this.isOpen ? { command: this.program, args: [this.relay, this.address], env: { ELECTRON_RUN_AS_NODE: '1', LINZHUO_TOKEN: this.token } } : null
+    // Windows 版没有单独的 Node，用桌宠自己的程序当 Node；Mac 版跑在 Node 里，那个开关不起作用
+    return this.isOpen ? { command: process.execPath, args: [relay, this.address], env: { ELECTRON_RUN_AS_NODE: '1', LINZHUO_TOKEN: this.token } } : null
   }
 
   /** 一条连接里逐条处理：有卡片在等你点时，后面的先排队 */

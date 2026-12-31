@@ -690,5 +690,6 @@
   "配置": "Config",
   "里面有要运行的脚本，她跑不了，用到那一步会照实告诉你。": "It includes scripts she can’t run. If she gets to a step that needs one, she’ll tell you.",
   "默认每次用之前都会弹卡片问你。": "By default, a card asks you before every use.",
-  "（不带内容）": "(nothing)"
+  "（不带内容）": "(nothing)",
+  "这个模型不会用工具，交代的事办不了，在设置里换一个": "This model can’t use tools, so it can’t do background tasks. Pick another one in Settings"
 }

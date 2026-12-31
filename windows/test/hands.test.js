@@ -3,17 +3,15 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { lineReader } from '../src/core/api.js'
+import { lineReader } from '../../core/src/brain/api.js'
 import { AttachmentDesk } from '../src/main/desk.js'
 import { readJSON } from '../src/main/files.js'
 import { Hands, searchFiles } from '../src/main/hands.js'
 import { fileReader } from '../src/main/reader.js'
 import { ToolHost } from '../src/main/toolhost.js'
-import { ToolPipe } from '../src/main/toolpipe.js'
+import { ToolPipe } from '../../core/src/brain/pipe.js'
 import { makePet, pause, temporary } from './helpers.js'
 
-const relay = fileURLToPath(new URL('../tools/relay.cjs', import.meta.url))
 const texts = (pet) => pet.history.map((item) => item.text)
 /** 发一句，让模型请求一个工具，返回它收到的工具结果 */
 async function useTool({ pet, api }, text, name, args) {
@@ -280,7 +278,7 @@ test('自己的形象：加上、换上桌、换图、删掉，记录留着', as
 test('Claude Code 的工具通道：转接脚本能连上，口令不对的连不上，聊天中断后旧连接办不了事', async () => {
   const host = new ToolHost({ run: async ({ name }) => `做了 ${name}` })
   const logs = []
-  const pipe = new ToolPipe({ host, relay, program: process.execPath, log: (text) => logs.push(text) })
+  const pipe = new ToolPipe({ host, log: (text) => logs.push(text) })
   assert.equal(pipe.command, null)
   assert.equal(await pipe.open(), true)
   const connect = (env) => {

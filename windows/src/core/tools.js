@@ -64,7 +64,7 @@ const TOOLS = {
 
 export const TOOL_NAMES = Object.keys(TOOLS)
 
-/** MCP 的写法；OpenAI 兼容接口用 `asFunctions` 换一种包法 */
+/** MCP 的写法 */
 export const toolDefinitions = Object.entries(TOOLS).map(([name, { summary, params }]) => ({
   name, description: summary,
   inputSchema: {
@@ -72,7 +72,6 @@ export const toolDefinitions = Object.entries(TOOLS).map(([name, { summary, para
     required: Object.keys(params).filter((key) => !params[key].isOptional),
   },
 }))
-export const asFunctions = (definitions) => definitions.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } }))
 /** 外接工具的名字都带着 `编号__`，自带的没有 */
 export const isOutsideName = (name) => name.includes('__')
 

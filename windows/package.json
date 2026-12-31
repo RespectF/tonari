@@ -41,6 +41,7 @@
       { "from": "plugin", "to": "Plugin" },
       { "from": "../integrations/deepseek-harness", "to": "Plugin/integrations/deepseek-harness" },
       { "from": "tools", "to": "Tools" },
+      { "from": "../core", "to": "core", "filter": ["package.json", "src/**/*"] },
       { "from": "../LICENSE", "to": "LICENSE.txt" },
       { "from": "../ARTWORK-LICENSE.md", "to": "ARTWORK-LICENSE.md" }
     ],
