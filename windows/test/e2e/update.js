@@ -20,7 +20,13 @@ const state = path.join(home, 'updates', 'state.json')
 const running = () => execFileSync('powershell.exe', ['-NoProfile', '-Command', "@(Get-Process Linzhuo -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id)\" }) -join ','"], { encoding: 'utf8' }).trim().split(',').filter(Boolean)
 const { step, finish } = runner()
 const env = { ...process.env, LINZHUO_E2E: '1', DESKPET_HOME: home }
-const app = await _electron.launch({ executablePath, env, timeout: 60_000 })
+const launch = () => _electron.launch({ executablePath, env, timeout: 60_000 })
+// 测试机偶尔连不上刚启动的程序；留下日志再试一次
+const app = await launch().catch((error) => {
+  const log = path.join(home, 'linzhuo.log')
+  console.log(`没启动起来：${error.message.split('\n')[0]}\n${fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '（没有日志）'}`)
+  return launch()
+})
 const main = (work, value) => app.evaluate((_electron, [source, input]) => (0, eval)(source)(globalThis.linzhuo, input), [work.toString(), value])
 const before = running()
 const installedAt = fs.statSync(executablePath).ctimeMs
