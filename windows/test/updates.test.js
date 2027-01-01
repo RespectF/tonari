@@ -118,15 +118,26 @@ test('下载的内容不对、比说好的大：不装，也不留着', async ()
 
 test('下到一半断了，下次接着下；服务器不肯接就从头来', async () => {
   const half = setup.length / 2
-  const broken = () => new Response(new ReadableStream({ start(body) { body.enqueue(setup.subarray(0, half)); setTimeout(() => body.error(new Error('断了')), 20) } }))
+  // 等前一半真的写进文件再断，不靠掐时间
+  const broken = (part) => new Response(new ReadableStream({
+    start(body) {
+      body.enqueue(setup.subarray(0, half))
+      const watch = setInterval(() => {
+        if ((fs.statSync(part, { throwIfNoEntry: false })?.size ?? 0) < half) return
+        clearInterval(watch)
+        body.error(new Error('断了'))
+      }, 5)
+    },
+  }))
   for (const canResume of [true, false]) {
-    const { updates, asked, folder } = makeUpdates({ serve: (headers) => (asked.length < 3 ? broken() : headers.range && canResume ? new Response(setup.subarray(Number(/\d+/.exec(headers.range)[0])), { status: 206 }) : new Response(setup)) })
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'linzhuo-updates-'))
+    const { updates, asked } = makeUpdates({ folder, serve: (headers) => (asked.length < 3 ? broken(path.join(folder, 'Linzhuo-0.14.0-windows-setup.exe.part')) : headers.range && canResume ? new Response(setup.subarray(Number(/\d+/.exec(headers.range)[0])), { status: 206 }) : new Response(setup)) })
     await updates.check()
     assert.match(updates.view().trouble, /没连上/)
     assert.deepEqual(files(folder), ['Linzhuo-0.14.0-windows-setup.exe.part'])
     await updates.check()
     assert.equal(updates.view().phase, 'ready')
-    assert.match(asked.at(-1)[1].range, /^bytes=\d+-$/)
+    assert.equal(asked.at(-1)[1].range, `bytes=${half}-`)
     assert.deepEqual(fs.readFileSync(path.join(folder, 'Linzhuo-0.14.0-windows-setup.exe')), setup)
   }
 })

@@ -69,7 +69,12 @@ test('接不上时说清楚原因，不认识的名字不会去跑', async () =>
 test('接 Harness：只在末尾加三行，留备份，重复运行不多加，换了位置会更新，看不懂就不动', onlyWindows, () => {
   const home = place()
   const patch = path.join(home, 'cordis.patch.yml')
-  const connect = (folder = home) => spawnSync(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, 'deepseek'], { env: { ...process.env, DSH_HOME: folder }, encoding: 'utf8' }).status
+  const connect = (folder = home) => {
+    const { status, stdout, stderr, error } = spawnSync(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, 'deepseek'], { env: { ...process.env, DSH_HOME: folder }, encoding: 'utf8' })
+    // 脚本自己只会给这几个退出码，别的是 PowerShell 出错，把原话带出来
+    assert.ok([0, 2, 3, 4, 5].includes(status), `PowerShell 出错（${status}）：${error ?? ''}${stdout}${stderr}`)
+    return status
+  }
   assert.equal(connect(path.join(home, '没有')), 3)
   assert.equal(connect(), 0)
   const plugin = fileURLToPath(new URL('../../integrations/deepseek-harness/desk-pet-status.mjs', import.meta.url))
