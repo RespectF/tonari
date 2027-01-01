@@ -1,5 +1,5 @@
 {
   "name": "desk-pet",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "邻桌：住在桌面边上的 AI 伙伴，陪你闲聊，并在 Claude Code 跑完或等你确认时提醒你（仅 macOS）"
 }

@@ -37,7 +37,10 @@ Both versions have the same characters, art and personalities, and most of the s
 | Outfits, holiday effects, hiding at the edge, head pats, dizziness, break and late-night reminders | ✓ | ✓ |
 | Your own model API | ✓ | ✓ |
 | Connecting outside tools (MCP), teaching her skills | ✓ | ✓ |
-| Handling a task for you in the background | ✓ | ✓ |
+| Handling a task for you in the background; schedules | ✓ | ✓ |
+| Seeing your calendar | ✓ | Through an outside tool |
+| Automatic updates | Not yet | ✓ |
+| ARAM: Mayhem cheat sheet | No | ✓ |
 | Chat through Claude Code on your computer | ✓ | ✓ |
 | Chat through Codex on your computer | ✓ | ✓ (not yet tried with a real ChatGPT account) |
 | Work alerts | Claude Code, Codex, DeepSeek Harness | Same (not yet tried on Harness for Windows) |
@@ -115,6 +118,20 @@ She changes on her own. She types along while your coding assistant works, waves
 - Each character handles her own tasks. If you switch characters, unfinished tasks wait until you switch back.
 - A task uses at most 30 tool calls, and she takes up to 10 tasks a day by default, on your current model's quota. Change the limit or turn it off under Settings → Everyday. It is also off while Lend a hand is off.
 
+**Schedules**: just ask, for example "tell me to take a walk every day at 3 pm" or "check the weather for me at 9 every weekday". You can also add them under Settings → Schedule, where a morning brief, an end-of-day summary and a weekly review are ready to use.
+
+- There are two kinds. A reminder uses no model. A scheduled task works like handing her a task: it uses your quota and counts toward the daily limit. Repeat daily, on chosen weekdays, on a day of the month, or once; up to 10 in all.
+- A scheduled task can only use what you picked: weather, what your coding assistants finished, finding files, reading files, writing notes, adding to-dos and, on a Mac, the system Calendar. Anything that leaves a trace still shows a card first; only notes can be set to skip it.
+- With Claude Code she asks when the time comes and starts once you click. With Codex or your own model API she starts right away.
+- If the computer was asleep or off, she catches up once the same day, but not the day after. Schedules stop while background tasks are turned off.
+
+**ARAM: Mayhem cheat sheet** (Windows): for this League of Legends mode, she lists item builds for your champion and which augments to favor or avoid at each pick, and you can pin the sheet to your desktop. It is off by default. Turn it on under Settings → Everyday → While gaming, then right-click her → Augment cheat sheet.
+
+- The sheet is prepared before the match and does not change during it, and she never picks for you. With Detect my champion on, she pins the sheet once you lock in and puts it away afterwards; on the Chinese servers she can only tell once you are in the game.
+- Set the game to Borderless to see it. In exclusive full screen the sheet cannot be shown, and she opens no windows, so the game is not minimized.
+- She only asks the client and the game on your computer which champion you are playing. She does not read memory, inject anything or play for you. Riot and Tencent have not approved third-party tools, though, so zero risk cannot be promised. Using it is your call.
+- Data comes from [ARAMKit](https://aramkit.cn), one champion at a time. Your current model writes the reasons, once per champion and game version.
+
 That is what she can do out of the box. You can add more:
 
 **Outside tools (MCP)**: under Settings → Abilities, click Connect one… and paste the JSON config, web address or one-line start command from the tool's README. Check where it connects or what it runs, click Try connecting, then pick the tools she may use. Weather, traffic, task boards: most things with an MCP server work.
@@ -150,7 +167,7 @@ Needs 64-bit Windows 10 or 11.
 
 A guide opens on first launch. If [Claude Code](https://code.claude.com/docs) or Codex (ships with the ChatGPT desktop app) is installed and signed in, she can talk right away. Otherwise choose Your own model API and enter the address and key.
 
-From 0.13.0 on she updates herself: new releases download in the background and install while you're away. Your chats and settings stay. To turn this off or update right away, go to Settings → Everyday → Updates. Older versions need one last manual install. To start her with Windows, turn on Open at startup on the same page.
+From 0.13.1 on she updates herself: new releases download in the background and install while you're away. Your chats and settings stay. To turn this off or update right away, go to Settings → Everyday → Updates. Older versions need one last manual install. To start her with Windows, turn on Open at startup on the same page.
 
 If you skipped the coding assistants in the guide, right-click her → Settings → Work alerts and click Connect. Claude Code picks it up in new sessions, Codex needs you to [trust it once](#after-connecting), and DeepSeek Harness picks it up within a few seconds.
 
@@ -230,12 +247,15 @@ For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of t
 - **Memory** comes only from what you say. The model is told not to store passwords, ID numbers, bank cards, home addresses or diagnoses. It may occasionally slip; you can delete entries in settings.
 - Your coding assistants' settings change only when you click Connect or run the command yourself; both use the same script.
 - The status plugin writes only to your computer: session id, which assistant, project folder name, status, time and app, plus the tool name while waiting for you. It never records prompts or code.
+- **Weather**: the city name and location go to [Open-Meteo](https://open-meteo.com), which also sees your network address.
+- **Calendar** (Mac): only titles, times and places are read and sent to your current model, not notes or attendees.
+- **What your coding assistants finished**: project names, times and durations stay on your computer for 35 days and go to your current model when a scheduled summary uses them.
 - **Automatic updates** (Windows): she asks GitHub for a new release every 6 hours and sends nothing about you. The installer only runs after its checksum matches the one GitHub gives. Turn off Update automatically and she stops asking.
 - Everything else is in `~/Library/Application Support/DeskPet` (`%APPDATA%\DeskPet` on Windows), readable only by you.
 
 ## Permissions (Mac)
 
-The first time you use the eye icon, allow Linzhuo under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it when asked. Writing notes or to-dos asks for Automation permission the first time.
+The first time you use the eye icon, allow Linzhuo under System Settings → Privacy & Security → Screen & System Audio Recording, then reopen it when asked. Writing notes or to-dos asks for Automation permission the first time. Reading your schedule asks for Calendar permission.
 
 Chat does not need access to Downloads, Desktop or Documents. If macOS asks for those, you can click Don't Allow and still chat.
 
