@@ -27,15 +27,19 @@ export function numbers(id) {
   }
 }
 
+/** 一个像素的假图标 */
+export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO40BAAAAPEAaEvgXb/AAAAAElFTkSuQmCC', 'base64')
+
 /** 假网站：`mode` 是 online、offline 或 changed（英雄数据换了写法） */
 export function fakeSite() {
   const site = {
-    asked: [], mode: 'online', hasItems: true, path: '16.24-old', date: '2026-12-31',
+    asked: [], mode: 'online', hasItems: true, hasIcons: false, path: '16.24-old', date: '2026-12-31',
     publish(path, date) { Object.assign(site, { path, date }) },
     async fetch(url) {
       site.asked.push(url)
       if (site.mode === 'offline') throw new Error('断网')
       const { pathname } = new URL(url)
+      if (pathname.startsWith('/cdn/')) return site.hasIcons ? new Response(png) : new Response('', { status: 404 })
       if (pathname.endsWith('items.json') && !site.hasItems) return new Response('', { status: 500 })
       const id = Number(/champion-details\/(\d+)\.json$/.exec(pathname)?.[1])
       const body = pathname === '/data/versions.json' ? { latest: '16.24', versions: [{ version: '16.24', dataPath: `data/${site.path}`, resourcePath: 'resources/16.24-r', dataDate: site.date }] }

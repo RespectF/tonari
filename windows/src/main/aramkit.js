@@ -1,7 +1,8 @@
 import path from 'node:path'
-import { ShapeError, augmentBook, heroBook, makeSheet, tidyVersion } from '../core/crib.js'
+import { SHEET_RULE, ShapeError, augmentBook, heroBook, makeSheet, tidyVersion } from '../core/crib.js'
 import { itemBook } from '../core/crib-items.js'
 import { readJSON, writeJSON } from './files.js'
+import { readBytes } from './site-fetch.js'
 
 const BASE = 'https://data.aramkit.cn'
 const LOCALES = { 'zh-Hans': 'zh-CN', 'zh-Hant': 'zh-TW', en: 'en-US', ja: 'ja-JP' }
@@ -12,16 +13,8 @@ const REST_MS = 3 * 60_000
 const [TIMEOUT_MS, VERSION_TIMEOUT_MS] = [12_000, 6000]
 const MAX_BYTES = 4_000_000
 
-/** 读到上限为止，免得对方发来一个没完没了的文件 */
 async function readText(response) {
-  const pieces = []
-  let size = 0
-  for await (const piece of response.body ?? []) {
-    size += piece.byteLength
-    if (size > MAX_BYTES) throw new ShapeError('数据文件大得不对劲')
-    pieces.push(piece)
-  }
-  return Buffer.concat(pieces).toString('utf8')
+  try { return (await readBytes(response, MAX_BYTES)).toString('utf8') } catch (error) { throw error instanceof RangeError ? new ShapeError(error.message) : error }
 }
 
 /**
@@ -121,9 +114,10 @@ export class Aramkit {
     return this.#freshOr(saved, async () => {
       const latest = await this.#version()
       const isOld = latest.isOld === true
-      if (saved?.dataPath === latest.dataPath && (Array.isArray(saved.sheet.builds) || !hasItems || isOld)) return { ...saved, isOld }
+      const isWhole = saved?.rule === SHEET_RULE && (Array.isArray(saved.sheet.builds) || !hasItems)
+      if (saved?.dataPath === latest.dataPath && (isWhole || isOld)) return { ...saved, isOld }
       const sheet = makeSheet(await this.#get(`${latest.dataPath}/stats/all/champion-details/${id}.json`), id, augments, items)
-      const made = { dataPath: latest.dataPath, date: latest.date, sheet: { ...sheet, builds: hasItems ? sheet.builds : null } }
+      const made = { rule: SHEET_RULE, dataPath: latest.dataPath, date: latest.date, sheet: { ...sheet, builds: hasItems ? sheet.builds : null } }
       this.#save(name, made)
       return { ...made, isOld }
     })

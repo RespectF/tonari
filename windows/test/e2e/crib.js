@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { augments, heroes, items, numbers } from '../crib-data.js'
+import { augments, heroes, items, numbers, png } from '../crib-data.js'
 import { fakeLeague } from './fake-league.js'
 import { checkClear, fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
 
@@ -36,7 +36,8 @@ const GAME = 'Linzhuo test window'
 await until('她出现', () => main(({ windows }) => windows.pet.isVisible()))
 await main(({ controller }, pages) => {
   controller.crib.site.fetch = async (url) => { const found = pages[new URL(url).pathname]; return new Response(JSON.stringify(found ?? {}), { status: found ? 200 : 404 }) }
-}, site)
+  controller.crib.icons.fetch = async () => new Response(Uint8Array.from(atob(pages.icon), (char) => char.charCodeAt(0)))
+}, { ...site, icon: png.toString('base64') })
 
 await step('搜英雄、翻开小抄、理由写好就换上', async () => {
   await main(({ controller }) => { controller.openCrib() })
@@ -48,6 +49,7 @@ await step('搜英雄、翻开小抄、理由写好就换上', async () => {
   await bubble.screenshot({ path: path.join(shots, '20-小抄.png'), omitBackground: true })
   await bubble.getByRole('button', { name: '出装' }).click()
   await bubble.getByText('收集者').first().waitFor()
+  await bubble.locator('.item img').first().waitFor()
   await bubble.screenshot({ path: path.join(shots, '20-小抄-出装.png'), omitBackground: true })
   await bubble.getByRole('button', { name: '钉在桌面上' }).click()
   await until('便签出现', async () => (await note())?.isVisible)
@@ -78,6 +80,7 @@ await step('全屏游戏盖住过，退出来以后便签还能点、能拖、�
   await sheet.locator('.builds').waitFor({ timeout: 3000 })
   await sheet.getByRole('button', { name: '收集者' }).hover()
   await sheet.getByText('收集者的效果').waitFor()
+  assert.ok(await sheet.locator('.builds img').count() > 0, '便签上有装备图标')
   await sheet.screenshot({ path: path.join(shots, '21-便签-出装.png'), omitBackground: true })
   const { bounds } = await note()
   const [x, y] = [bounds.x + 45, bounds.y + 36]

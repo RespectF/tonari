@@ -27,6 +27,7 @@ import { AttachmentDesk } from './desk.js'
 import { Errands } from './errands.js'
 import { readJSON, writeJSON } from './files.js'
 import { GameScreen } from './game-screen.js'
+import { ItemIcons } from './item-icons.js'
 import { DiaryKeeper, MemoryKeeper } from './keepers.js'
 import { MatchWatch } from './match.js'
 import { OutsideTools } from './outside.js'
@@ -138,7 +139,7 @@ export class PetController extends EventEmitter {
     const { paths, vault, fetch, usage, outsideFetch, log } = this
     this.match = new MatchWatch({ look: lookForMatch, log })
     this.match.on('change', (isPlaying, isOver) => this.#matchChanged(isPlaying, isOver))
-    this.crib = new Crib({ site: new Aramkit({ folder: paths.crib, fetch: outsideFetch, log }), ask: (system, text) => askOnce({ brain: this.sheet.brain, system, vault, fetch, paths, usage }, text), isPlaying: () => this.match.isPlaying || this.scout.step === 'play', log })
+    this.crib = new Crib({ site: new Aramkit({ folder: paths.crib, fetch: outsideFetch, log }), icons: new ItemIcons({ folder: paths.crib, fetch: outsideFetch, log }), ask: (system, text) => askOnce({ brain: this.sheet.brain, system, vault, fetch, paths, usage }, text), isPlaying: () => this.match.isPlaying || this.scout.step === 'play', log })
     this.crib.on('change', () => { this.#noticeMissed(); this.#notify(); this.emit('note') })
     this.crib.on('missed', () => { if (!this.isHushed) this.speak(t('认出你这把玩谁了，可是没拿到小抄。等会儿自己翻一下试试')) })
     this.scout = scout
@@ -798,7 +799,7 @@ export class PetController extends EventEmitter {
   }
 
   /** 钉在桌面上的那张；没钉就是 null */
-  noteView() { return this.crib.pinned && { accent: this.sheet.accent, sheet: this.crib.pinned } }
+  noteView() { return this.crib.pinned && { accent: this.sheet.accent, sheet: this.crib.pinned, pictures: this.crib.picturesOf(this.crib.pinned) } }
 
   view() {
     const { sheet, bubble, config, ask } = this

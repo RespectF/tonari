@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { ShapeError, pickHero, readable } from '../core/crib.js'
+import { itemIds } from '../core/crib-items.js'
 import { readWhy, unexplained, whyQuestion, whySystem } from '../core/crib-why.js'
 import { language, t } from '../core/lang.js'
 import { ToolError } from '../core/tools.js'
@@ -21,10 +22,10 @@ const EMPTY = Object.freeze({ hero: null, sheet: null, trouble: null, isBusy: fa
 
 /** 海克斯小抄：翻英雄、写理由、钉在桌面。她不看牌，也不替你选。事件：change、missed(认出了英雄，却没拿到小抄) */
 export class Crib extends EventEmitter {
-  /** `site` 取数据，`ask(提示词, 问题)` 问一次模型，`isPlaying()` 是不是正在对局 */
-  constructor({ site, ask, isPlaying, log, settleMs = SETTLE_MS, retryMs = RETRY_MS }) {
+  /** `site` 取数据，`icons` 取装备图标，`ask(提示词, 问题)` 问一次模型，`isPlaying()` 是不是正在对局 */
+  constructor({ site, icons, ask, isPlaying, log, settleMs = SETTLE_MS, retryMs = RETRY_MS }) {
     super()
-    Object.assign(this, { site, ask, isPlaying, log, book: null, now: EMPTY, pinned: null, turn: 0, writing: new Set(), held: [], epoch: 0, shown: new Map(), settleMs, retryMs, followed: null, pinnedBy: null, isDeclined: false })
+    Object.assign(this, { site, icons, ask, isPlaying, log, pictures: {}, book: null, now: EMPTY, pinned: null, turn: 0, writing: new Set(), held: [], epoch: 0, shown: new Map(), settleMs, retryMs, followed: null, pinnedBy: null, isDeclined: false })
   }
 
   #set(changes) { this.now = { ...this.now, ...changes }; this.emit('change') }
@@ -56,13 +57,31 @@ export class Crib extends EventEmitter {
     const book = this.isPlaying() && this.book ? this.book : await this.#open()
     const hero = find(book.heroes)
     const same = this.isPlaying() && this.shown.get(hero.id)
-    if (same) return same
+    if (same) {
+      // 开局前没取到的图标再试一次，字不变
+      void this.#illustrate(same, book.version)
+      return same
+    }
     const made = await this.#unlessPutAway(this.site.hero(hero.id, book))
     this.site.remember(hero.id)
     const page = this.#page(hero, book, made)
     explain(() => this.#explain(hero, book, made))
+    void this.#illustrate(page, book.version)
     return page
   }
+
+  /** 图标后到：先看字，拿到了再补上 */
+  async #illustrate(page, version) {
+    const { epoch } = this
+    const pictures = await this.icons.load(itemIds(page), version)
+    if (epoch !== this.epoch || Object.entries(pictures).every(([id, picture]) => this.pictures[id] === picture)) return
+    this.pictures = { ...this.pictures, ...pictures }
+    // 已经翻到别处就不重画，免得冲掉正在输入的字
+    if ([this.now.sheet?.id, this.pinned?.id].includes(page.id)) this.emit('change')
+  }
+
+  /** 这张小抄用得到的图标 */
+  picturesOf(sheet) { return Object.fromEntries(itemIds(sheet).filter((id) => this.pictures[id]).map((id) => [id, this.pictures[id]])) }
 
   /** 每个英雄每个游戏版本只写一次；写不成就一直显示原来的说明，下次翻到再写 */
   async #explain(hero, book, made) {
@@ -178,7 +197,7 @@ export class Crib extends EventEmitter {
     this.turn += 1
     this.epoch += 1
     this.shown.clear()
-    Object.assign(this, { book: null, pinned: null, pinnedBy: null, held: [], followed: null })
+    Object.assign(this, { book: null, pinned: null, pinnedBy: null, held: [], followed: null, pictures: {} })
     this.#set(EMPTY)
   }
 
@@ -217,6 +236,6 @@ export class Crib extends EventEmitter {
   view() {
     const { now, book, pinned } = this
     const heroes = now.hero ? [] : (book?.heroes ?? [])
-    return { ...now, heroes, recent: now.hero ? [] : this.site.recent, isPinned: Boolean(pinned && pinned.id === now.sheet?.id), isWriting: this.writing.has(`${now.sheet?.id} ${language()}`) }
+    return { ...now, pictures: this.picturesOf(now.sheet), heroes, recent: now.hero ? [] : this.site.recent, isPinned: Boolean(pinned && pinned.id === now.sheet?.id), isWriting: this.writing.has(`${now.sheet?.id} ${language()}`) }
   }
 }

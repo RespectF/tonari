@@ -67,7 +67,7 @@ Shows recommended item builds and augment priorities for your champion in the Le
 - Your champion can be detected automatically. On servers in China, detection works only after the match has loaded.
 - The game must run in Borderless mode. The sheet cannot be displayed over exclusive full screen.
 - Only the local client API is used, to read your current champion. The app does not read game memory, inject code or simulate input. Riot and Tencent have not approved third-party tools; use it at your own risk.
-- Data source: [ARAMKit](https://aramkit.cn).
+- Data source: [ARAMKit](https://aramkit.cn). Item icons: Riot Data Dragon.
 
 ### Platform differences
 
@@ -176,6 +176,7 @@ Chat, the diary, memory extraction, follow-ups, background tasks, automated sche
 | MCP call arguments | The MCP service | Results are sent to the current model |
 | City name and location | [Open-Meteo](https://open-meteo.com) | Sent when the weather is requested |
 | Champion data requests (Windows) | ARAMKit | On demand, when the cheat sheet is enabled |
+| Item icon requests (Windows) | Riot Data Dragon | On demand, when the cheat sheet is enabled; cached locally |
 | Update checks | GitHub | Every 6 hours, without user data; packages are verified with SHA-256, and on macOS the code signature is checked as well |
 
 ### Local storage

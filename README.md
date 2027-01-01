@@ -67,7 +67,7 @@
 - 可自动识别当前英雄；国服需进入对局后才能识别。
 - 游戏需使用「无边框」模式，独占全屏下无法显示。
 - 仅通过本机客户端接口读取当前英雄，不读取内存、不注入进程、不模拟操作。Riot 与腾讯均未认可第三方工具，使用风险由用户自行承担。
-- 数据来自 [ARAMKit](https://aramkit.cn)。
+- 数据来自 [ARAMKit](https://aramkit.cn)，装备图标来自 Riot Data Dragon。
 
 ### 平台差异
 
@@ -176,6 +176,7 @@ git clone https://github.com/RespectF/tonari.git && cd tonari
 | MCP 调用参数 | 对应的 MCP 服务 | 返回内容会发送给当前模型 |
 | 城市名称和位置 | [Open-Meteo](https://open-meteo.com) | 查询天气时发送 |
 | 英雄数据请求（Windows） | ARAMKit | 启用小抄后按需请求 |
+| 装备图标请求（Windows） | Riot Data Dragon | 启用小抄后按需下载，缓存在本机 |
 | 版本检查 | GitHub | 每 6 小时一次，不含用户数据；安装包通过 SHA-256 校验后安装，macOS 版同时校验代码签名 |
 
 ### 本地存储

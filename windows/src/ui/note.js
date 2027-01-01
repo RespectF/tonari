@@ -1,5 +1,5 @@
 import { KINDS, LEVELS } from '../core/crib.js'
-import { BUILDS, buildName, buildParts, dayName, levelName, tape } from './crib-parts.js'
+import { BUILDS, buildName, buildParts, dayName, itemIcon, levelName, tape } from './crib-parts.js'
 import { el, iconButton } from './icons.js'
 import { onLanguage, t } from './i18n.js'
 
@@ -37,14 +37,14 @@ window.addEventListener('pointermove', (event) => { if (event.buttons === 0) dro
 window.addEventListener('pointerdown', () => send('menu:close'), true)
 
 function column(kind, tell) {
-  const { good, bad } = view.sheet.stages[spot.stage][kind]
-  const names = good.map((item) => el('button', { onpointerenter: () => tell(item), onpointerleave: () => tell(null), onclick: () => tell(item) }, item.name))
-  return el('div', {}, tape(kind), ...(names.length ? names : [el('small', {}, '—')]), bad.length > 0 && el('h4', {}, t('绕开')), ...bad.slice(0, MOST_BAD).map((name) => el('small', {}, name)))
+  const { good, more, bad } = view.sheet.stages[spot.stage][kind]
+  const names = (rows) => rows.map((item) => el('button', { onpointerenter: () => tell(item), onpointerleave: () => tell(null), onclick: () => tell(item) }, item.name))
+  return el('div', {}, tape(kind), ...(good.length ? names(good) : [el('small', {}, '—')]), more.length > 0 && el('h4', { class: 'next' }, t('其次')), ...names(more), bad.length > 0 && el('h4', {}, t('绕开')), ...bad.slice(0, MOST_BAD).map((name) => el('small', {}, name)))
 }
 
 /** 一套出装一列；核心三件按先后标上号 */
 function buildColumn(build, index, tell) {
-  const button = (item, order) => el('button', { onpointerenter: () => tell(item), onpointerleave: () => tell(null), onclick: () => tell(item) }, order > 0 && el('i', {}, String(order)), item.name)
+  const button = (item, order) => el('button', { onpointerenter: () => tell(item), onpointerleave: () => tell(null), onclick: () => tell(item) }, el('i', {}, order > 0 ? String(order) : ''), itemIcon(item, view.pictures), item.name)
   return el('div', {}, el('b', { class: 'name' }, buildName(index)), ...buildParts(build).flatMap(({ key, name, items }) => [el('h5', {}, name), ...items.map((item, at) => button(item, key === 'core' ? at + 1 : 0))]))
 }
 

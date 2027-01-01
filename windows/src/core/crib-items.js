@@ -52,8 +52,11 @@ export function makeBuilds(raw, items) {
   return builds.reduce((kept, build) => (kept.length < MOST_BUILDS && kept.every(({ core }) => build.core.filter((id) => !core.includes(id)).length >= 2) ? [...kept, build] : kept), [])
 }
 
+/** 一张小抄上出现的装备编号，取图标用 */
+export const itemIds = (sheet) => [...new Set(list(sheet?.builds).flatMap((build) => Object.values(build).flat()).map(({ id }) => id))]
+
 /** 换成能显示的字；资料换版后查不到的略过 */
 export function readableBuilds(builds, items) {
-  const words = (ids) => ids.filter((id) => items[id]).map((id) => ({ name: items[id].name, why: items[id].effect }))
+  const words = (ids) => ids.filter((id) => items[id]).map((id) => ({ id, name: items[id].name, why: items[id].effect }))
   return list(builds).map(({ start, boots, core, later }) => ({ start: words(start), boots: words(boots === null ? [] : [boots]), core: words(core), later: words(later) }))
 }

@@ -7,6 +7,8 @@ export const BUILDS = LEVELS.length
 /** 一套出装分成几行：先后、名字 */
 const PARTS = [['start', msg('出门')], ['boots', msg('鞋子')], ['core', msg('核心')], ['later', msg('后面补')]]
 export const buildParts = (build) => PARTS.map(([key, name]) => ({ key, name: t(name), items: build[key] })).filter(({ items }) => items.length)
+/** 装备图标；没拿到就用名字的头一个字占着位置 */
+export const itemIcon = ({ id, name }, pictures = {}) => (pictures[id] ? el('img', { src: pictures[id], alt: '', draggable: false }) : el('span', { class: 'blank', 'aria-hidden': 'true' }, [...name][0]))
 export const buildName = (index) => (index === 0 ? t('常用这套') : t('也可以这样'))
 
 const NAMES = { prismatic: msg('棱彩'), gold: msg('黄金'), silver: msg('白银') }

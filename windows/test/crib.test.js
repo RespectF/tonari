@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, test } from 'node:test'
-import { KINDS, ShapeError, augmentBook, findHeroes, heroBook, initials, makeSheet, pickHero, readable, tidyVersion } from '../src/core/crib.js'
+import { KINDS, LEVELS, ShapeError, augmentBook, findHeroes, heroBook, initials, makeSheet, pickHero, readable, tidyVersion } from '../src/core/crib.js'
 import { itemBook, makeBuilds, readableBuilds } from '../src/core/crib-items.js'
 import { readWhy, unexplained, whyQuestion } from '../src/core/crib-why.js'
 import { setLanguage } from '../src/core/lang.js'
@@ -29,8 +29,8 @@ test('找英雄：名字、俗称、英文名、拼音首字母都认，不清�
 
 test('排小抄：按颜色和第几次分开，场数少的不会冒头，到时候出不来的、下架的不列', () => {
   const sheet = makeSheet(numbers(103), 103, book)
-  assert.deepEqual(sheet.stages[0].gold, { good: [11, 12], bad: [14, 13] })
-  assert.ok(!sheet.stages[0].gold.good.includes(15), '只有 50 场的偶然不算')
+  assert.deepEqual(sheet.stages[0].gold, { good: [11, 12], more: [13, 14, 15], bad: [] }, '不满 10 个就往下补，场数太少的排最后，补进来的不再写绕开')
+  assert.deepEqual(LEVELS, [1, 7, 11, 15])
   assert.deepEqual([sheet.stages[0].silver.good, sheet.stages[3].silver.good], [[21], []], '21 号只在前两次出现')
   assert.ok(!JSON.stringify(sheet).includes('99'), '下架的不列')
   assert.deepEqual(sheet.pairs, [[11, 31]], '场数太少的、重复出现的不算')
@@ -48,7 +48,7 @@ test('推荐出装：好的在前，只差一件的、没什么人用的不列�
   assert.deepEqual(made.map(({ core }) => core), [[6676, 3031, 3036], [3032, 3085, 3031]])
   assert.deepEqual({ ...made[0], core: null }, { start: [1036, 1001], boots: 3006, core: null, later: [6333, 3072] })
   assert.doesNotMatch(JSON.stringify(made), /rate|count|0\.\d/i, '不留胜率和场数')
-  assert.deepEqual(readableBuilds(made, itemBook(items))[0].boots, [{ name: '战靴', why: '战靴的效果' }])
+  assert.deepEqual(readableBuilds(made, itemBook(items))[0].boots, [{ id: 3006, name: '战靴', why: '战靴的效果' }])
 })
 
 test('出装的资料读不懂就当没有，海克斯照样排', () => {
@@ -59,11 +59,17 @@ test('出装的资料读不懂就当没有，海克斯照样排', () => {
   assert.deepEqual([none, stages.length], [[], 4])
 })
 
-test('每种颜色最多列 8 个', () => {
-  const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, { name: `海克斯${i}`, rarity: 'gold', availability: 'available', tooltip: {} }]))
-  const rows = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, sampleCount: 1e5, winRate: i < 15 ? 0.56 : 0.44 }))
-  const { gold } = makeSheet({ champion: { id: 1 }, augments: { all: [], stages: { 1: rows, 2: rows, 3: rows, 4: rows } } }, 1, augmentBook(many)).stages[0]
-  assert.deepEqual([gold.good.length, gold.bad.length], [8, 12])
+test('每格至少推荐 10 个：够好的不满就用其次补齐，多的最多 12 个，和绕开不重复', () => {
+  const made = (good, total = 30) => {
+    const many = Object.fromEntries(Array.from({ length: total }, (_, i) => [i + 1, { name: `海克斯${i}`, rarity: 'gold', availability: 'available', tooltip: {} }]))
+    const rows = Array.from({ length: total }, (_, i) => ({ id: i + 1, sampleCount: 1e5, winRate: i < good ? 0.6 : i < 17 ? 0.355 - i / 1e5 : 0.3 }))
+    return makeSheet({ champion: { id: 1 }, augments: { all: [], stages: { 1: rows, 2: rows, 3: rows, 4: rows } } }, 1, augmentBook(many)).stages[0].gold
+  }
+  const sizes = ({ good, more, bad }) => [good.length, more.length, bad.length]
+  assert.deepEqual([sizes(made(15)), sizes(made(3)), sizes(made(3, 7))], [[12, 0, 12], [3, 7, 12], [3, 4, 0]])
+  const { good, more, bad } = made(3)
+  assert.equal(new Set([...good, ...more, ...bad]).size, 22)
+  assert.deepEqual(more, [4, 5, 6, 7, 8, 9, 10], '补的也按先后')
 })
 
 test('对方换了写法就说看不懂，不硬排', () => {
@@ -80,7 +86,7 @@ test('理由：只认问过的编号，提到胜率的不要，太长的截断',
   assert.ok(!ids.includes(11) && ids.includes(12))
   const asked = whyQuestion({ hero: { name: '阿狸', title: '九尾妖狐' }, sheet, augments: book, ids })
   assert.match(asked, /12\|黄金\|/)
-  assert.match(asked, /要绕开的：.*黄金丁/)
+  assert.match(asked, /全部优先的：.*黄金丁/, '补进来的也写理由')
   assert.doesNotMatch(asked, /0\.\d|sampleCount/)
   const { why, direction } = readWhy(`好的：\n12|技能转得更快\n- 21｜胜率很高\n31|${'长'.repeat(200)}\n777|没问过的\n0|挑加伤害的`, ids)
   assert.deepEqual([Object.keys(why), why[12], direction], [['12', '31'], '技能转得更快', '挑加伤害的'])
@@ -141,6 +147,26 @@ test('上一版存下来的没有出装：断网时照样能翻，连上了补�
   site.mode = 'online'
   now += 7 * 3_600_000
   assert.equal((await kit.hero(103, await kit.book('zh-Hans'))).sheet.builds.length, 2)
+})
+
+test('旧排法存下来的小抄：连上网重新排，断网时照样能看', async () => {
+  const site = fakeSite()
+  let now = 1e12
+  const { crib: folder } = temporary()
+  const kit = new Aramkit({ folder, fetch: site.fetch, log: () => {}, now: () => now })
+  const names = await kit.book('zh-Hans')
+  await kit.hero(103, names)
+  const file = path.join(folder, 'hero-103.json')
+  const { rule: _rule, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.writeFileSync(file, JSON.stringify({ ...old, sheet: { ...old.sheet, stages: old.sheet.stages.map((stage) => Object.fromEntries(Object.entries(stage).map(([kind, { good, bad }]) => [kind, { good, bad }]))) } }))
+  now += 7 * 3_600_000
+  site.mode = 'offline'
+  const stale = await kit.hero(103, names)
+  assert.deepEqual([stale.isOld, readable(stale.sheet, names.augments).stages[0].gold.more], [true, []])
+  assert.ok(unexplained(stale.sheet, names.augments, {}).includes(11))
+  site.mode = 'online'
+  now += 4 * 60_000
+  assert.deepEqual((await kit.hero(103, names)).sheet.stages[0].gold.more, [13, 14, 15])
 })
 
 test('同时要同一份只问一次', async () => {

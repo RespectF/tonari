@@ -1,5 +1,5 @@
 import { KINDS, LEVELS, SOURCE, findHeroes } from '../core/crib.js'
-import { BUILDS, buildName, buildParts, dayName, levelName, origin, tape } from './crib-parts.js'
+import { BUILDS, buildName, buildParts, dayName, itemIcon, levelName, origin, tape } from './crib-parts.js'
 import { el, icon, iconButton } from './icons.js'
 import { t } from './i18n.js'
 
@@ -45,23 +45,27 @@ function troubleView({ trouble, hero }) {
 }
 
 /** 出装：指着装备能看到效果；核心三件按先后标上号 */
-function buildLeaf(sheet) {
+function buildLeaf(sheet, pictures) {
   if (!sheet.builds.length) return [el('p', { class: 'off' }, t('这位英雄还没有足够的出装资料'))]
-  return sheet.builds.flatMap((build, index) => [el('h3', {}, buildName(index)), el('dl', { class: 'build' }, ...buildParts(build).flatMap(({ key, name, items }) => [el('dt', {}, name), el('dd', { class: key }, ...items.map((item) => el('span', { title: item.why }, item.name)))]))])
+  return sheet.builds.flatMap((build, index) => [el('h3', {}, buildName(index)), el('dl', { class: 'build' }, ...buildParts(build).flatMap(({ key, name, items }) => [el('dt', {}, name), el('dd', { class: key }, ...items.map((item) => el('span', { class: 'item', title: item.why }, itemIcon(item, pictures), el('b', {}, item.name))))]))])
 }
 
-function leaf(sheet) {
-  if (spot.stage === BUILDS) return buildLeaf(sheet)
-  const { good, bad } = sheet.stages[spot.stage][spot.kind]
+/** 一行一个：名字和理由 */
+const reasons = (rows) => el('dl', {}, ...rows.flatMap(({ name, why }) => [el('dt', {}, name), el('dd', {}, why)]))
+
+function leaf(sheet, pictures) {
+  if (spot.stage === BUILDS) return buildLeaf(sheet, pictures)
+  const { good, more, bad } = sheet.stages[spot.stage][spot.kind]
   return [
-    el('h3', {}, t('看到就优先'), good.length > 1 && el('small', {}, t('越靠前越合适'))), good.length ? el('dl', {}, ...good.flatMap(({ name, why }) => [el('dt', {}, name), el('dd', {}, why)])) : el('p', { class: 'off' }, t('这一格没有特别突出的')),
+    el('h3', {}, t('看到就优先'), good.length > 1 && el('small', {}, t('越靠前越合适'))), good.length ? reasons(good) : el('p', { class: 'off' }, t('这一格没有特别突出的')),
+    ...(more.length ? [el('h3', {}, t('其次')), reasons(more)] : []),
     ...(bad.length ? [el('h3', {}, t('尽量绕开')), el('p', { class: 'off' }, bad.join(t('、')))] : []),
     ...(sheet.direction ? [el('h3', {}, t('三张都不在上面')), el('p', {}, sheet.direction)] : []),
     ...(sheet.pairs.length ? [el('h3', {}, t('凑到一起更好')), el('p', {}, sheet.pairs.map((pair) => pair.join(' + ')).join(t('、')))] : []),
   ]
 }
 
-function sheetView({ sheet, isPinned, isWriting }) {
+function sheetView({ sheet, pictures, isPinned, isWriting }) {
   if (spot.hero !== sheet.id) spot = { hero: sheet.id, stage: 0, kind: KINDS[0], top: 0 }
   const page = el('div', { class: 'leaf', tabIndex: 0, onscroll: () => { spot = { ...spot, top: page.scrollTop } } })
   const steps = [...LEVELS.map((level, stage) => [stage, t('第 {count} 次', { count: stage + 1 }), levelName(level)]), [BUILDS, t('出装'), t('开局前看')]].map(([stage, name, detail]) => el('button', { onclick: () => turn({ stage, top: 0 }) }, name, el('small', {}, detail)))
@@ -72,7 +76,7 @@ function sheetView({ sheet, isPinned, isWriting }) {
     row.hidden = spot.stage === BUILDS
     steps.forEach((button, stage) => button.setAttribute('aria-pressed', String(stage === spot.stage)))
     kinds.forEach((button, index) => button.setAttribute('aria-pressed', String(KINDS[index] === spot.kind)))
-    page.replaceChildren(...leaf(sheet))
+    page.replaceChildren(...leaf(sheet, pictures))
     page.scrollTop = spot.top
   }
   // 理由写好、钉上去时会重画，回到刚才读到的地方

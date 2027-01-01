@@ -3,16 +3,20 @@ import { makeBuilds, readableBuilds } from './crib-items.js'
 
 export { ShapeError }
 
-/** 海克斯小抄的算法：只用开局前就有的资料，只分「优先」和「绕开」，任何地方都不留胜率数字。 */
+/** 海克斯小抄的算法：只用开局前就有的资料，只分「优先」「其次」和「绕开」，任何地方都不留胜率数字。 */
 export const KINDS = ['prismatic', 'gold', 'silver']
 /** 四次选择分别在几级 */
-export const LEVELS = [3, 7, 11, 15]
+export const LEVELS = [1, 7, 11, 15]
 export const SOURCE = 'https://aramkit.cn/'
 
 /** 场数少的先垫上这么多场平均成绩，免得几百场的偶然排到前面 */
 const PADDING = 2000
 const [GOOD_FROM, BAD_FROM] = [0.01, -0.02]
-const [MOST_GOOD, MOST_BAD, MOST_PAIRS] = [8, 12, 3]
+/** 每格至少列这么多：够好的不满，就按先后拿「其次」补齐 */
+const FEWEST = 10
+/** 补齐时先用场数够的，太少的说明不了什么 */
+const FEWEST_GAMES = 200
+const [MOST_GOOD, MOST_BAD, MOST_PAIRS] = [12, 12, 3]
 const [NAME_LIMIT, EFFECT_LIMIT] = [40, 400]
 
 function need(isRight, what) { if (!isRight) throw new ShapeError(`${what}的写法变了`) }
@@ -88,7 +92,17 @@ export function pickHero(heroes, typed) {
 
 const isRow = (row) => isId(row?.id) && Number.isFinite(row.sampleCount) && row.sampleCount >= 0 && row.winRate >= 0 && row.winRate <= 1
 
-/** 某一次选择：比这一次的平均水平好多少，分颜色排出优先和绕开 */
+/** 一种颜色分三档。补进「其次」的不会又出现在「绕开」里 */
+function sortKind(mine) {
+  const good = mine.filter(({ lift }) => lift >= GOOD_FROM).slice(0, MOST_GOOD)
+  const rest = mine.filter((row) => !good.includes(row))
+  const more = [...rest.filter(({ games }) => games >= FEWEST_GAMES), ...rest.filter(({ games }) => games < FEWEST_GAMES)].slice(0, Math.max(0, FEWEST - good.length))
+  const bad = rest.filter((row) => row.lift <= BAD_FROM && !more.includes(row)).reverse().slice(0, MOST_BAD)
+  const ids = (rows) => rows.map(({ id }) => id)
+  return { good: ids(good), more: ids(more), bad: ids(bad) }
+}
+
+/** 某一次选择：比这一次的平均水平好多少，分颜色排出先后 */
 function sortStage(raw, augments, canAppear) {
   need(Array.isArray(raw), '海克斯数据')
   const rows = raw.filter(isRow)
@@ -96,11 +110,8 @@ function sortStage(raw, augments, canAppear) {
   need(games > 0, '海克斯数据')
   const usual = rows.reduce((sum, row) => sum + row.sampleCount * row.winRate, 0) / games
   const ranked = rows.filter((row) => augments[row.id] && canAppear(row.id))
-    .map((row) => ({ id: row.id, lift: (row.sampleCount * row.winRate + PADDING * usual) / (row.sampleCount + PADDING) - usual })).sort((a, b) => b.lift - a.lift)
-  return Object.fromEntries(KINDS.map((kind) => {
-    const mine = ranked.filter(({ id }) => augments[id].kind === kind)
-    return [kind, { good: mine.filter(({ lift }) => lift >= GOOD_FROM).slice(0, MOST_GOOD).map(({ id }) => id), bad: mine.filter(({ lift }) => lift <= BAD_FROM).reverse().slice(0, MOST_BAD).map(({ id }) => id) }]
-  }))
+    .map((row) => ({ id: row.id, games: row.sampleCount, lift: (row.sampleCount * row.winRate + PADDING * usual) / (row.sampleCount + PADDING) - usual })).sort((a, b) => b.lift - a.lift)
+  return Object.fromEntries(KINDS.map((kind) => [kind, sortKind(ranked.filter(({ id }) => augments[id].kind === kind))]))
 }
 
 /** 凑到一起更好的几对，每个海克斯只出现一次 */
@@ -114,6 +125,9 @@ function choosePairs(raw, augments) {
   }).slice(0, MOST_PAIRS)
 }
 
+/** 排法改了就加一，存在本机的旧小抄会重新排 */
+export const SHEET_RULE = 2
+
 /** 一个英雄的小抄，只记编号和先后 */
 export function makeSheet(raw, id, augments, items = {}) {
   need(raw?.champion?.id === id && isRecord(raw.augments?.stages), '英雄数据')
@@ -124,16 +138,17 @@ export function makeSheet(raw, id, augments, items = {}) {
 
 const cells = (sheet) => sheet.stages.flatMap((stage) => KINDS.map((kind) => stage[kind]))
 const once = (ids) => [...new Set(ids)]
-export const goodOnes = (sheet) => once(cells(sheet).flatMap(({ good }) => good))
+/** 列出来推荐的：优先和其次都算 */
+export const goodOnes = (sheet) => once(cells(sheet).flatMap(({ good, more = [] }) => [...good, ...more]))
 export const badOnes = (sheet) => once(cells(sheet).flatMap(({ bad }) => bad))
 
 /** 换成能显示的字。理由没写好的先放原来的说明；资料换版后查不到的略过 */
 export function readable(sheet, augments, { why = {}, direction = '' } = {}, items = {}) {
-  const known = (ids) => ids.filter((id) => augments[id])
+  // 旧版存下来的没有「其次」
+  const known = (ids = []) => ids.filter((id) => augments[id])
+  const words = (ids) => known(ids).map((id) => ({ name: augments[id].name, why: why[id] ?? augments[id].effect }))
   return {
     direction, builds: readableBuilds(sheet.builds, items), pairs: sheet.pairs.filter((pair) => known(pair).length === 2).map((pair) => pair.map((id) => augments[id].name)),
-    stages: sheet.stages.map((stage) => Object.fromEntries(KINDS.map((kind) => [kind, {
-      good: known(stage[kind].good).map((id) => ({ name: augments[id].name, why: why[id] ?? augments[id].effect })), bad: known(stage[kind].bad).map((id) => augments[id].name),
-    }]))),
+    stages: sheet.stages.map((stage) => Object.fromEntries(KINDS.map((kind) => [kind, { good: words(stage[kind].good), more: words(stage[kind].more), bad: known(stage[kind].bad).map((id) => augments[id].name) }]))),
   }
 }
