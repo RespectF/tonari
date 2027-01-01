@@ -183,3 +183,16 @@ test('下好了没换成，又出了更新的版本：改下新的；连不上�
   assert.deepEqual([updates.view().phase, updates.view().version, ran.length], ['ready', '0.15.0', 0])
   assert.deepEqual(files(folder), ['Linzhuo-0.15.0-windows-setup.exe'])
 })
+
+test('没看成你在不在：当你还在，下好的留着，下次再看', async () => {
+  let isBroken = true
+  const { updates, ran, logs } = makeUpdates()
+  await updates.check(0)
+  updates.isFree = async () => { if (isBroken) throw new Error('等太久了，没做完'); return true }
+  await updates.tick(1)
+  assert.deepEqual([ran.length, updates.view().phase, updates.view().trouble], [0, 'ready', null])
+  assert.match(logs.at(-1), /没看成/)
+  isBroken = false
+  await updates.tick(2)
+  assert.equal(ran.length, 1)
+})

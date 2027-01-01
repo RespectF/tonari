@@ -46,9 +46,14 @@ export class Updates extends EventEmitter {
     if (!this.isOn() || this.working) return
     if (this.state.phase === 'installing') return
     if (this.state.phase === 'ready' && this.view().willInstall) {
-      this.working = this.install({ isStillFree: this.isFree }).finally(() => { this.working = null })
+      this.working = this.install({ isStillFree: () => this.#isSurelyFree() }).finally(() => { this.working = null })
       await this.working
     } else if (now >= this.nextCheck) await (this.state.phase === 'ready' ? this.#lookAgain(now) : this.check(now))
+  }
+
+  /** 没看成就当你还在用，下次再看；下好的留着 */
+  async #isSurelyFree() {
+    try { return await this.isFree() } catch (error) { this.log(`没看成这会儿能不能更新：${error.message}`); return false }
   }
 
   /** 下好了还没换的时候又出了更新的：改下那一版。连不上就留着手上这个 */
