@@ -16,6 +16,16 @@ running_pid() { pgrep -xf "$PET_BIN" | head -1 || true; }
 # 不管是自己编译的还是下载的，只要有一只在桌面上就算
 any_pid() { pgrep -f '/Contents/MacOS/DeskPet$' | head -1 || true; }
 
+# 「应用程序」里装好的发布版；自己编译的带着 LinzhuoSource，不算
+installed_release() {
+  local app
+  [ -z "${DESKPET_HOME:-}" ] || return 0
+  for app in "/Applications/邻桌.app" "$HOME/Applications/邻桌.app"; do
+    [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist" 2>/dev/null)" = local.desk-pet ] || continue
+    plutil -extract LinzhuoSource raw "$app/Contents/Info.plist" >/dev/null 2>&1 || { echo "$app"; return 0; }
+  done
+}
+
 # 本机芯片对应的 Node 取过没有。没取过就不带共用核心，别的都一样
 chip() { [ "$(uname -m)" = arm64 ] && echo arm64 || echo x64; }
 has_node() { [ -x "$(node_folder "$(chip)")/node" ]; }
@@ -102,7 +112,10 @@ start() {
   echo "桌宠出来了"
 }
 
-# 下载版：App 由用户放在「应用程序」里，按程序标识去找
+# 打开发布版：知道在哪就按位置，不知道就按程序标识去找
+open_release() { if [ -n "$release" ]; then open -g "$release"; else open -g -b local.desk-pet; fi; }
+
+# 下载版：App 由用户放在「应用程序」里
 packaged() {
   local pid
   pid="$(any_pid)"
@@ -110,24 +123,33 @@ packaged() {
     start)
       rm -f "$quit_flag"
       if [ -n "$pid" ]; then echo "桌宠已经在桌面上了"; return 0; fi
-      open -g -b local.desk-pet 2>/dev/null || { echo "没找到「邻桌」，把它放进「应用程序」再试" >&2; return 1; }
+      open_release 2>/dev/null || { echo "没找到「邻桌」，把它放进「应用程序」再试" >&2; return 1; }
       echo "桌宠出来了" ;;
     stop) mkdir -p "$PET_HOME"; touch "$quit_flag"; [ -z "$pid" ] || kill -TERM "$pid"; echo "桌宠回窝了" ;;
     status) [ -n "$pid" ] && echo "在桌面上（进程 ${pid}）" || echo "没在运行"; echo "数据目录：$PET_HOME" ;;
     rebuild) echo "下载版不用编译，更新时到 https://github.com/RespectF/tonari/releases 下载新的" ;;
     autostart)
       [ "$(uname)" = Darwin ] && [ -z "${DESKPET_CHILD:-}" ] && [ ! -e "$quit_flag" ] && [ -z "$pid" ] || return 0
-      open -g -b local.desk-pet >/dev/null 2>&1 || true ;;
+      open_release >/dev/null 2>&1 || true ;;
     *) echo "用法：pet.sh start | stop | status" >&2; return 2 ;;
   esac
 }
 
+release="$(installed_release)"
 if ! has_source; then packaged "${1:-start}"; exit; fi
+# 装了发布版就用它，不然会和源码版抢同一份数据；要跑源码版用 rebuild
+if [ -n "$release" ] && [ "${1:-start}" != rebuild ]; then
+  packaged "${1:-start}"
+  [ "${1:-start}" = autostart ] || echo "使用已安装的发布版：${release}。运行源码版用 pet.sh rebuild"
+  exit
+fi
 
 case "${1:-start}" in
   start) start ;;
   stop) mkdir -p "$PET_HOME"; touch "$quit_flag"; stop; echo "桌宠回窝了" ;;
-  rebuild) rm -f "$stamp"; start ;;
+  rebuild)
+    if [ -n "$(any_pid)" ] && [ -z "$(running_pid)" ]; then echo "发布版正在运行，先退出再运行源码版" >&2; exit 1; fi
+    rm -f "$stamp"; start ;;
   status)
     pid="$(running_pid)"
     [ -n "$pid" ] && echo "在桌面上（进程 ${pid}）" || echo "没在运行"

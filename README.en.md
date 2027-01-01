@@ -247,7 +247,7 @@ npm --prefix windows ci && npm --prefix windows test
 ./scripts/test-report.sh
 ```
 
-After changing code, run `./scripts/pet.sh start` to rebuild and launch. The Windows installer is built by [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml), which also installs it and runs the end-to-end tests.
+After changing code, run `./scripts/pet.sh start` to rebuild and launch. If the released app is installed, quit it and run `./scripts/pet.sh rebuild` instead. The Windows installer is built by [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml), which also installs it and runs the end-to-end tests.
 
 **Translations**: the source language is Simplified Chinese, marked with `L("…")` (macOS) or `t('…')` (Windows). Translations are in `app/Assets/Languages/`. The tests check for missing and unused entries and mismatched placeholders.
 

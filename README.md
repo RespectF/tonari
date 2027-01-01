@@ -247,7 +247,7 @@ npm --prefix windows ci && npm --prefix windows test
 ./scripts/test-report.sh
 ```
 
-修改代码后运行 `./scripts/pet.sh start` 重新构建并启动。Windows 安装包由 [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) 构建，并完成安装后的端到端测试。
+修改代码后运行 `./scripts/pet.sh start` 重新构建并启动；已安装发布版时，先退出发布版，再运行 `./scripts/pet.sh rebuild`。Windows 安装包由 [GitHub Actions](https://github.com/RespectF/tonari/actions/workflows/windows.yml) 构建，并完成安装后的端到端测试。
 
 **翻译**：源语言为简体中文，代码中使用 `L("…")`（macOS）或 `t('…')`（Windows）标记，译文位于 `app/Assets/Languages/`。测试会检查缺失、多余的条目和占位符。
 
