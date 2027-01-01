@@ -73,7 +73,6 @@ Shows recommended item builds and augment priorities for your champion in the Le
 
 | Feature | macOS | Windows |
 | --- | --- | --- |
-| Automatic updates | — | ✓ |
 | ARAM: Mayhem cheat sheet | — | ✓ |
 | System calendar | ✓ | Through MCP |
 | Notes and to-dos | Notes, Reminders | Text files in `Documents\Linzhuo Notes` |
@@ -93,7 +92,7 @@ Requires macOS 15 or later. The Intel build has not been tested on real hardware
 2. Unzip it, move Linzhuo to Applications and open it.
 3. The app is not notarized by Apple. On first launch, click Open Anyway under System Settings → Privacy & Security.
 
-To update, quit the app and replace it with the new version.
+Version 0.14.0 and later update automatically, which can be turned off under Settings → Everyday → Updates. The app must be in a folder the current user can write to, such as Applications. Earlier versions need one manual update: quit the app and replace it with the new version. Self-built versions do not update automatically.
 
 ### Windows
 
@@ -177,7 +176,7 @@ Chat, the diary, memory extraction, follow-ups, background tasks, automated sche
 | MCP call arguments | The MCP service | Results are sent to the current model |
 | City name and location | [Open-Meteo](https://open-meteo.com) | Sent when the weather is requested |
 | Champion data requests (Windows) | ARAMKit | On demand, when the cheat sheet is enabled |
-| Update checks (Windows) | GitHub | Every 6 hours, without user data; installers are verified with SHA-256 |
+| Update checks | GitHub | Every 6 hours, without user data; packages are verified with SHA-256, and on macOS the code signature is checked as well |
 
 ### Local storage
 

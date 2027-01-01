@@ -40,10 +40,15 @@ cp "$root/LICENSE" "$root/ARTWORK-LICENSE.md" "$app/Contents/Resources/"
 find "$app" -name .DS_Store -delete
 xattr -cr "$app"
 
-# 固定签名能让用户更新后不用重新授权；没有就用临时签名。两种都不是苹果认证，首次打开要手动放行
+# 自动更新只认发布证书；用别的签名打的包，用户更新不了。不是苹果认证，首次打开要手动放行
 identity="$(signing_identity || true)"
 codesign --force --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"
+certificate="$(sed -n 's/.*certificate = "\([0-9a-f]\{40\}\)".*/\1/p' "$root/app/Sources/PetCore/AppSwap.swift")"
+if [ -z "${ALLOW_OTHER_SIGNATURE:-}" ] && ! codesign --verify -R="identifier \"local.desk-pet\" and certificate leaf = H\"$certificate\"" "$app"; then
+  echo "签名不是发布证书，已安装的版本无法更新到这个包。自用可加 ALLOW_OTHER_SIGNATURE=1" >&2
+  exit 1
+fi
 
 mkdir -p "$out"
 package="$out/Linzhuo-$APP_VERSION-$suffix.zip"

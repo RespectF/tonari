@@ -60,6 +60,8 @@ final class PetController {
     private(set) var isSulky = false
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     @ObservationIgnored var onOpenGuide: (() -> Void)?
+    /// 在设置里点了「现在更新」
+    @ObservationIgnored var onInstallUpdate: (() -> Void)?
     @ObservationIgnored private var engine: any ChatBackend
     @ObservationIgnored private var lines = PetLines()
     @ObservationIgnored let tools: ToolHost
@@ -91,6 +93,11 @@ final class PetController {
     @ObservationIgnored private var speechUntil = Date.distantFuture
     @ObservationIgnored private var isSpeechHeld = false
     @ObservationIgnored private var idleSeconds: Double = 0
+    /// 这么多秒没碰电脑，才算走开了
+    private static let awaySeconds = 120.0
+    /// 她说的话会一直留到你回来；走开这么久了就不等你看了
+    private static let longAwaySeconds = 1800.0
+    @ObservationIgnored let updater: Updater
     /// 时间和空闲时长从哪来；自检时换成假的，好演一遍零点
     @ObservationIgnored var clock: () -> Date = { Date() }
     @ObservationIgnored var idleTime: () -> Double = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
@@ -107,6 +114,7 @@ final class PetController {
         care = CareKeeper(paths: paths)
         errands = Errands(paths: paths, memory: memory, care: care)
         engine = ChatBackends.make(BrainConfig(), paths: paths, tools: nil)
+        updater = Updater.make(paths: paths)
         let switches = Switches()
         abilities = Abilities(outside: OutsideTools(paths: paths, vault: vault, open: openLink, log: Log.note), shelf: SkillShelf(paths: paths, home: home, log: Log.note)) { switches.canAct() }
         switches.canAct = { [weak self] in self?.config.tools == true }
@@ -157,6 +165,7 @@ final class PetController {
         timer?.invalidate()
         engine.shutdown()
         tasks.stop()
+        updater.stop()
         abilities.outside.quit()
         diary.stop()
         memory.stop()
@@ -352,6 +361,17 @@ final class PetController {
         diary.reloadEntries()
         diary.markRead()
         bubble = .diary
+    }
+
+    /// 你走开了、她手上也没事：这时关掉重开，你不会察觉
+    var canLeave: Bool {
+        let isBusy = isReplying || ask != nil || tasks.isBusy || tasks.needsYou || diary.isWriting || memory.isTidying || care.isAsking
+        // 打了一半的字、放进来还没发的图，重开就没了
+        let hasDraft = !typed.isEmpty || desk.peek != nil || desk.isBusy
+        let away = idleTime()
+        var isSpeaking = false
+        if case .speech = bubble { isSpeaking = true }
+        return away >= (isSpeaking ? Self.longAwaySeconds : Self.awaySeconds) && (isSpeaking || bubble == .hidden) && !isDragged && !isBusy && !hasDraft
     }
 
     /// 你在电脑前、没开着别的气泡，也没让她安静：这时候她才主动开口。

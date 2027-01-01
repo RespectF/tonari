@@ -7,6 +7,8 @@ import SwiftUI
 final class GuideWindow: NSObject, NSWindowDelegate {
     private let controller: PetController
     private var window: NSWindow?
+    /// 最小化了也算开着
+    var isOpen: Bool { window.map { $0.isVisible || $0.isMiniaturized } == true }
     private var model: GuideModel?
 
     init(controller: PetController) { self.controller = controller }

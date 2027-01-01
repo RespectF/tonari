@@ -34,6 +34,8 @@ public struct PetConfig: Codable, Equatable, Sendable {
     public var outfit = "auto"
     /// 没事时躲到屏幕右边缘，只探出脑袋。
     public var autoHide = true
+    /// 有新版就下好，趁你不用电脑时换上
+    public var autoUpdate = true
     /// 她在屏幕上有多高（点）
     public var height = 240
 
@@ -70,6 +72,7 @@ public struct PetConfig: Codable, Equatable, Sendable {
         care = try box.decodeIfPresent(Bool.self, forKey: .care) ?? base.care
         outfit = try box.decodeIfPresent(String.self, forKey: .outfit) ?? base.outfit
         autoHide = try box.decodeIfPresent(Bool.self, forKey: .autoHide) ?? base.autoHide
+        autoUpdate = try box.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? base.autoUpdate
         let saved = try box.decodeIfPresent(Int.self, forKey: .height) ?? base.height
         let wanted = box.contains(.character) ? saved : Self.legacyHeights[saved] ?? saved
         height = min(max(wanted, Self.heights.lowerBound), Self.heights.upperBound)

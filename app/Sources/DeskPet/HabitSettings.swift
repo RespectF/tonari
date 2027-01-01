@@ -68,6 +68,7 @@ struct HabitSettings: View {
                 }
                 toggle(L("没事时躲到屏幕边上"), "", \.autoHide)
             }
+            UpdateSettings(updater: model.controller.updater, isOn: Binding(get: { config.autoUpdate }, set: { isOn in model.change { $0.autoUpdate = isOn } })) { model.controller.onInstallUpdate?() }
             SettingsGroup(title: "") {
                 SettingsRow(title: L("新人引导")) { Button(L("再看一遍")) { model.controller.onOpenGuide?() }.buttonStyle(SoftButtonStyle(size: 12)) }
             }

@@ -956,5 +956,9 @@
   "本月输入命中缓存 {count}": "{count} of this month’s input was cached",
   "{count} 次请求没拿到用量": "no usage reported for {count} requests",
   "以服务商账单为准": "Your bill may differ",
-  "今天": "Today"
+  "今天": "Today",
+  "自行构建的版本不支持自动更新": "Self-built versions don’t update automatically",
+  "移到「应用程序」后才能自动更新": "Move Linzhuo to Applications to get automatic updates",
+  "没有替换应用的权限，请手动下载新版本": "No permission to replace the app. Download the new version manually",
+  "打开发布页": "Open releases page"
 }

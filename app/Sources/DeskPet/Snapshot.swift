@@ -21,6 +21,7 @@ enum Snapshot {
                 try saveOutfits(to: directory.appending(path: "outfits.png"))
                 try saveFestivals(to: directory.appending(path: "festivals.png"))
             }
+            if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "updates" { return try save(updateSheet(), to: directory.appending(path: "updates.png")) }
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "usage" { return try save(usageSheet(), to: directory.appending(path: "usage.png")) }
             try save(taskSheet(), to: directory.appending(path: "tasks.png"))
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "tasks" { return }
@@ -34,6 +35,7 @@ enum Snapshot {
             try save(settingsSheet(), to: directory.appending(path: "settings.png"))
             try save(guideSheet(), to: directory.appending(path: "guide.png"))
             try save(usageSheet(), to: directory.appending(path: "usage.png"))
+            try save(updateSheet(), to: directory.appending(path: "updates.png"))
         } catch {
             FileHandle.standardError.write(Data("截图失败：\(error)\n".utf8))
             exit(1)
@@ -192,6 +194,32 @@ enum Snapshot {
             view.appearance = NSAppearance(named: .aqua)
             return view
         }, columns: 2)
+    }
+
+    /// 「更新」那一组的各种样子
+    private static func updateSheet() -> NSView {
+        _ = makeController()
+        let next = AppRelease(version: "0.14.0", url: AppRelease.page, size: 1, hash: "")
+        let make = { (obstacle: AppSwap.Obstacle?, isOn: Bool, set: (Updater) -> Void) -> NSView in
+            let swap = AppSwap(app: paths.root, identifier: "")
+            let updater = Updater(version: "0.13.1", obstacle: obstacle, shelf: UpdateShelf(folder: paths.updates), work: UpdateSource(swap: swap))
+            updater.isOn = { isOn }
+            set(updater)
+            let view = NSHostingView(rootView: UpdateSettings(updater: updater, isOn: .constant(isOn)) {}.frame(width: 420).padding(20).background(Theme.paper))
+            view.appearance = NSAppearance(named: .aqua)
+            return view
+        }
+        return grid([
+            make(nil, true) { _ in },
+            make(nil, true) { $0.preview(.idle, isLatest: true) },
+            make(nil, true) { $0.preview(.loading, release: next, percent: 42) },
+            make(nil, true) { $0.preview(.ready, release: next) },
+            make(nil, false) { $0.preview(.ready, release: next, trouble: L("上次没更新成，点「现在更新」再试")) },
+            make(nil, true) { $0.preview(.installing, release: next) },
+            make(.ownBuild, true) { _ in },
+            make(.translocated, true) { _ in },
+            make(.noAccess, true) { _ in },
+        ], columns: 2)
     }
 
     /// 还没用过、只用一个模型、用过两个

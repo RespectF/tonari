@@ -42,6 +42,8 @@ public struct PetPaths: Sendable {
     public var chatPlugins: URL { root.appending(path: "chat-plugins") }
     /// 交代给她的事，一件一个文件，由共用核心来写
     public var tasks: URL { root.appending(path: "tasks") }
+    /// 下好的新版，和更新的记录
+    public var updates: URL { root.appending(path: "updates") }
     /// 共用核心从这个空文件夹启动
     public var coreHome: URL { root.appending(path: "core-home") }
     /// 用户主动退出的标记：有它在，新会话不会把桌宠自动拉起来。

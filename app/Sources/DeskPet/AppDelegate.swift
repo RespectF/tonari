@@ -35,10 +35,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.start()
             windows.show()
             if !controller.config.guided { guide?.show() }
+            startUpdates(controller)
         } catch {
             NSAlert(error: error).runModal()
             NSApp.terminate(nil)
         }
+    }
+
+    private func startUpdates(_ controller: PetController) {
+        let updater = controller.updater
+        updater.isOn = { [weak controller] in controller?.config.autoUpdate == true }
+        updater.isFree = { [weak self, weak controller] in
+            controller?.canLeave == true && self?.settings?.isOpen != true && self?.guide?.isOpen != true && !Updater.isScreenInUse
+        }
+        updater.quit = { NSApp.terminate(nil) }
+        // 按钮就在设置窗里：没保存的先问一声，点了取消就不更新
+        controller.onInstallUpdate = { [weak self, weak controller] in
+            Task {
+                guard self?.settings?.close() != false else { return }
+                await updater.install()
+                if let trouble = updater.trouble { controller?.say(trouble) }
+            }
+        }
+        #if DEBUG
+        // 自检时不等人走开
+        if ProcessInfo.processInfo.environment["LINZHUO_UPDATE_FEED"] != nil { updater.isFree = { true } }
+        #endif
+        if updater.start() { controller.say(L("更新到 {version} 了", ["version": updater.current])) }
     }
 
     /// 设置和引导改的是同一份东西，一次只开一个
