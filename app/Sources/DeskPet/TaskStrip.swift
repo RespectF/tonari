@@ -32,7 +32,7 @@ private struct TaskRow: View {
         case .queued: L("排着队")
         case .away: task.activity ?? ""
         case .running: task.activity ?? (task.steps == 0 ? L("刚开始办…") : L("正在想下一步…"))
-        case .waiting: L("等你点头")
+        case .waiting: task.activity ?? L("等你点头")
         case .failed: L("没办成：{reason}", ["reason": task.problem ?? ""])
         }
     }
@@ -54,7 +54,7 @@ private struct TaskRow: View {
             .help(isFailed ? status : task.title)
             Spacer(minLength: 0)
             if isFailed { Button(L("再试一次")) { controller.tasks.retry(task) }.buttonStyle(SoftButtonStyle(size: 11)) }
-            IconButton(symbol: "xmark", label: isFailed ? L("知道了") : L("不办了"), side: 22) { if isFailed { controller.tasks.dismiss(task) } else { controller.tasks.cancel(task) } }
+            IconButton(symbol: "xmark", label: isFailed ? L("知道了") : task.ask?.question.look.no ?? L("不办了"), side: 22) { if isFailed { controller.tasks.dismiss(task) } else { controller.tasks.cancel(task) } }
         }
         .padding(.leading, 10)
         .padding(.trailing, 5)

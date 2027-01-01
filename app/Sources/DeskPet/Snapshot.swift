@@ -23,9 +23,11 @@ enum Snapshot {
             }
             try save(taskSheet(), to: directory.appending(path: "tasks.png"))
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "tasks" { return }
+            try save(scheduleSheet(), to: directory.appending(path: "schedule.png"))
+            if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "schedule" { return }
             try save(abilitySheet(), to: directory.appending(path: "abilities.png"))
             try save(abilityChatSheet(), to: directory.appending(path: "abilities-chat.png"))
-            // 只看「交代的事」「本事」时设成 tasks、abilities，几秒就画完
+            // 只看「交代的事」「定时」「本事」时设成 tasks、schedule、abilities，几秒就画完
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "abilities" { return }
             try save(bubbleSheet(), to: directory.appending(path: "bubbles.png"))
             try save(settingsSheet(), to: directory.appending(path: "settings.png"))

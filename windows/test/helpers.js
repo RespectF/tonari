@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { PetController } from '../src/main/controller.js'
 import { makePaths, prepare, writeJSON } from '../src/main/files.js'
 import { Notebook } from '../src/main/notebook.js'
+import { HeroScout } from '../src/main/scout.js'
 
 export const assets = fileURLToPath(new URL('../../app/Assets/Characters/', import.meta.url))
 export const brain = { kind: 'api', model: 'fake', path: '', baseURL: 'http://127.0.0.1:1/v1' }
@@ -38,14 +39,24 @@ export function fakeAPI({ refuse = [] } = {}) {
   return { fetch, calls }
 }
 
+const apis = []
+/** 没人回答的问题也收个尾，不然测试要等到它自己超时 */
+export async function finishAll() {
+  await pause(20)
+  for (const { calls } of apis.splice(0)) for (const call of calls) try { call.finish?.() } catch { /* 已经答完了 */ }
+}
+
 /** `config` 给 null 就是第一次打开，还没有设置文件 */
 export function makePet(config = {}, { paths = temporary(), refuse, ...parts } = {}) {
   const logs = []
   const done = []
   const api = fakeAPI({ refuse })
+  apis.push(api)
   if (config) writeJSON(paths.config, { changes: { claude: { brain } }, ...config })
   const documents = path.join(paths.root, '文档')
   const pet = new PetController({
+    // 测试不去碰这台电脑上真的 LOL
+    scout: new HeroScout({ client: { look: async () => null, reset() {} }, game: async () => null }),
     paths, assets, vault, fetch: api.fetch, idleSeconds: () => 0, log: (text) => logs.push(text), hands: { run: async (call) => { done.push(call); return '办好了' } }, notebook: new Notebook(() => documents),
     read: async ({ name }) => ({ label: name, scope: null, jpeg: null, text: `${name}的内容`, note: '共 5 字', warning: null }),
     capture: async (scope) => ({ label: '「记事本」窗口', scope, jpeg: 'QUJD', text: null, note: null, warning: null }), ...parts,

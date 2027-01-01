@@ -17,8 +17,14 @@ app="$(find "$work" -maxdepth 1 -name '*.app' | head -1)"
 node="$app/Contents/Helpers/node"
 check "整个 App 的签名有效" "$(codesign --verify --deep --strict "$app" 2>&1)" ""
 check "Node 还是官方签名" "$(codesign -dvv "$node" 2>&1 | grep -c 'Node.js Foundation (HX7739G8FX)')" 1
+check "写了为什么要看日历" "$([ -n "$(plutil -extract NSCalendarsFullAccessUsageDescription raw "$app/Contents/Info.plist" 2>/dev/null)" ] && grep -l NSCalendarsFullAccessUsageDescription "$app"/Contents/Resources/*.lproj/InfoPlist.strings | wc -l | tr -d " ")" 4
 check "两个程序是同一种芯片" "$(lipo -archs "$node")" "$(lipo -archs "$app/Contents/MacOS/DeskPet")"
 check "带着 Node 的许可证" "$([ -s "$app/Contents/Resources/Core/NODE-LICENSE" ] && echo 有)" 有
+
+if ! "$node" -v >/dev/null 2>&1; then
+  echo "这台电脑跑不了 $(lipo -archs "$node") 的程序，只查了上面几项，打开以后的没有试"
+  [ "$failures" = 0 ]; exit
+fi
 
 # 同一个标识只能开一份，正在桌面上的那只不能动，所以给试用的换个标识
 plutil -replace CFBundleIdentifier -string local.desk-pet.core-test "$app/Contents/Info.plist"
@@ -53,6 +59,18 @@ check "她被强行结束，核心也跟着退出" "$(until_none core_pid)" ""
 open_pet
 until_some core_pid >/dev/null
 check "交代的事有地方记，别人读不了" "$(stat -f %Lp "$DESKPET_HOME/tasks" 2>/dev/null)" 700
+{ kill -TERM "$pet"; wait "$pet"; } 2>/dev/null
+
+# 放一件一分钟前到点的提醒：打开后补上，说在聊天里
+/usr/bin/python3 -I - "$DESKPET_HOME/tasks/schedules.json" <<'PY'
+import datetime, json, sys, time
+due = datetime.datetime.now() - datetime.timedelta(minutes=1)
+item = dict(id="s1", kind="remind", title="试一下", brief="到点了试一下", when=dict(repeat="once", day=due.strftime("%Y-%m-%d"), time=due.strftime("%H:%M")), isTainted=False, isOn=True, since=(time.time() - 600) * 1000, history=[])
+json.dump(dict(items=[item]), open(sys.argv[1], "w"))
+PY
+open_pet
+said() { grep -rl "到点了试一下" "$DESKPET_HOME" --include='*.json' | grep -v schedules.json; }
+check "定时到点，她说在聊天里" "$([ -n "$(until_some said)" ] && echo 说了)" 说了
 { kill -TERM "$pet"; wait "$pet"; } 2>/dev/null
 check "正常退出，不留下核心" "$(core_pid)" ""
 

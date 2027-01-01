@@ -13,6 +13,8 @@ export const chatTools = [
 export const isChatTool = (name) => chatTools.some((tool) => tool.name === name)
 
 /** 在后台能用的自带工具。打开应用、网页、调音量这些，人不在跟前时做了没意义，还会打扰，不给 */
-const OWN = ['find_files', 'read_file', 'read_skill', 'list_timers', 'list_shortcuts', 'add_note', 'add_todo', 'set_timer', 'remember', 'follow_up', 'run_shortcut']
+const OWN = ['read_calendar', 'get_weather', 'work_log', 'find_files', 'read_file', 'read_skill', 'list_timers', 'list_shortcuts', 'add_note', 'add_todo', 'set_timer', 'remember', 'follow_up', 'run_shortcut']
 /** 外接的（名字里带 `__`）都能用，该问的照样会问 */
 export const isOffered = (name) => OWN.includes(name) || name.includes('__')
+/** 定时的事只能用定的时候列好的那几样 */
+export const isUsable = (name, { uses }) => isOffered(name) && (uses === null || uses.includes(name))

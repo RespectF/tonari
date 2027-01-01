@@ -30,22 +30,23 @@ export function askCard({ ask, person, task = null }) {
     hold(3000)
     send('task:answer', { id: task.id, call: ask.id, isAllowed, isAlways })
   }
-  buttons.push(...[el('button', { class: `soft${ask.canAlways ? ' first' : ''}`, onclick: answer(false) }, t('不用')), ask.canAlways && el('button', { class: 'soft', title: t('这个工具以后不再问，在「设置 → 本事」里能改回来'), onclick: answer(true, true) }, t('以后都行')), el('button', { class: 'primary', onclick: answer(true) }, t('好，去吧'))].filter(Boolean))
+  buttons.push(...[el('button', { class: `soft${ask.canAlways ? ' first' : ''}`, onclick: answer(false) }, ask.no ?? t('不用')), ask.canAlways && el('button', { class: 'soft', title: t('这个工具以后不再问，在「设置 → 本事」里能改回来'), onclick: answer(true, true) }, t('以后都行')), el('button', { class: 'primary', onclick: answer(true) }, ask.yes ?? t('好，去吧'))].filter(Boolean))
   if (task) hold(SETTLE_MS)
-  const detail = el('div', { class: 'detail', tabIndex: 0 }, ask.detail)
+  // 有几行的排成表，看得更清楚；写的和 `detail` 是同一份
+  const detail = ask.rows ? el('dl', { class: 'detail', tabIndex: 0 }, ...ask.rows.flatMap(({ name, text, more }) => [el('dt', {}, name), el('dd', {}, text, more && el('small', {}, more))])) : el('div', { class: 'detail', tabIndex: 0 }, ask.detail)
   const more = el('small', { class: 'warning', hidden: true }, t('共 {count} 字，往下滚动看完整内容', { count: [...ask.detail].length }))
   // 一屏放不下才提醒，要等画出来才量得到
   requestAnimationFrame(() => { more.hidden = detail.scrollHeight <= detail.clientHeight + 1 })
   const title = t('{name}想{action}', { name: person.name, action: ask.title })
   return el('div', { class: 'ask', role: 'alertdialog', 'aria-label': title },
-    task && el('span', { class: 'of' }, t('在后台办「{title}」', { title: task.title })), el('b', {}, icon('hand'), title), ask.to && el('span', { class: 'to' }, ask.to), detail, more,
+    task && el('span', { class: 'of' }, ask.from ?? t('在后台办「{title}」', { title: task.title })), el('b', {}, icon(ask.icon === 'clock' ? 'clock' : 'hand'), title), ask.to && el('span', { class: 'to' }, ask.to), detail, more,
     ask.isAgain && el('small', { class: 'warning' }, t('上次正好断在这一步，可能已经做过了。先去看一眼，没做过再让她做')),
     el('div', { class: 'answers' }, ...buttons))
 }
 
 const TASKS_SHOWN = 3
 const taskStatus = ({ state, steps, activity, text }) => ({
-  queued: () => t('排着队'), away: () => activity, running: () => activity ?? (steps ? t('正在想下一步…') : t('刚开始办…')), waiting: () => t('等你点头'), failed: () => t('没办成：{reason}', { reason: text ?? '' }),
+  queued: () => t('排着队'), away: () => activity, running: () => activity ?? (steps ? t('正在想下一步…') : t('刚开始办…')), waiting: () => activity ?? t('等你点头'), failed: () => t('没办成：{reason}', { reason: text ?? '' }),
 })[state]()
 
 const taskMark = { queued: 'clock', away: 'clock', waiting: 'hand', failed: 'alert' }
@@ -53,7 +54,7 @@ const taskMark = { queued: 'clock', away: 'clock', waiting: 'hand', failed: 'ale
 function taskRow(task) {
   const isFailed = task.state === 'failed'
   return el('div', { class: `task ${task.state}` }, task.state === 'running' ? el('span', { class: 'spin' }) : icon(taskMark[task.state]), el('span', { class: 'label', title: task.title }, el('b', {}, task.title), el('small', { title: isFailed ? taskStatus(task) : '' }, taskStatus(task))),
-    isFailed && el('button', { class: 'soft', onclick: () => send('task:retry', task.id) }, t('再试一次')), iconButton('close', isFailed ? t('知道了') : t('不办了'), () => send(isFailed ? 'task:dismiss' : 'task:stop', task.id)))
+    isFailed && el('button', { class: 'soft', onclick: () => send('task:retry', task.id) }, t('再试一次')), iconButton('close', isFailed ? t('知道了') : task.ask?.no ?? t('不办了'), () => send(isFailed ? 'task:dismiss' : 'task:stop', task.id)))
 }
 
 /** 在后台办着什么、办到哪了。只是进度变了就改那行字，免得正点着的按钮没了 */

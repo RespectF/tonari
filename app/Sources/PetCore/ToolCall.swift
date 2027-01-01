@@ -18,8 +18,37 @@ public struct ToolQuestion: Equatable, Sendable {
     public let canAlways: Bool
     /// 卡片上写不下、但动手前也得对得上的：哪家服务、工具说明是哪一版
     public let mark: String?
+    public let look: Look
 
-    public init(title: String, detail: String, to: String? = nil, canAlways: Bool = false, mark: String? = nil) {
+    /// 只管好看的，和 `detail` 说的是同一件事
+    public struct Look: Equatable, Sendable {
+        /// 排成表的一行
+        public struct Row: Equatable, Sendable {
+            public let name: String
+            public let text: String
+            public let more: String
+
+            public init(name: String, text: String, more: String = "") { (self.name, self.text, self.more) = (name, text, more) }
+        }
+
+        public var rows: [Row] = []
+        /// 卡片最上面那行小字，空着就是「在后台办「……」」
+        public var from: String?
+        /// 和时间有关的画个钟
+        public var isClock = false
+        public var yes: String?
+        public var no: String?
+
+        public init() {}
+
+        init(_ value: JSONValue) {
+            rows = (value["rows"]?.list ?? []).map { Row(name: $0["name"]?.text ?? "", text: $0["text"]?.text ?? "", more: $0["more"]?.text ?? "") }
+            (from, isClock, yes, no) = (value["from"]?.text, value["icon"]?.text == "clock", value["yes"]?.text, value["no"]?.text)
+        }
+    }
+
+    public init(title: String, detail: String, to: String? = nil, canAlways: Bool = false, mark: String? = nil, look: Look = Look()) {
+        self.look = look
         self.title = title
         self.detail = detail
         self.to = to
@@ -29,8 +58,10 @@ public struct ToolQuestion: Equatable, Sendable {
 
     /// 卡片一屏放得下七行，一行二十来个汉字，字母窄、算半个。字不多、行很多的，后面的也会被挡住
     private var isLong: Bool {
-        let lines = detail.split(separator: "\n", omittingEmptySubsequences: false).map { line in max(1, (line.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } + 45) / 46) }
-        return detail.count > Self.longDetail || lines.reduce(0, +) > 7
+        func lines(_ text: String, width: Int) -> Int { text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.unicodeScalars.reduce(0) { $0 + ($1.isASCII ? 1 : 2) } + width - 1) / width) } }
+        // 排成表的，框高一些，左边那列占掉一截
+        guard look.rows.isEmpty else { return look.rows.reduce(0) { $0 + lines($1.text, width: 38) + ($1.more.isEmpty ? 0 : lines($1.more, width: 42)) } > 11 }
+        return detail.count > Self.longDetail || lines(detail, width: 46) > 7
     }
 
     /// 一眼看不完时要告诉用户还有多少
@@ -50,6 +81,8 @@ public enum ToolCall: Equatable, Sendable {
     case dropFollowUp(id: Int)
     case setVolume(percent: Int)
     case listShortcuts
+    /// `day` 是 nil 就从今天看起
+    case readCalendar(day: Date?, days: Int)
     // 以下会先弹卡片问用户
     case openWebsite(URL)
     case openFile(path: String)
@@ -67,7 +100,7 @@ public enum ToolCall: Equatable, Sendable {
     /// 需要用户点头的操作返回要问的话；其余返回 nil。
     public var question: ToolQuestion? {
         switch self {
-        case .openApp, .findFiles, .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp, .setVolume, .listShortcuts: nil
+        case .openApp, .findFiles, .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp, .setVolume, .listShortcuts, .readCalendar: nil
         case let .openWebsite(url): ToolQuestion(title: L("打开网页 {host}", ["host": url.host() ?? ""]), detail: url.absoluteString)
         case let .openFile(path): ToolQuestion(title: L("打开文件 {name}", ["name": (path as NSString).lastPathComponent]), detail: (path as NSString).abbreviatingWithTildeInPath)
         case let .readFile(path): ToolQuestion(title: L("看文件 {name}", ["name": (path as NSString).lastPathComponent]), detail: (path as NSString).abbreviatingWithTildeInPath)
@@ -77,10 +110,10 @@ public enum ToolCall: Equatable, Sendable {
         }
     }
 
-    /// 带回来的内容是别人写的，文件名也算
+    /// 带回来的内容是别人写的，文件名、别人发来的日程邀请也算
     public var bringsOutside: Bool {
         switch self {
-        case .findFiles, .readFile: true
+        case .findFiles, .readFile, .readCalendar: true
         default: false
         }
     }
@@ -93,6 +126,7 @@ public enum ToolCall: Equatable, Sendable {
         case .remember, .forget, .followUp, .dropFollowUp: L("正在翻小本子…")
         case .setVolume: L("正在调音量…")
         case .listShortcuts: L("正在看快捷指令…")
+        case .readCalendar: L("正在看日程…")
         case .openWebsite: L("正在打开网页…")
         case .openFile: L("正在打开文件…")
         case .readFile: L("正在看文件…")
@@ -126,6 +160,9 @@ extension ToolCall {
         case "cancel_timer": self = .cancelTimer(id: Int(try input.number("id", in: 1...1_000_000)))
         case "set_volume": self = .setVolume(percent: Int(try input.number("percent", in: 0...100)))
         case "list_shortcuts": self = .listShortcuts
+        case "read_calendar":
+            let day = try arguments["day"] == nil ? nil : Self.day(input.text("day", limit: 10))
+            self = .readCalendar(day: day, days: arguments["days"] == nil ? 1 : Int(try input.number("days", in: 1...Double(Agenda.maxDays))))
         case "open_website": self = .openWebsite(try Self.webAddress(input.text("url", limit: Self.maxAddressLength)))
         case "open_file": self = .openFile(path: try input.text("path"))
         case "read_file": self = .readFile(path: try Self.fullPath(input.text("path")))
@@ -136,6 +173,12 @@ extension ToolCall {
         case "run_shortcut": self = .runShortcut(name: try input.text("name"))
         default: throw ToolError("没有「\(name)」这个工具")
         }
+    }
+
+    private static func day(_ text: String) throws -> Date {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let date = Calendar.civil.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])), ScheduleWhen.key(of: date) == String(format: "%04d-%02d-%02d", parts[0], parts[1], parts[2]) else { throw ToolError("day 要写成 2027-01-08 这样") }
+        return date
     }
 
     /// 卡片上要看得出是哪个文件，所以只收完整路径；是替身的，换成它真正指向的那个

@@ -1,27 +1,14 @@
 import { EventEmitter } from 'node:events'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, screen } from 'electron'
 import { reachedEdge } from '../core/dock.js'
 import { placeBubble } from '../core/placement.js'
 import { STILL, isShaken, moveMeter } from '../core/temper.js'
+import { floating, secure } from './floating.js'
+import { NoteWindow } from './note-window.js'
 
 const [HEADROOM, DOCKED_HEIGHT, MARGIN, DRAG_THRESHOLD, FESTIVAL_SIDE] = [0.12, 0.56, 20, 4, 560]
 const CHAT = { width: 372, height: 500 }
-const preload = path.join(path.dirname(fileURLToPath(import.meta.url)), 'preload.cjs')
 const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)))
-
-const secure = { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
-
-function floating(page, options = {}) {
-  const window = new BrowserWindow({
-    show: false, frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, thickFrame: false,
-    ...options, webPreferences: secure,
-  })
-  window.setAlwaysOnTop(true, 'floating')
-  window.loadURL(`pet://app/ui/${page}`)
-  return window
-}
 
 /** 三个浮窗：人物、气泡、节日特效；气泡跟着人物走。坐标都是缩放后的逻辑像素。 */
 export class PetWindows {
@@ -39,7 +26,8 @@ export class PetWindows {
     controller.on('people', () => this.sendArt())
     controller.on('bubble', () => this.refreshBubble())
     controller.on('festival', (show) => this.celebrate(show))
-    for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => this.placePet())
+    this.note = new NoteWindow(controller)
+    for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => { this.placePet(); this.note.settle() })
   }
 
   /** 页面准备好了才摆出来 */
@@ -187,6 +175,7 @@ export class PetWindows {
   /** 截图时不拍到她自己 */
   hideFromCapture(isHidden) {
     for (const window of [this.pet, this.bubble, this.festival]) if (window && !window.isDestroyed()) window.setContentProtection(isHidden)
+    this.note.hideFromCapture(isHidden)
   }
 
   #placeBubble() {

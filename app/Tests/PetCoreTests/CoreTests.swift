@@ -141,7 +141,7 @@ struct CoreKeeperTests {
 
     @Test("它自己退出时，把它最后说的话记下来")
     func lastWords() async throws {
-        let (script, notes) = (try fake("process.stdin.once('data', () => { console.log(JSON.stringify({ id: 1, result: { protocol: 2, pid: process.pid } })); setTimeout(() => { throw new Error('磁盘满了') }, 50) })"), Notes())
+        let (script, notes) = (try fake("process.stdin.once('data', () => { console.log(JSON.stringify({ id: 1, result: { protocol: 3, pid: process.pid } })); setTimeout(() => { throw new Error('磁盘满了') }, 50) })"), Notes())
         defer { try? FileManager.default.removeItem(atPath: script) }
         let keeper = keeper(script: script, pace: CoreKeeper.Pace(beat: .seconds(3600), waits: [.seconds(3600)]), notes: notes)
         await keeper.start()
@@ -189,7 +189,7 @@ struct CoreKeeperTests {
         await #expect(throws: LinkError.self) { try await keeper.ask("use") }
         await keeper.start()
         _ = try #require(await keeper.settled())
-        #expect(await eventually { notes.all.contains("起来了 start_task check_tasks stop_task") })
+        #expect(await eventually { notes.all.contains("起来了 start_task check_tasks stop_task set_schedule list_schedules stop_schedule get_weather work_log") })
         let order: [String: JSONValue] = ["name": .string("start_task"), "args": .object(["title": .string("周报"), "brief": .string("写一篇")])]
         #expect(try await keeper.ask("use", order)["isError"] == .bool(false))
         #expect(await eventually { notes.all.contains("周报 false 还没填密钥") && notes.all.contains("看得到：还没填密钥") })

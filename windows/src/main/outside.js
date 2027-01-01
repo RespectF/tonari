@@ -84,6 +84,11 @@ export class OutsideTools extends EventEmitter {
 
   definitions() { return this.#usable.flatMap((server) => [...publicNames(server.id, server.tools.filter((tool) => tool.on))].map(([name, tool]) => definitionOf(name, server.name, tool))) }
 
+  /** 定时的事里能挑的，一样一行 */
+  extras() {
+    return this.#usable.flatMap((server) => [...publicNames(server.id, server.tools.filter((tool) => tool.on))].map(([name, tool]) => ({ name, label: `${server.name} · ${tool.title}`, detail: tool.summary.split('\n')[0].slice(0, 160), isAsking: tool.mode !== 'always', isChange: tool.kind === 'change' })))
+  }
+
   /** 她要用一个外面的工具：该不该问、卡片写什么、怎么办。不是外面的工具返回 null */
   job(name, args, { hasOutsideContent }) {
     const server = this.servers.find((item) => item.on && name.startsWith(`${item.id}__`))

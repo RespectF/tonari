@@ -72,6 +72,7 @@ footer { padding: 6px 12px 13px; }
 .ask { display: grid; gap: 8px; padding: 11px 12px; border-radius: 15px; background: var(--raised); box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--accent) 45%, transparent), 0 2px 7px color-mix(in srgb, var(--ink) 14%, transparent); animation: pop .2s ease-out; }
 .ask > b { display: flex; align-items: flex-start; gap: 7px; overflow-wrap: anywhere; } .ask > b svg { width: 16px; height: 16px; margin-top: 2px; color: var(--deep); flex: none; }
 .ask .detail { max-height: 118px; overflow-y: auto; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.ask dl.detail { display: grid; grid-template-columns: auto 1fr; gap: 5px 11px; max-height: 190px; margin: 0; white-space: normal; } .ask dt { color: var(--faint); white-space: nowrap; } .ask dd { margin: 0; white-space: pre-wrap; } .ask dd small { display: block; color: var(--faint); font-size: 11px; }
 .ask .of { font-size: 11px; color: var(--faint); margin-bottom: -4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ask .to { font-size: 11.5px; color: var(--faint); margin-top: -3px; overflow-wrap: anywhere; } .answers .first { margin-right: auto; }
 .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; } .answers button { white-space: nowrap; }

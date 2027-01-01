@@ -1,6 +1,6 @@
 {
   "name": "desk-pet",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "邻桌：任务跑完或等你确认时，桌面上的她会告诉你（Windows 版）",
   "hooks": "./hooks/codex.json"
 }

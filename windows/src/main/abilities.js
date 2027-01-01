@@ -16,6 +16,9 @@ export class Abilities extends EventEmitter {
   /** 自带工具以外，这段对话还能用的 */
   definitions() { return this.isOn() ? [...(this.shelf.active.length ? [READ_SKILL] : []), ...this.outside.definitions()] : [] }
 
+  /** 定时的事里能挑的 */
+  extras() { return this.isOn() ? [...(this.shelf.active.length ? [{ name: READ_SKILL.name, label: t('翻教过的做法'), detail: t('只读说明，不运行里面的脚本') }] : []), ...this.outside.extras()] : [] }
+
   /** 写进提示词的 */
   briefing() { return this.isOn() ? { skills: skillLines(this.shelf.active), hasOutside: this.outside.definitions().length > 0 } : {} }
 

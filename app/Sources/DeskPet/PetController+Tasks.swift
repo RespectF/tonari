@@ -1,7 +1,7 @@
 import Foundation
 import PetCore
 
-/// 交代的事：核心在后台安排，要动手、要问你、要跟你说的都回到这里。
+/// 交代的事和定时：核心在后台安排，要动手、要问你、要跟你说的都回到这里。
 extension PetController {
     func handOver() {
         tasks.hands = TaskKeeper.Hands { [weak self] in
@@ -14,19 +14,27 @@ extension PetController {
             return try await carryOut(step)
         } report: { [weak self] in
             self?.hear($0)
+        } remind: { [weak self] in
+            self?.ring("⏰ " + $0, isTainted: $1)
         }
         tasks.settings = { [weak self] in
             let table = Language.current == .zhHans ? nil : PetArt.assetsFolder.appending(path: "Languages/\(Language.current.rawValue).json").path
             guard let self, let pack else { return [:] }
             let owner: [String: JSONValue] = ["id": .string(pack.id), "name": .string(pack.sheet(with: config.changes[pack.id]).name)]
-            return ["words": table.map(JSONValue.string) ?? .null, "perDay": .integer(config.tasksPerDay), "owner": .object(owner)]
+            // 用 Claude Code 订阅的，到点先问一声：官方只说额度给普通个人使用，没写自动跑算不算
+            return ["words": table.map(JSONValue.string) ?? .null, "language": .string(Language.current.rawValue), "perDay": .integer(config.tasksPerDay), "owner": .object(owner), "asksFirst": .bool(sheet.brain.kind == .claudeCode),
+                    "extras": .array(extras.map(\.json)), "proxy": .object(SystemProxy.environment().mapValues(JSONValue.string))]
         }
         tasks.onTools = { [weak self] in self?.renew() }
         tasks.onNeedsYou = { [weak self] task in
             guard let self, !config.quiet else { return }
-            say(L("「{title}」办到一半，要你点个头", ["title": task.title]), seconds: 40)
+            // 到点要不要办的，点一下气泡就算点头
+            if let text = task.say, let ask = task.ask { say(text, seconds: 120, nod: task.needsCard ? nil : .init(task: task.id, ask: ask.id)) } else { say(L("「{title}」办到一半，要你点个头", ["title": task.title]), seconds: 40) }
         }
     }
+
+    /// 定时的事里能挑的，核心自己没有的几样
+    private var extras: [ScheduleChoice] { [ScheduleChoice(name: "read_calendar", label: L("看日程"), detail: L("系统「日历」里的日程，只看不改"))] + abilities.extras }
 
     /// 「动手帮忙」和后台办事都开着才让核心跑起来
     func arrangeTasks() { if config.tools, config.tasks { tasks.start() } else { tasks.stop() } }

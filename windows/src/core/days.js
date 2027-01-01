@@ -4,6 +4,10 @@ const WEEKDAYS = { 'zh-Hans': ['周', '日一二三四五六'], 'zh-Hant': ['週
 const LOCALES = { en: 'en-US', ja: 'ja-JP' }
 const two = (value) => String(value).padStart(2, '0')
 
+const DAYS = { en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ja: [...'月火水木金土日'] }
+/** 从周一到周日，小圆钮上写的 */
+export const weekdayNames = () => DAYS[language()] ?? [...'一二三四五六日']
+
 /** `12 月 30 日`；`hasWeekday` 时是 `12 月 30 日 周三`。英语、日语按各自的习惯写 */
 export function dayLabel(date, { hasWeekday = false } = {}) {
   const locale = LOCALES[language()]

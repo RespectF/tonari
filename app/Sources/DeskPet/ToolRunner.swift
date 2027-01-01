@@ -5,6 +5,15 @@ import PetCore
 @MainActor
 protocol ToolRunning {
     func run(_ call: ToolCall) async throws -> String
+    /// 看日历要系统授权。你在跟前的时候先问好，免得她到点去看时才弹窗
+    func askCalendar() async
+    /// 系统问过你没有
+    var hasAskedCalendar: Bool { get }
+}
+
+extension ToolRunning {
+    func askCalendar() async {}
+    var hasAskedCalendar: Bool { true }
 }
 
 @MainActor
@@ -37,9 +46,15 @@ final class ToolRunner: ToolRunning {
             let result = try await Self.launch("/usr/bin/shortcuts", ["run", name], timeout: 60)
             guard result.status == 0 else { throw ToolError("快捷指令没跑成：\(result.errors)") }
             return "已运行「\(name)」"
+        case let .readCalendar(day, days):
+            let now = Date()
+            return OutsideResult.framed(try await CalendarReader.read(from: day ?? now, days: days, now: now), from: L("日历"))
         case .setTimer, .listTimers, .cancelTimer, .remember, .forget, .followUp, .dropFollowUp: throw ToolError("这个工具不在这里处理")
         }
     }
+
+    func askCalendar() async { await CalendarReader.askAccess() }
+    var hasAskedCalendar: Bool { CalendarReader.isSettled }
 
     // MARK: App
 
@@ -130,6 +145,7 @@ struct DryToolRunner: ToolRunning {
         print("  〔演练〕\(call)")
         if case .findFiles = call { return "/Users/me/定价方案.md（改于 2026-12-30 05:17，UTC 时间）" }
         if case .listShortcuts = call { return "专注模式\n下班" }
+        if case .readCalendar = call { return OutsideResult.framed("2027-01-04 周一（今天）：\n- 10:00～11:00 产品评审，在三号会议室\n- 14:00～15:00 周会\n- 15:30～16:00 和设计对稿", from: "日历") }
         if case .readFile = call { return OutsideResult.framed("定价方案（12 月 30 日）\n个人版每月 29 元，团队版每人每月 59 元，年付打八折。\n学生凭学信网认证半价。\n1 月 15 日上线，上线首周所有版本再减 10 元。\n风险：竞品刚降到 25 元，团队版的退款率还没有数据。", from: "定价方案.md") }
         return "已完成"
     }

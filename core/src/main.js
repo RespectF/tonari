@@ -1,16 +1,15 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import { ToolPipe } from './brain/pipe.js'
-import { TaskDesk } from './task/desk.js'
-import { TaskShelf } from './task/shelf.js'
+import { Office } from './office.js'
 import { connect } from './wire.js'
 import { speakFrom } from './words.js'
 
 /** 和桌宠约好的说法。改了就加一，两边对不上时桌宠不会用它 */
-const PROTOCOL = 2
+const PROTOCOL = 3
 const log = (text) => process.stderr.write(`${text}\n`)
 
-let desk = null
+let office = null
 let changing = null
 let changeProxy = null
 
@@ -20,9 +19,15 @@ function useProxy(proxy = {}) {
   changeProxy = http.setGlobalProxyFromEnv?.(proxy) ?? null
 }
 
-/** `words` 是「原文 → 译文」那个文件的位置，简体中文没有 */
-function speakLike(words) {
-  try { speakFrom(words ? JSON.parse(fs.readFileSync(words, 'utf8')) : {}) } catch (error) { log(`文字表读不出来：${error.message}`) }
+/** `words` 是「原文 → 译文」那个文件的位置，简体中文没有；`language` 是它的编号 */
+function speakLike(words, language) {
+  try { speakFrom(words ? JSON.parse(fs.readFileSync(words, 'utf8')) : {}, language) } catch (error) { log(`文字表读不出来：${error.message}`) }
+}
+
+/** 桌宠每次都把最新的说一遍：语言、代理 */
+function adopt({ words = null, language, proxy }) {
+  speakLike(words, language)
+  useProxy(proxy)
 }
 
 const shell = {
@@ -35,29 +40,33 @@ const shell = {
     return wire.ask('run', { name, args, ...how }).finally(() => signal.removeEventListener('abort', drop))
   },
   report: (result) => wire.ask('report', result),
+  remind: (words) => wire.ask('remind', words),
   // 一下子变好几次的，合成一次说
-  changed: () => { changing ??= setImmediate(() => { changing = null; wire.tell('changed', { tasks: desk.view() }) }) },
+  changed: () => { changing ??= setImmediate(() => { changing = null; wire.tell('changed', office.view()) }) },
 }
 
 const methods = {
-  /** 第一句话。`folder` 是交代的事记在哪 */
-  hello: async ({ folder, words = null, perDay, owner = null }) => {
-    speakLike(words)
-    if (!desk) {
-      desk = new TaskDesk({ shelf: new TaskShelf({ folder, log }), shell, makePipe: (options) => new ToolPipe(options), log, perDay })
-      desk.change({ owner })
-      await desk.start()
+  /** 第一句话。`folder` 是东西记在哪，其余的和 `settings` 一样 */
+  hello: async ({ folder, ...settings }) => {
+    adopt(settings)
+    if (!office) {
+      office = new Office({ folder, shell, makePipe: (options) => new ToolPipe(options), log })
+      office.change(settings)
+      await office.start()
     }
-    return { protocol: PROTOCOL, node: process.version, pid: process.pid, tools: desk.chatTools }
+    return { protocol: PROTOCOL, node: process.version, pid: process.pid, tools: office.chatTools }
   },
   ping: () => ({ seconds: Math.round(process.uptime()), memory: process.memoryUsage.rss() }),
-  settings: ({ words = null, perDay, owner }) => { speakLike(words); desk.change({ perDay, owner }) },
-  use: ({ name, args, isTainted }) => desk.use(name, args, { isTainted }),
-  answer: ({ id, call, answer }) => desk.answer(id, call, answer),
-  stop: ({ id }) => desk.stop(id),
-  retry: ({ id }) => desk.retry(id),
-  dismiss: ({ id }) => desk.dismiss(id),
-  forget: ({ owner }) => desk.forget(owner),
+  settings: (settings) => { adopt(settings); office.change(settings) },
+  check: ({ name, args, isTainted }) => office.check(name, args, { isTainted }),
+  use: ({ name, args, isTainted }) => office.use(name, args, { isTainted }),
+  arrange: (order) => office.arrange(order),
+  worked: (job) => office.worked(job),
+  answer: ({ id, call, answer }) => office.answer(id, call, answer),
+  stop: ({ id }) => office.stop(id),
+  retry: ({ id }) => office.retry(id),
+  dismiss: ({ id }) => office.dismiss(id),
+  forget: ({ owner }) => office.forget(owner),
 }
 
 // 桌宠先走了，回话写不出去，跟着退出就好
@@ -65,7 +74,7 @@ process.stdout.on('error', () => process.exit(0))
 const wire = connect({ input: process.stdin, output: process.stdout, methods, log })
 /** 走之前记一笔是正常放下的 */
 function leave() {
-  desk?.close()
+  office?.close()
   process.exit(0)
 }
 process.on('SIGTERM', leave)

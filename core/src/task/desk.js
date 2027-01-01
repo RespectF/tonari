@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { openSession } from '../brain/session.js'
 import { t } from '../words.js'
-import { chatTools, isChatTool, isOffered } from './offer.js'
+import { clockLabel } from '../days.js'
+import { chatTools, isChatTool, isUsable } from './offer.js'
 import { taskMessage, taskPrompt } from './prompt.js'
 import { isOver } from './record.js'
 
@@ -25,6 +26,9 @@ const TIMES = {
 /** 到点做一件事；不为等它拖住整个程序退出 */
 const later = (work, ms) => setTimeout(work, ms).unref()
 
+/** 接不下了；`why` 是到上限了（perDay）还是没办完的太多（open） */
+class Full extends Error { constructor(why, message) { super(message); this.why = why } }
+
 /** 再试也没用的 */
 class Hopeless extends Error {}
 
@@ -42,11 +46,11 @@ class Hopeless extends Error {}
  *
  * `owner` 是眼下桌面上的是谁，`{ id, name }`。每个角色有自己的模型和记忆，所以各办各的，换了人先放着。
  *
- * `pipe` 是给 Claude Code 的工具通道
+ * `onSettled(这件事)` 是办完、没办成、喊停了说一声；`pipe` 是给 Claude Code 的工具通道
  */
 export class TaskDesk {
-  constructor({ shelf, shell, makePipe = null, fetch = globalThis.fetch, open = openSession, log = () => {}, now = Date.now, perDay = PER_DAY, times = {} }) {
-    Object.assign(this, { shelf, shell, fetch, open, log, now, perDay, times: { ...TIMES, ...times }, isOpen: false, owner: null, run: null, naps: new Map(), telling: new Set() })
+  constructor({ shelf, shell, makePipe = null, fetch = globalThis.fetch, open = openSession, log = () => {}, now = Date.now, perDay = PER_DAY, onSettled = () => {}, times = {} }) {
+    Object.assign(this, { shelf, shell, fetch, open, log, now, perDay, onSettled, times: { ...TIMES, ...times }, isOpen: false, owner: null, run: null, naps: new Map(), telling: new Set() })
     this.pipe = makePipe?.({ host: this.#host(), log }) ?? null
   }
 
@@ -56,6 +60,7 @@ export class TaskDesk {
   async start() {
     this.isOpen = true
     await this.pipe?.open()
+    if (!this.isOpen) return
     this.shell.changed()
     this.#tell()
     this.#next()
@@ -104,14 +109,20 @@ export class TaskDesk {
     if (!title || !brief) throw new Error('title 和 brief 都要写')
     // 你可能在卡片上点过头，点的是全文，所以不截短
     if ([...title].length > MAX_TITLE || [...brief].length > MAX_BRIEF) throw new Error(`太长了，title 最多 ${MAX_TITLE} 字，brief 最多 ${MAX_BRIEF} 字`)
+    const id = this.accept({ title, brief, isTainted })
+    return `接下了，编号 ${id}，${this.run?.id === id ? '已经开始办' : '排在后面，轮到了就办'}。会留下东西的步骤会弹卡片等对方点头。跟对方说一声你去办了就行，结果还没有，别编。`
+  }
+
+  /** 接下一件，返回编号。定时的到点了也走这里，`limits` 是它能用什么、本来该几点，见 `record.js` */
+  accept({ title, brief, isTainted, ...limits }) {
     const today = new Date(this.now()).toDateString()
-    if (this.shelf.all.filter((task) => new Date(task.createdAt).toDateString() === today).length >= this.perDay) throw new Error(`今天已经接了 ${this.perDay} 件，到上限了。明天再交代，或者让对方在「设置 → 日常」里调高`)
+    if (this.shelf.all.filter((task) => new Date(task.createdAt).toDateString() === today).length >= this.perDay) throw new Full('perDay', `今天已经接了 ${this.perDay} 件，到上限了。明天再交代，或者让对方在「设置 → 日常」里调高`)
     const ahead = this.shelf.all.filter((task) => !isOver(task) && this.#isMine(task)).length
-    if (ahead >= MAX_OPEN) throw new Error(`还有 ${ahead} 件没办完，先等办完几件`)
-    const { id } = this.shelf.create({ title, brief, isTainted, owner: this.owner })
+    if (ahead >= MAX_OPEN) throw new Full('open', `还有 ${ahead} 件没办完，先等办完几件`)
+    const { id } = this.shelf.create({ title, brief, isTainted, owner: this.owner, ...limits })
     this.shell.changed()
     this.#next()
-    return `接下了，编号 ${id}，${this.run?.id === id ? '已经开始办' : '排在后面，轮到了就办'}。会留下东西的步骤会弹卡片等对方点头。跟对方说一声你去办了就行，结果还没有，别编。`
+    return id
   }
 
   #describe() {
@@ -145,7 +156,7 @@ export class TaskDesk {
   stop(id) {
     const task = this.shelf.find(id)
     if (!task || isOver(task)) return
-    this.shelf.add(id, { kind: 'stopped' })
+    this.onSettled(this.shelf.add(id, { kind: 'stopped' }))
     this.#wake(id)
     if (this.run?.id === id) this.#drop(this.run)
     this.shell.changed()
@@ -230,7 +241,7 @@ export class TaskDesk {
     // 手上正做着的那一步等它做完，记下来，免得下次以为没做
     await run.acting?.catch(() => {})
     this.run = null
-    try { if (isDone) this.shelf.add(id, { kind: 'finished', text }); else if (run.problem) this.#stumble(id, run.problem) } catch (error) { this.log(`交代的事 ${id} 没记上：${error.message}`) }
+    try { if (isDone) this.onSettled(this.shelf.add(id, { kind: 'finished', text })); else if (run.problem) this.#stumble(id, run.problem) } catch (error) { this.log(`交代的事 ${id} 没记上：${error.message}`) }
     this.shell.changed()
     this.#tell()
     this.#next()
@@ -247,7 +258,7 @@ export class TaskDesk {
     const task = this.shelf.find(id)
     if (!task || isOver(task)) return
     const wait = error instanceof Hopeless || error.isHopeless ? undefined : this.times.retryMs[task.starts - 1]
-    if (wait === undefined) { this.shelf.add(id, { kind: 'failed', text: error.message }); return }
+    if (wait === undefined) { this.onSettled(this.shelf.add(id, { kind: 'failed', text: error.message })); return }
     this.naps.set(id, later(() => { this.#wake(id); this.#next() }, wait))
   }
 
@@ -268,12 +279,13 @@ export class TaskDesk {
   }
 
   async #talk(run) {
+    const task = this.shelf.find(run.id)
     let setup
-    try { setup = await this.shell.prepare(run.id, this.shelf.find(run.id).owner?.id ?? null) } catch (error) { throw new Hopeless(error.message) }
+    try { setup = await this.shell.prepare(run.id, task.owner?.id ?? null, task) } catch (error) { throw new Hopeless(error.message) }
     if (run.isLeft) return ''
     if (setup.isAway) throw new Error('桌面上已经换了人，等一会儿再看')
     const { brain, person, definitions, ...rest } = setup
-    run.definitions = definitions.filter(({ name }) => isOffered(name))
+    run.definitions = definitions.filter(({ name }) => isUsable(name, task))
     const server = brain.kind === 'claude-code' ? this.pipe?.command ?? null : null
     if (brain.kind === 'claude-code' && !server) throw new Error(t('工具通道没打开，办不了事'))
     // 没填密钥、没填模型名这些，再试也没用
@@ -314,7 +326,7 @@ export class TaskDesk {
     const at = this.now()
     let job
     try {
-      if (!isOffered(name)) throw new Error(`在后台办事时没有「${name}」这个工具`)
+      if (!isUsable(name, task)) throw new Error(`办这件事时没有「${name}」这个工具`)
       job = await this.shell.look(name, args, { isTainted: task.isTainted, at, owner: task.owner?.id ?? null })
     } catch (error) {
       run.misses += 1
@@ -322,7 +334,8 @@ export class TaskDesk {
     }
     if (run.isLeft) return over
     const call = { id: randomUUID(), at, name, args, question: job.question ?? null, again: job.again ?? null, activity: job.activity ?? null }
-    if (!call.question) return this.#start(run, call)
+    // 你在定时里设过写笔记不用再问的。断在动手那一下的，接着办时还是会问
+    if (!call.question || (name === 'add_note' && task.canNote)) return this.#start(run, call)
     await this.#ask(run, call)
     const { pending } = this.shelf.find(run.id)
     return run.isLeft || !pending?.answer ? over : this.#start(run, pending)
@@ -348,7 +361,7 @@ export class TaskDesk {
 
   /** 点了头、或者本来就不用问的，去做；动手之前先记一笔 */
   async #act(run, { answer = null, isAgain = false, ...call }) {
-    const { isTainted, title, owner } = this.shelf.find(run.id)
+    const { isTainted, title, owner, place } = this.shelf.find(run.id)
     const label = call.question?.title ?? call.activity ?? call.name
     if (answer === 'declined') {
       const text = isAgain ? '上次正好断在这一步，对方看过之后说不用再做，当它已经办过了' : '对方点了“不用”，别再试'
@@ -358,7 +371,7 @@ export class TaskDesk {
     this.shelf.add(run.id, { kind: 'doing', call })
     run.activity = call.activity
     this.shell.changed()
-    const outcome = await this.#beating(run, this.shell.run(call.name, call.args, { step: call.id, isTainted, at: call.at, approved: call.question, isAlways: answer === 'always', title, owner: owner?.id ?? null, signal: run.stopper.signal })
+    const outcome = await this.#beating(run, this.shell.run(call.name, call.args, { step: call.id, isTainted, at: call.at, approved: call.question, isAlways: answer === 'always', title, owner: owner?.id ?? null, place, signal: run.stopper.signal })
       .catch((error) => ({ text: `没做成：${error.message}`, isError: true })))
     const { text, isError = false, isOutside = false } = outcome
     // 被叫停的说不准做没做成，不记成做过。以后接着办时，和断电一样先问你
@@ -379,12 +392,15 @@ export class TaskDesk {
 
   // —— 告诉你 ——
 
+  /** 补办的说清楚本来该几点 */
+  #said({ state, text, lateFrom }) { return state === 'done' && lateFrom ? `${t('（{time} 那会儿电脑没开，刚补上）', { time: clockLabel(lateFrom) })}\n${text}` : text }
+
   /** 办完的、没办成的说一声。桌宠那边记下了才算说过，没记下的下次打开再说 */
   async #tell() {
     for (const task of this.shelf.all.filter((one) => isOver(one) && !one.isTold && !this.telling.has(one.id) && this.#isMine(one))) {
       this.telling.add(task.id)
       try {
-        await this.shell.report({ id: task.id, title: task.title, brief: task.brief, isDone: task.state === 'done', text: task.text, steps: task.steps.map(({ label, isError }) => ({ label, isError })), isTainted: task.isTainted, owner: task.owner?.id ?? null })
+        await this.shell.report({ id: task.id, title: task.title, brief: task.brief, isDone: task.state === 'done', text: this.#said(task), steps: task.steps.map(({ label, isError }) => ({ label, isError })), isTainted: task.isTainted, owner: task.owner?.id ?? null })
         this.shelf.add(task.id, { kind: 'told' })
       } catch (error) { this.log(`「${task.id}」的结果没说出去：${error.message}`) } finally { this.telling.delete(task.id) }
     }

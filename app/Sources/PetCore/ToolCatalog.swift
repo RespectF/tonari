@@ -25,6 +25,7 @@ public enum ToolCatalog {
         Entry(name: "add_note", summary: "在系统「备忘录」里新建一条，会先问对方", texts: ["title": "标题", "content": "正文，纯文本"]),
         Entry(name: "add_todo", summary: "在系统「提醒事项」里加一条待办，会先问对方", texts: ["title": "待办内容"], numbers: ["minutes_from_now": "多少分钟后提醒，不需要就不填"], optional: ["minutes_from_now"]),
         Entry(name: "set_volume", summary: "调系统音量", numbers: ["percent": "0 到 100，0 是静音"]),
+        Entry(name: "read_calendar", summary: "看对方系统「日历」里的日程，只看不改。第一次用时系统会弹窗问对方", texts: ["day": "从哪天看起，写成 2027-01-08 这样；看今天就不填"], numbers: ["days": "看几天，1 到 14，不填是 1 天"], optional: ["day", "days"]),
         Entry(name: "list_shortcuts", summary: "列出对方在「快捷指令」App 里做好的指令"),
         Entry(name: "run_shortcut", summary: "运行其中一个快捷指令，会先问对方", texts: ["name": "list_shortcuts 里的完整名字"]),
     ]

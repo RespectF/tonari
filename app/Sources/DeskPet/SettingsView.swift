@@ -8,7 +8,7 @@ struct SettingsView: View {
     @State private var tab = Tab.character
 
     enum Tab: CaseIterable, Identifiable {
-        case character, me, memory, abilities, habits, work
+        case character, me, memory, abilities, schedule, habits, work
 
         var id: Self { self }
         var title: String {
@@ -17,6 +17,7 @@ struct SettingsView: View {
             case .me: L("关于我")
             case .memory: L("长期记忆")
             case .abilities: L("本事")
+            case .schedule: L("定时")
             case .habits: L("日常")
             case .work: L("工作提醒")
             }
@@ -27,6 +28,7 @@ struct SettingsView: View {
             case .me: "person.text.rectangle"
             case .memory: "text.book.closed"
             case .abilities: "sparkles"
+            case .schedule: "clock"
             case .habits: "sun.max"
             case .work: "bell.badge"
             }
@@ -48,6 +50,7 @@ struct SettingsView: View {
                 case .me: ProfileSettings(model: model)
                 case .memory: MemorySettings(model: model)
                 case .abilities: AbilitySettings(model: model)
+                case .schedule: ScheduleSettings(model: model)
                 case .habits: HabitSettings(model: model)
                 case .work: WorkSettings(model: model)
                 }
@@ -79,6 +82,7 @@ struct SettingsView: View {
                 model.dismissNotice()
                 // 点左边总是回到清单
                 model.abilities.go(.list)
+                model.schedule.goBack()
             } }
             Spacer()
             Text(L("邻桌") + " " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")).font(Theme.font(11)).foregroundStyle(Theme.faint).padding(.leading, 10)

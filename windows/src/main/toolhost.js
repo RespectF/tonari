@@ -9,7 +9,7 @@ const BEAT_MS = 20_000
 export class ToolHost {
   /**
    * `run(call, isCurrent)` 真正动手，返回给模型看的结果，办到一半可以用 `isCurrent()` 看聊天断了没有；`extraQuestion(call)` 是平时不用问、眼下要多问一句的事；
-   * `jobFor(名字, 参数)` 认得就返回 `{ question, activity, run(signal), always(), report(结果, 聊天还在不在) }`，不认得返回 null；
+   * `jobFor(名字, 参数)` 认得就返回 `{ question, activity, run(signal), always(), report(结果, 聊天还在不在) }`，不认得返回 null，可以等一会儿再给；
    * `onAsk(卡片或 null)`、`onActivity(文字或 null)` 告诉界面。换下一张卡片前隔 `pauseMs`，免得连点两下把没看过的也同意了
    */
   constructor({ run, jobFor = () => null, extraQuestion = () => null, onAsk = () => {}, onActivity = () => {}, answerMs = 60_000, pauseMs = 500 }) {
@@ -19,7 +19,7 @@ export class ToolHost {
   /** `ticket` 是对话开始时领的号；聊天中断后旧号作废，排着队的请求不再执行 */
   async call(name, args, ticket) {
     try {
-      const { text, isError = false } = await this.#perform(this.jobFor(name, args) ?? this.#own(parseCall(name, args)), ticket)
+      const { text, isError = false } = await this.#perform(await this.jobFor(name, args) ?? this.#own(parseCall(name, args)), ticket)
       return { text, isError }
     } catch (error) {
       return { text: `没做成：${error.message}`, isError: true }

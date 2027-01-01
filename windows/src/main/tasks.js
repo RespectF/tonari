@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
-import { TaskDesk } from '../../../core/src/task/desk.js'
-import { TaskShelf } from '../../../core/src/task/shelf.js'
+import { Office } from '../../../core/src/office.js'
 import { momentLabel } from '../core/days.js'
 import { t } from '../core/lang.js'
 import { kept } from '../core/outside.js'
@@ -38,20 +37,20 @@ function readCall(name, args) {
 const isSame = (one, other) => ['title', 'detail', 'to', 'mark'].every((key) => (one[key] ?? null) === (other[key] ?? null))
 
 /**
- * 你交代给她、她在后台办的事。怎么排、怎么记在共用核心里；这边只管替它动手，把进度交给界面。
- * 事件：change（进度变了）、tools（能不能交代变了）、needsYou(哪件事)（有一步等你点头，第一次见到时说一次）
+ * 你交代给她、她在后台办的事，和定好时间的事。怎么排、怎么记在共用核心里；这边只管替它动手，把进度交给界面。
+ * 事件：change（进度变了）、tools（能不能交代变了）、schedule（定时那一页要重画）、needsYou(哪件事)（有一步等你点头，第一次见到时说一次）
  */
 export class TaskKeeper extends EventEmitter {
   /**
-   * `setting()` 是用哪个模型、她是谁、有哪些工具；`owner()` 是桌面上的是谁，`{ id, name }`；`jobFor(名字, 参数, 碰没碰过外面的内容)` 给外接工具和翻做法的办法；
-   * `question(call)` 是会留下东西的小事要问的；`act(call)` 真正动手；`report(结果)` 说给你听
+   * `setting()` 是用哪个模型、她是谁、有哪些工具；`mine()` 是桌面上的是谁（`owner`）、到点要不要先问（`asksFirst`）、另外有哪些工具能挑（`extras`）；`jobFor(名字, 参数, 碰没碰过外面的内容)` 给外接工具和翻做法的办法；
+   * `question(call)` 是会留下东西的小事要问的；`act(call)` 真正动手；`report(结果)` 说给你听；`remind(要说的话, 是不是外面来的)` 是到点叫一声；`note(文字)` 在聊天里留一行
    */
-  constructor({ folder, setting, owner = () => null, jobFor, question, act, report, fetch, makePipe = null, log }) {
+  constructor({ folder, setting, mine = () => ({}), jobFor, question, act, report, remind, note = () => {}, fetch, makePipe = null, log }) {
     super()
-    Object.assign(this, { folder, owner, jobFor, question, act, log, desk: null, isOn: false, seen: new Set() })
+    Object.assign(this, { folder, mine, jobFor, question, act, note, log, desk: null, isOn: false, seen: new Set(), drawn: '' })
     this.parts = {
       fetch, log, makePipe,
-      shell: { prepare: async () => setting(), look: async (name, args, how) => this.#look(name, args, how), run: (name, args, how) => this.#run(name, args, how), report: async (result) => report(result), changed: () => this.#changed() },
+      shell: { prepare: async () => setting(), look: async (name, args, how) => this.#look(name, args, how), run: (name, args, how) => this.#run(name, args, how), report: async (result) => report(result), remind: async ({ text, isTainted }) => remind(text, isTainted === true), changed: () => this.#changed() },
     }
   }
 
@@ -61,8 +60,8 @@ export class TaskKeeper extends EventEmitter {
     if (this.isOn) { this.desk.change({ perDay }); return }
     this.isOn = true
     try {
-      this.desk ??= new TaskDesk({ ...this.parts, shelf: new TaskShelf({ folder: this.folder, log: this.log }) })
-      this.desk.change({ perDay, owner: this.owner() })
+      this.desk ??= new Office({ ...this.parts, folder: this.folder })
+      this.desk.change({ perDay, ...this.mine() })
       this.desk.start().catch((error) => this.log(`后台没开起来：${error.message}`))
     } catch (error) {
       this.isOn = false
@@ -78,10 +77,11 @@ export class TaskKeeper extends EventEmitter {
     this.desk.close()
     this.emit('tools')
     this.emit('change')
+    this.emit('schedule')
   }
 
-  /** 换了角色、改了名字 */
-  hand() { this.desk?.change({ owner: this.owner() }) }
+  /** 换了角色、改了名字或模型、接的工具变了 */
+  hand() { this.desk?.change(this.mine()) }
 
   /** 这个角色删掉了 */
   forget(id) { this.desk?.forget(id) }
@@ -89,23 +89,38 @@ export class TaskKeeper extends EventEmitter {
   // —— 给界面和聊天的 ——
 
   /** 没办完的，加上没办成、你还没收起来的 */
-  get tasks() { return this.isOn ? this.desk.view() : [] }
-  /** 聊天时她多出来的几样：接下一件事、看办到哪了、不办了 */
+  get tasks() { return this.isOn ? this.desk.view().tasks : [] }
+  /** 「定时」那一页；关着的时候是 null */
+  get schedule() { return this.isOn ? this.desk.view().schedule : null }
+  /** 聊天时她多出来的几样：接下一件事、定时、查天气这些 */
   get tools() { return this.isOn ? this.desk.chatTools : [] }
   get isBusy() { return this.tasks.some((task) => task.state === 'running') }
   get needsYou() { return this.tasks.some((task) => task.ask) }
 
-  /** 聊天时她用了那几样工具；不认得返回 null。这段聊天里有外面来的内容时，可能是它在使唤她，先问你 */
-  job(name, args, { hasOutsideContent }) {
+  /** 聊天时她用了那几样工具；不认得返回 null。要不要先问你由核心说了算；这段聊天里有外面来的内容时问得更严 */
+  async job(name, args, { hasOutsideContent: isTainted }) {
     if (!this.tools.some((tool) => tool.name === name)) return null
     // 卡片上写的和记下来的是同一份，看不见的字先去掉
-    const order = Object.fromEntries(Object.entries(args ?? {}).filter(([, value]) => typeof value === 'string').map(([key, value]) => [key, visible(value)]))
-    const detail = [order.title, order.brief].filter(Boolean).join('\n')
+    const order = Object.fromEntries(Object.entries(args ?? {}).filter(([, value]) => ['string', 'number'].includes(typeof value)).map(([key, value]) => [key, visible(value)]))
+    const { question, activity } = await this.desk.check(name, order, { isTainted })
     return {
-      question: name === 'start_task' && hasOutsideContent ? { title: t('在后台办一件事'), detail } : null, activity: t('正在记下来…'),
-      run: async () => this.desk.use(name, order, { isTainted: hasOutsideContent }),
+      question, activity,
+      run: async () => {
+        const { note, ...outcome } = await this.desk.use(name, order, { isTainted })
+        if (note) this.note(note)
+        return outcome
+      },
     }
   }
+
+  /** 「定时」那一页上的操作，见 `Office.arrange` */
+  arrange(order) {
+    if (!this.isOn) throw new Error(t('「在后台办交代的事」关着，定时也停了。'))
+    return this.desk.arrange(order ?? {})
+  }
+
+  /** 编程助手跑完了一件 */
+  worked(job) { if (this.isOn) this.desk.worked(job) }
 
   answer({ id, call, isAllowed, isAlways } = {}) {
     const ask = this.tasks.find((task) => task.id === id)?.ask
@@ -119,6 +134,8 @@ export class TaskKeeper extends EventEmitter {
   #changed() {
     if (!this.desk) return
     this.emit('change')
+    const drawn = JSON.stringify(this.schedule)
+    if (drawn !== this.drawn) { this.drawn = drawn; this.emit('schedule') }
     for (const task of this.tasks) {
       if (!task.ask || this.seen.has(task.ask.id)) continue
       this.seen.add(task.ask.id)

@@ -18,6 +18,8 @@ if (!executablePath || !plugin) throw new Error('先用 LINZHUO_EXE 和 LINZHUO_
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'linzhuo-codex-'))
 const folder = (...parts) => { const made = path.join(root, ...parts); fs.mkdirSync(made, { recursive: true }); return made }
 const [codexHome, home, work] = [folder('codex 设置'), folder('pet'), folder('官网 改版')]
+/** 「定时」带来的几样。写死名字：多出别的就该报 */
+const SCHEDULE_TOOLS = ['set_schedule', 'list_schedules', 'stop_schedule', 'get_weather', 'work_log']
 const SECRET = '暗号：不该出现'
 
 let replies = []
@@ -99,7 +101,7 @@ await step('用 Codex 聊天：她能回话、能定提醒，别的本事一样�
   assert.ok(JSON.stringify(asked()).includes(SECRET), '干活时读得到 AGENTS.md，下面查聊天里没有它才有意义')
   replies = [codexSays('在呢，坐。')]
   assert.equal(await say('在吗'), '在呢，坐。')
-  assert.deepEqual(asked().at(-1).tools.map((tool) => tool.name).sort(), [...TOOL_NAMES, ...chatTools.map((tool) => tool.name)].sort())
+  assert.deepEqual(asked().at(-1).tools.map((tool) => tool.name).sort(), [...TOOL_NAMES, ...chatTools.map((tool) => tool.name), ...SCHEDULE_TOOLS].sort())
   replies = [codexUses('set_timer', { minutes: 30, text: '该起来走走了' }), codexSays('定好了')]
   assert.equal(await say('半小时后叫我'), '定好了')
   assert.ok(await main(({ controller }) => controller.errands.timers.some((item) => item.text === '该起来走走了')))

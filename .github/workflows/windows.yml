@@ -73,6 +73,11 @@ jobs:
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll()
           node test/e2e/hands.js
+      - name: 试跑海克斯小抄
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          node test/e2e/crib.js
       - name: 用真的 Claude Code 验证插件
         if: ${{ !cancelled() && env.LINZHUO_PLUGIN != '' }}
         run: node test/e2e/claude.js
