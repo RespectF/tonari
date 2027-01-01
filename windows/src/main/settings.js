@@ -94,6 +94,7 @@ export function registerSettings({ controller, vault, settings, connector, parse
     'settings:open-figure': (id) => { if (people.isOwn(id)) shell.openPath(people.folder(id)) },
     'settings:remove-figure': (id) => controller.removePerson(id, (folder) => shell.trashItem(folder)),
     'settings:stop-caring': (id) => controller.stopCaring(id),
+    'usage:get': () => controller.usage.view(),
     'settings:key': (baseURL) => { try { return vault.has(baseURL) } catch { return false } },
     'settings:forget-key': (baseURL) => vault.remove(baseURL),
     'settings:models': ({ baseURL, key }) => listModels(vault, baseURL, key),
@@ -107,4 +108,5 @@ export function registerSettings({ controller, vault, settings, connector, parse
   }
   answerCalls(calls)
   controller.on('people', () => settings.refresh())
+  controller.usage.on('change', () => settings.send('usage:changed'))
 }

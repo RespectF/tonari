@@ -142,7 +142,7 @@ async function launch() {
   const updates = new Updates({
     version: app.getVersion(), folder: paths.updates, fetch: (url, options) => net.fetch(url, options), log, isOn: () => controller.config.autoUpdate,
     // 在看片、打别的游戏也不算走开：手柄不一定算在「多久没碰电脑」里
-    isFree: async () => controller.canLeave && !settings.window && !guide.window && !isOccupied(await script('game-screen.ps1', ['-Parent', process.pid, '-Once'])) && !await leagueRunning(), canReplace: !isForEveryone(process.execPath), install: (file) => runInstaller(file, () => app.quit()),
+    isFree: async () => controller.canLeave && !settings.window && !guide.window && !isOccupied(await script('game-screen.ps1', ['-Parent', process.pid, '-Once'], { timeoutMs: 60_000 })) && !await leagueRunning(), canReplace: !isForEveryone(process.execPath), install: (file) => runInstaller(file, () => app.quit()),
   })
   registerUpdates({ updates, settings })
   registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })

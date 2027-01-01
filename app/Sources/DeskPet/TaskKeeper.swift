@@ -40,11 +40,13 @@ final class TaskKeeper {
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var isPreview = false
     @ObservationIgnored private let folder: URL
+    @ObservationIgnored private let paths: PetPaths
     @ObservationIgnored private var core: SharedCore?
 
     /// `app` 是带着核心的那个 App；自检时换成打好的包
     init(paths: PetPaths, app: Bundle = .main) {
         folder = paths.tasks
+        self.paths = paths
         core = SharedCore(app: app, folder: paths.coreHome, talk: CoreTalk { [weak self] in
             await self?.greeting ?? [:]
         } onTurn: { [weak self] hello in
@@ -93,6 +95,11 @@ final class TaskKeeper {
     // MARK: 核心来问的
 
     private func answer(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        // 关了、换了人也已经花掉了，照记
+        if method == "used" {
+            if let record = UsageBook.Record(params) { UsageKeeper.add(record, to: paths) }
+            return .null
+        }
         guard isOn else { throw ToolError("后台已经关了") }
         // 刚换了人，核心还不知道：这件是上一位的，先不办
         let isAway = params["owner"]?.text.map { $0 != settings()["owner"]?["id"]?.text } ?? false

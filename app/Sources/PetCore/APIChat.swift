@@ -43,8 +43,17 @@ public enum APIChat {
         "\(url.scheme ?? "")://\(url.host()?.lowercased() ?? "")" + (url.port.map { ":\($0)" } ?? "")
     }
 
-    public static func body(model: String, messages: [[String: Any]], tools: [ToolDefinition] = []) throws -> Data {
+    /// 用量里写的是哪家：`api.deepseek.com`、`localhost:11434`
+    public static func host(of url: URL) -> String {
+        let name = (url.host() ?? "").lowercased()
+        let isDefault = url.port == nil || (url.scheme?.lowercased() == "https" && url.port == 443) || (url.scheme?.lowercased() == "http" && url.port == 80)
+        return (name.contains(":") && !name.hasPrefix("[") ? "[\(name)]" : name) + (isDefault ? "" : ":\(url.port ?? 0)")
+    }
+
+    /// `asksUsage` 请它最后报一下用了多少 token
+    public static func body(model: String, messages: [[String: Any]], tools: [ToolDefinition] = [], asksUsage: Bool = true) throws -> Data {
         var root: [String: Any] = ["model": model, "messages": messages, "stream": true]
+        if asksUsage { root["stream_options"] = ["include_usage": true] }
         if !tools.isEmpty { root["tools"] = tools.map(\.function) }
         return try JSONSerialization.data(withJSONObject: root)
     }
@@ -57,6 +66,9 @@ public enum APIChat {
 
     /// 不是接口坏了，是它不收我们带的工具
     public static func isAboutTools(status: Int, body: Data) -> Bool { [400, 404, 422].contains(status) && String(decoding: body, as: UTF8.self).contains(#/(?i)tool|function.?call/#) }
+
+    /// 不认的是「顺便报用量」这一项。它报错时可能把整个请求抄回来，里面也有工具，所以先看这个
+    public static func isAboutUsage(status: Int, body: Data) -> Bool { [400, 422].contains(status) && String(decoding: body, as: UTF8.self).contains("stream_options") }
 
     /// 出错时对方返回的说明，截短了给用户看。
     public static func reason(status: Int, body: Data) -> String {
@@ -99,11 +111,29 @@ public struct APIReply: Equatable, Sendable {
         }
     }
 
+    /// 这次请求用了多少 token，接口说的
+    public struct Usage: Equatable, Sendable {
+        public let input: Int
+        public let output: Int
+        public let cached: Int
+
+        public init(input: Int, output: Int, cached: Int) { (self.input, self.output, self.cached) = (input, output, cached) }
+
+        /// 命中缓存的那部分各家写在不同地方
+        init?(_ json: [String: Any]?) {
+            guard let json, let input = json["prompt_tokens"] as? Int, let output = json["completion_tokens"] as? Int, input >= 0, output >= 0 else { return nil }
+            let cached = (json["prompt_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? json["prompt_cache_hit_tokens"] as? Int ?? json["cached_tokens"] as? Int ?? 0
+            self.init(input: input, output: output, cached: max(0, cached))
+        }
+    }
+
     static let maxToolRequests = 8
 
     public private(set) var text = ""
     public private(set) var toolRequests: [ToolRequest] = []
     public private(set) var failure: String?
+    /// 每一段都报的，报的是到这一刻的总数，留最后一次
+    public private(set) var usage: Usage?
 
     public init() {}
 
@@ -116,7 +146,10 @@ public struct APIReply: Equatable, Sendable {
             next.failure = (error as? [String: Any])?["message"] as? String ?? "\(error)"
             return (next, nil)
         }
-        guard let choice = (root["choices"] as? [[String: Any]])?.first, let delta = choice["delta"] as? [String: Any] else { return (self, nil) }
+        let choice = (root["choices"] as? [[String: Any]])?.first
+        // Kimi 把整份放在 choices 里
+        if let usage = Usage(root["usage"] as? [String: Any] ?? choice?["usage"] as? [String: Any]) { next.usage = usage }
+        guard let delta = choice?["delta"] as? [String: Any] else { return (next, nil) }
         for part in delta["tool_calls"] as? [[String: Any]] ?? [] { next.add(part) }
         let piece = delta["content"] as? String ?? ""
         next.text += piece

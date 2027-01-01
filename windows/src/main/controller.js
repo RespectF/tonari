@@ -36,6 +36,7 @@ import { askOnce, settingFor } from './session.js'
 import { SkillShelf } from './skills.js'
 import { readStatuses } from './status.js'
 import { TaskKeeper, taskNews } from './tasks.js'
+import { UsageBook } from './usage.js'
 import { ToolHost } from './toolhost.js'
 
 const HIDDEN = Object.freeze({ mode: 'hidden' })
@@ -56,6 +57,7 @@ export class PetController extends EventEmitter {
   constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, makePipe = null, languages = { use: () => 'zh-Hans' }, openLink, outsideFetch = fetch, lookForMatch, scout = new HeroScout({ log }), gameScreen = new GameScreen({ log }), home = paths.root, env = {} }) {
     super()
     Object.assign(this, { paths, vault, fetch, outsideFetch, readIdle: idleSeconds, log, languages })
+    this.usage = new UsageBook({ file: paths.usage, log })
     const saved = readJSON(paths.config, log)
     this.isFirstRun = saved === undefined
     // 以前就在用的人不用再走一遍引导
@@ -88,8 +90,8 @@ export class PetController extends EventEmitter {
 
   /** 日记、记忆、惦记、工具和聊天，各管一摊 */
   #hire({ hands, notebook, read, capture, toolServer }) {
-    const { paths, vault, fetch, log } = this
-    const ask = (options, text) => askOnce({ ...options, vault, fetch, paths }, text)
+    const { paths, vault, fetch, usage, log } = this
+    const ask = (options, text) => askOnce({ ...options, vault, fetch, paths, usage }, text)
     this.diary = new DiaryKeeper({ paths, ask, log })
     this.memory = new MemoryKeeper({ paths, ask, log })
     this.care = new CareKeeper({ paths, ask, log })
@@ -101,7 +103,7 @@ export class PetController extends EventEmitter {
       onAsk: (ask) => this.#showAsk(ask), onActivity: (text) => this.#showActivity(text),
     })
     this.chat = new Conversation({
-      paths, vault, fetch, log, host: this.host, toolServer, desk: new AttachmentDesk({ read, capture }), canAct: () => this.config.tools,
+      paths, vault, fetch, usage, log, host: this.host, toolServer, desk: new AttachmentDesk({ read, capture }), canAct: () => this.config.tools,
       definitions: () => [...toolDefinitions, ...this.tasks.tools, ...(this.config.crib ? this.crib.tools : []), ...this.abilities.definitions()], briefing: (history, tools) => this.#briefing(history, tools),
     })
     this.chat.on('change', () => this.#notify())
@@ -114,7 +116,7 @@ export class PetController extends EventEmitter {
   #handOver({ hands, read, makePipe }) {
     const { paths, vault, fetch, log } = this
     this.tasks = new TaskKeeper({
-      folder: paths.tasks, fetch, makePipe, log, question: (call) => this.errands.question(call), report: (result) => this.#hear(result), remind: (text, isTainted) => this.#ring(`⏰ ${text}`, isTainted), note: (text) => this.chat.note(text),
+      folder: paths.tasks, fetch, makePipe, log, question: (call) => this.errands.question(call), report: (result) => this.#hear(result), remind: (text, isTainted) => this.#ring(`⏰ ${text}`, isTainted), note: (text) => this.chat.note(text), used: (used) => this.usage.add(used),
       // 用 Claude Code 订阅的，到点先问一声：官方只说额度给普通个人使用，没写自动跑算不算
       mine: () => ({ owner: { id: this.config.character, name: this.sheet.name }, asksFirst: this.sheet.brain.kind === 'claude-code', extras: this.abilities.extras() }),
       jobFor: (name, args, isTainted) => this.abilities.job(name, args, { hasOutsideContent: isTainted }), act: (call) => this.#actOnTask(call, hands, read),
@@ -133,10 +135,10 @@ export class PetController extends EventEmitter {
 
   /** 打游戏时：开局前翻小抄，对局中不出声、不看屏幕 */
   #sitBeside(lookForMatch, scout, gameScreen) {
-    const { paths, vault, fetch, outsideFetch, log } = this
+    const { paths, vault, fetch, usage, outsideFetch, log } = this
     this.match = new MatchWatch({ look: lookForMatch, log })
     this.match.on('change', (isPlaying, isOver) => this.#matchChanged(isPlaying, isOver))
-    this.crib = new Crib({ site: new Aramkit({ folder: paths.crib, fetch: outsideFetch, log }), ask: (system, text) => askOnce({ brain: this.sheet.brain, system, vault, fetch, paths }, text), isPlaying: () => this.match.isPlaying || this.scout.step === 'play', log })
+    this.crib = new Crib({ site: new Aramkit({ folder: paths.crib, fetch: outsideFetch, log }), ask: (system, text) => askOnce({ brain: this.sheet.brain, system, vault, fetch, paths, usage }, text), isPlaying: () => this.match.isPlaying || this.scout.step === 'play', log })
     this.crib.on('change', () => { this.#noticeMissed(); this.#notify(); this.emit('note') })
     this.crib.on('missed', () => { if (!this.isHushed) this.speak(t('认出你这把玩谁了，可是没拿到小抄。等会儿自己翻一下试试')) })
     this.scout = scout
@@ -409,7 +411,7 @@ export class PetController extends EventEmitter {
   async trial(character, changes) {
     const sheet = sheetWith(this.people.presets[character], changes)
     const system = systemPrompt({ sheet, me: this.config.me })
-    const reply = await askOnce({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths }, userMessage(t('打个招呼吧'), { now: new Date() }))
+    const reply = await askOnce({ brain: sheet.brain, system, vault: this.vault, fetch: this.fetch, paths: this.paths, usage: this.usage }, userMessage(t('打个招呼吧'), { now: new Date() }))
     return cleanReply(reply)
   }
 

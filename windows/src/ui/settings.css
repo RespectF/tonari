@@ -44,3 +44,6 @@ input[type=time], input[type=date] { font: inherit; color: inherit; background: 
 .line.log { min-height: 0; padding: 8px 14px; font-size: 12px; } .line.log > svg { width: 14px; height: 14px; flex: none; color: #2E8B4B; } .line.log.no > svg { color: var(--faint); } .line.log .when { width: 132px; }
 .foot a { color: var(--deep); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .line.update .text small { display: block; } .line.update small.bad { color: var(--danger); }
+/* 用量：三格并排，数字对齐 */
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 11px 14px 12px; } .stats + .line { border-top: 1px solid var(--hairline); }
+.stat small { display: block; color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere; } .stat b { display: block; font-size: 19px; line-height: 1.4; font-variant-numeric: tabular-nums; } .amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -22,6 +22,8 @@ public struct PetPaths: Sendable {
     public var timers: URL { root.appending(path: "timers.json") }
     /// 写日记用的当天记录，写完就删
     public var dayBook: URL { root.appending(path: "day-log.json") }
+    /// 用自己的模型 API 花了多少 token
+    public var usage: URL { root.appending(path: "usage.json") }
     public var memory: URL { root.appending(path: "memory.json") }
     /// 她惦记着、到时候要问的事
     public var followUps: URL { root.appending(path: "follow-ups.json") }

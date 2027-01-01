@@ -30,7 +30,17 @@ export function lineReader() {
   }
 }
 
-/** 流式回复的一行：返回 `{ delta }`、`{ calls }`（零碎的工具请求）、`{ done: true }`、`{ error }` 或 null */
+const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null)
+
+/** 这次请求用了多少 token；没说返回 null。命中缓存的那部分各家写在不同地方，Kimi 把整份放在 `choices` 里 */
+export function readUsage(root) {
+  const usage = root.usage ?? root.choices?.[0]?.usage
+  const [input, output] = [count(usage?.prompt_tokens), count(usage?.completion_tokens)]
+  if (input === null || output === null) return null
+  return { input, output, cached: count(usage.prompt_tokens_details?.cached_tokens) ?? count(usage.prompt_cache_hit_tokens) ?? count(usage.cached_tokens) ?? 0 }
+}
+
+/** 流式回复的一行：返回 `{ delta }`、`{ calls }`（零碎的工具请求）、`{ usage }`（可能和前两样一起来）、`{ done: true }`、`{ error }` 或 null */
 export function parseSSE(line) {
   if (!line.startsWith('data:')) return null
   const body = line.slice(5).trim()
@@ -39,8 +49,9 @@ export function parseSSE(line) {
     const root = JSON.parse(body)
     if (root.error) return { error: root.error.message ?? t('服务出错了') }
     const { content: delta, tool_calls: calls } = root.choices?.[0]?.delta ?? {}
-    if (Array.isArray(calls) && calls.length) return { calls, ...(delta ? { delta } : {}) }
-    return delta ? { delta } : null
+    const usage = readUsage(root)
+    const event = { ...(Array.isArray(calls) && calls.length ? { calls } : {}), ...(delta ? { delta } : {}), ...(usage ? { usage } : {}) }
+    return Object.keys(event).length ? event : null
   } catch {
     return null
   }

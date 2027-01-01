@@ -28,7 +28,7 @@ export class Office {
       prepare: async (id, owner, { place }) => { const setup = await shell.prepare(id, owner); return setup.isAway ? setup : { ...setup, definitions: [...setup.definitions, ...looks.definitions({ place })] } },
       look: async (name, args, how) => (looks.has(name) ? { question: null, activity: looks.activity(name) } : shell.look(name, args, how)),
       run: async (name, args, { place, ...how }) => (looks.has(name) ? { text: await looks.run(name, args, { place, signal: how.signal }) } : shell.run(name, args, how)),
-      report: (result) => shell.report(result), changed: () => shell.changed(),
+      report: (result) => shell.report(result), used: (used) => shell.used?.(used), changed: () => shell.changed(),
     }
   }
 

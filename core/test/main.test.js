@@ -25,7 +25,7 @@ function open(methods = {}) {
 test('打招呼时报上协议版本、进程号和聊天能用的工具', async () => {
   const { child, ask } = open()
   const hello = await ask('hello', { folder: temporary(), perDay: 10 })
-  assert.deepEqual([hello.protocol, hello.pid, hello.tools.map((tool) => tool.name)], [3, child.pid, ['start_task', 'check_tasks', 'stop_task', 'set_schedule', 'list_schedules', 'stop_schedule', 'get_weather', 'work_log']])
+  assert.deepEqual([hello.protocol, hello.pid, hello.tools.map((tool) => tool.name)], [4, child.pid, ['start_task', 'check_tasks', 'stop_task', 'set_schedule', 'list_schedules', 'stop_schedule', 'get_weather', 'work_log']])
   assert.match(hello.node, /^v\d+/)
   child.stdin.end()
   assert.deepEqual(await once(child, 'exit'), [0, null])
@@ -61,7 +61,7 @@ async function fakeModel(script) {
     const { messages } = JSON.parse(Buffer.concat(await request.toArray()).toString('utf8'))
     const next = script(messages)
     const delta = typeof next === 'string' ? { content: next } : { tool_calls: [{ index: 0, id: `c${messages.length}`, function: { name: next.name, arguments: JSON.stringify(next.args) } }] }
-    response.end(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
+    response.end(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 7, completion_tokens: 2 } })}\n\ndata: [DONE]\n\n`)
   })
   await listen(server)
   return { baseURL: `http://127.0.0.1:${server.address().port}/v1` }
@@ -73,13 +73,13 @@ test('真的进程、真的接口：等点头时被强行结束，重新打开�
     if (!said.includes('三份材料')) return { name: 'find_files', args: { name: '材料' } }
     return said.includes('写好了') ? '写好了，放在备忘录里' : { name: 'add_note', args: { title: '小结', content: '三点' } }
   })
-  const [folder, written, reports] = [temporary(), [], []]
+  const [folder, written, reports, spent] = [temporary(), [], [], []]
   let tasks = []
   const methods = {
     prepare: () => ({ brain: { kind: 'api', model: 'fake', baseURL: model.baseURL }, key: null, person: { identity: '你是「小克」。' }, definitions: ['find_files', 'add_note'].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })) }),
     look: ({ name, args }) => ({ question: name === 'add_note' ? { title: '写进备忘录', detail: args.content } : null, activity: name }),
     run: ({ name, args }) => { if (name === 'add_note') { written.push(args); return { text: '写好了' } } return { text: '三份材料' } },
-    report: (result) => { reports.push(result) }, changed: (now) => { tasks = now.tasks },
+    report: (result) => { reports.push(result) }, changed: (now) => { tasks = now.tasks }, used: (used) => { spent.push(used) },
   }
   const first = open(methods)
   await first.ask('hello', { folder, perDay: 10 })
@@ -94,6 +94,7 @@ test('真的进程、真的接口：等点头时被强行结束，重新打开�
   await second.ask('answer', { id: tasks[0].id, call: tasks[0].ask.id, answer: 'allowed' })
   await eventually(() => reports.length, '结果')
   assert.deepEqual([written, reports[0].isDone, reports[0].text], [[{ title: '小结', content: '三点' }], true, '写好了，放在备忘录里'])
+  assert.deepEqual(spent.at(-1), { service: new URL(model.baseURL).host, model: 'fake', input: 7, output: 2, cached: 0 })
   second.child.stdin.end()
   await once(second.child, 'exit')
 })

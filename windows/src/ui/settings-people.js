@@ -4,6 +4,7 @@ import { whileSame } from './fresh.js'
 import { bar, call, field, foot, group, lead } from './form.js'
 import { msg, t } from './i18n.js'
 import { refresh, show } from './settings.js'
+import { usageGroup } from './settings-usage.js'
 
 let selected = null
 
@@ -19,7 +20,7 @@ const LOCAL = {
 
 function brainFields(form, providers, rerender, tell) {
   const kind = field(t('接入'), segments([['Claude Code', 'claude-code'], ['Codex', 'codex'], [t('自己的模型 API'), 'api']], form.brain.kind, (id) => { switchKind(form, id); rerender() }))
-  if (form.brain.kind === 'api') return [...group(t('用什么模型说话'), kind, ...apiFields(form, providers, rerender, tell)), foot(t('密钥加密存在本机，只发给上面这个地址'))]
+  if (form.brain.kind === 'api') return [...group(t('用什么模型说话'), kind, ...apiFields(form, providers, rerender, tell)), foot(t('密钥加密存在本机，只发给上面这个地址')), ...usageGroup()]
   const text = (key, placeholder) => { const input = el('input', { type: 'text', value: form.brain[key], placeholder, oninput: () => { form.brain[key] = input.value } }); return input }
   const [model, program, note] = LOCAL[form.brain.kind]
   return [...group(t('用什么模型说话'), kind, field(t('模型'), text('model', t(model))), field(t('程序位置'), text('path', t(program)))), foot(t(note))]

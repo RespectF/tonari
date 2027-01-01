@@ -21,6 +21,7 @@ enum Snapshot {
                 try saveOutfits(to: directory.appending(path: "outfits.png"))
                 try saveFestivals(to: directory.appending(path: "festivals.png"))
             }
+            if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "usage" { return try save(usageSheet(), to: directory.appending(path: "usage.png")) }
             try save(taskSheet(), to: directory.appending(path: "tasks.png"))
             if ProcessInfo.processInfo.environment["DESKPET_ONLY_UI"] == "tasks" { return }
             try save(scheduleSheet(), to: directory.appending(path: "schedule.png"))
@@ -32,6 +33,7 @@ enum Snapshot {
             try save(bubbleSheet(), to: directory.appending(path: "bubbles.png"))
             try save(settingsSheet(), to: directory.appending(path: "settings.png"))
             try save(guideSheet(), to: directory.appending(path: "guide.png"))
+            try save(usageSheet(), to: directory.appending(path: "usage.png"))
         } catch {
             FileHandle.standardError.write(Data("截图失败：\(error)\n".utf8))
             exit(1)
@@ -190,6 +192,21 @@ enum Snapshot {
             view.appearance = NSAppearance(named: .aqua)
             return view
         }, columns: 2)
+    }
+
+    /// 还没用过、只用一个模型、用过两个
+    private static func usageSheet() throws -> NSView {
+        let count = { (input: Int, output: Int, cached: Int) in APIReply.Usage(input: input, output: output, cached: cached) }
+        let one = UsageBook().adding(.init(service: "api.deepseek.com", model: "deepseek-chat", count: count(128_400, 6300, 91_000)), at: Date())
+        let two = one.adding(.init(service: "dashscope.aliyuncs.com", model: "qwen-plus", count: count(4_512_000, 181_300, 0)), at: Date()).adding(.init(service: "localhost:11434", model: "llama", count: nil), at: Date())
+        return grid(try [UsageBook(), one, two].enumerated().map { index, book in
+            let place = PetPaths(root: paths.root.appending(path: "usage-\(index)"))
+            try FileManager.default.createDirectory(at: place.root, withIntermediateDirectories: true)
+            try book.save(to: place.usage)
+            let view = NSHostingView(rootView: UsageSettings(paths: place).frame(width: 540).padding(20).background(Theme.paper))
+            view.appearance = NSAppearance(named: .aqua)
+            return view
+        }, columns: 1)
     }
 
     /// 每一张都从头来，前一张换过的人、改过的设置不带过去
