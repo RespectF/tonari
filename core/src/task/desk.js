@@ -291,7 +291,7 @@ export class TaskDesk {
     // 没填密钥、没填模型名这些，再试也没用
     const open = (options) => { try { return this.open(options) } catch (error) { throw new Hopeless(error.message) } }
     run.session = open({
-      ...rest, brain, system: taskPrompt(person), fetch: this.fetch, maxRounds: MAX_STEPS + 10, needsTools: true,
+      ...rest, brain, system: taskPrompt(person), fetch: this.fetch, onUsage: (used) => this.shell.used?.(used), maxRounds: MAX_STEPS + 10, needsTools: true,
       tools: { server, definitions: run.definitions, call: (name, args) => this.#take(run, name, args) },
     })
     return run.session.send(taskMessage(this.shelf.find(run.id), new Date(this.now())))

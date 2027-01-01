@@ -945,5 +945,16 @@
   "每次用一次模型": "Uses the model once each time",
   "Riot 和腾讯都没认可第三方工具，不能保证零风险": "Riot and Tencent haven’t approved third-party tools, so there’s no guarantee of zero risk",
   "选好英雄就贴上小抄，打完收走。国服要进了游戏才认得到": "Pins the cheat sheet once you pick, and removes it after the game. On the China server it only works once you’re in game",
-  "要先打开「日常」里的「动手帮忙」": "Turn on “Lend a hand” in Everyday first"
+  "要先打开「日常」里的「动手帮忙」": "Turn on “Lend a hand” in Everyday first",
+  "Token 用量": "Token usage",
+  "近 7 天": "Last 7 days",
+  "本月": "This month",
+  "输入": "Input",
+  "输出": "Output",
+  "输入 {input} · 输出 {output}": "{input} in · {output} out",
+  "{service} · {count} 次请求": "{service} · {count} requests",
+  "本月输入命中缓存 {count}": "{count} of this month’s input was cached",
+  "{count} 次请求没拿到用量": "no usage reported for {count} requests",
+  "以服务商账单为准": "Your bill may differ",
+  "今天": "Today"
 }

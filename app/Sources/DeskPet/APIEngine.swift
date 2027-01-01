@@ -14,6 +14,8 @@ final class APIEngine: ChatBackend {
     var onEvent: ((StreamEvent) -> Void)?
     /// 接口不收外接工具的写法，这段对话先不带它们
     var onRefused: (() -> Void)?
+    /// 每次请求说一声用了多少 token
+    var onUsage: ((UsageBook.Record) -> Void)?
 
     private let brain: BrainConfig
     private let tools: ToolHost?
@@ -23,6 +25,8 @@ final class APIEngine: ChatBackend {
     private let readKey: (URL) throws -> String?
     private var messages: [[String: Any]] = []
     private var turns = 0
+    /// 有的接口不认「顺便报用量」这一项，就不再带
+    private var asksUsage = true
     private var lastUsed = Date.distantPast
     private var key: String?
     private var reply: Task<Void, Never>?
@@ -102,18 +106,27 @@ final class APIEngine: ChatBackend {
         var request = Self.request(base.appending(path: "chat/completions"), key: key)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try APIChat.body(model: brain.model, messages: messages, tools: offered)
+        request.httpBody = try APIChat.body(model: brain.model, messages: messages, tools: offered, asksUsage: asksUsage)
         let (bytes, response) = try await Self.network.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
             var body = Data()
             for try await byte in bytes.prefix(Self.maxErrorBytes) { body.append(byte) }
             let reason = APIChat.reason(status: status, body: body)
-            if !offered.isEmpty, APIChat.isAboutTools(status: status, body: body) { throw Refused(reason: reason) }
+            if !(asksUsage && APIChat.isAboutUsage(status: status, body: body)), !offered.isEmpty, APIChat.isAboutTools(status: status, body: body) { throw Refused(reason: reason) }
+            // 去掉「顺便报用量」再试一次：能聊要紧。还是不行，就不是它的错
+            if asksUsage, [400, 422].contains(status) {
+                asksUsage = false
+                do { return try await ask(base: base) } catch {
+                    asksUsage = true
+                    throw error
+                }
+            }
             throw APIChat.Failure(reason)
         }
         onEvent?(.began)
         var reply = APIReply()
+        defer { onUsage?(UsageBook.Record(service: APIChat.host(of: base), model: brain.model, count: reply.usage)) }
         for try await line in bytes.lines {
             let step = reply.reading(line)
             reply = step.reply

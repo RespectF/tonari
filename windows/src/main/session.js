@@ -14,7 +14,8 @@ function programFor(brain, env = process.env) {
 export const settingFor = (brain, { vault, paths }) => (brain.kind === 'api' ? { key: vault.read(brain.baseURL) }
   : { program: programFor(brain), folder: paths.chatHome, environment: childEnvironment(process.env, paths.chatPlugins) })
 
-export const openSession = ({ vault, paths, ...options }) => open({ ...options, ...settingFor(options.brain, { vault, paths }) })
+/** `usage` 是用量账本 */
+export const openSession = ({ vault, paths, usage, ...options }) => open({ ...options, onUsage: (used) => usage?.add(used), ...settingFor(options.brain, { vault, paths }) })
 
 /** 问一次就走，写日记和整理记忆用 */
 export async function askOnce(options, text) {

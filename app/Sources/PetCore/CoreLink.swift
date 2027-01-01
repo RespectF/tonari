@@ -3,7 +3,7 @@ import Foundation
 /// 共用核心放在哪、怎么启动。
 public struct CoreOrder: Sendable {
     /// 协议版本，和 `core/src/main.js` 里的 `PROTOCOL` 一致
-    public static let version = 3
+    public static let version = 4
     private static let passed: Set<String> = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG"]
 
     let node: String

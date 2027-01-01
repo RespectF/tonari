@@ -215,7 +215,7 @@ Claude Code 里可以用 `/desk-pet:pet start|stop|status|rebuild` 控制。右�
 
 要给自己的形象加衣服，在图片文件夹里建 `outfits/<名字>/`，放同名的 PNG 或 WebP，至少一张 `stand`。名字用 `spring` `summer` `autumn` `winter` `night` `new-year` `spring-festival` `hanfu` `christmas`。
 
-**用自己的模型**：接入方式选「自己的模型 API」，填接口地址、密钥、模型名，点「测试连接」。支持 OpenAI 兼容接口，例如 DeepSeek、OpenAI、Kimi、通义千问、OpenRouter 和本机 Ollama。地址必须是 https，只有本机服务可以用 http。
+**用自己的模型**：接入方式选「自己的模型 API」，填接口地址、密钥、模型名，点「测试连接」。支持 OpenAI 兼容接口，例如 DeepSeek、OpenAI、Kimi、通义千问、OpenRouter 和本机 Ollama。地址必须是 https，只有本机服务可以用 http。设置里会列出今天、近 7 天和本月用了多少 token；数字来自接口的返回，没给的只记次数，金额以服务商账单为准。
 
 ## 额度和隐私
 

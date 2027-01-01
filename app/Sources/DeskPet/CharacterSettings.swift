@@ -10,6 +10,7 @@ struct CharacterSettings: View {
             SettingsPage(title: L("角色和模型")) {
                 cards
                 SettingsGroup(title: L("用什么模型说话"), note: footnote) { brain }
+                if model.draft.brain.kind == .api { UsageSettings(paths: model.controller.paths) }
                 SettingsGroup(title: L("她是谁")) {
                     SettingsField(title: L("名字")) { TextField(L("名字"), text: $model.draft.name).paperField() }
                     SettingsField(title: L("外貌")) { TextField(L("外貌"), text: $model.draft.look, prompt: Text(L("一句话，让她知道自己长什么样")), axis: .vertical).lineLimit(1...4).paperField() }

@@ -24,6 +24,9 @@ public enum Language: String, CaseIterable, Sendable {
         }
     }
 
+    /// 写数字用的
+    public var locale: Locale { Locale(identifier: rawValue) }
+
     /// 设置文件可能被手改过，认不出的当成跟随系统
     static func tidy(_ choice: String) -> String { Language(rawValue: choice) == nil ? automatic : choice }
 

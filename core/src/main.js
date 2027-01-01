@@ -6,7 +6,7 @@ import { connect } from './wire.js'
 import { speakFrom } from './words.js'
 
 /** 和桌宠约好的说法。改了就加一，两边对不上时桌宠不会用它 */
-const PROTOCOL = 3
+const PROTOCOL = 4
 const log = (text) => process.stderr.write(`${text}\n`)
 
 let office = null
@@ -41,6 +41,8 @@ const shell = {
   },
   report: (result) => wire.ask('report', result),
   remind: (words) => wire.ask('remind', words),
+  /** 用自己的模型 API 花了多少，账本在桌宠那边 */
+  used: (used) => wire.tell('used', used),
   // 一下子变好几次的，合成一次说
   changed: () => { changing ??= setImmediate(() => { changing = null; wire.tell('changed', office.view()) }) },
 }

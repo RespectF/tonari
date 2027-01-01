@@ -21,13 +21,16 @@ class NoTools extends Error {}
 
 /** OpenAI 兼容接口。一次对话一个实例，记着前面几轮。 */
 class ApiSession {
-  /** `tools` 是 `{ definitions: 她能用的, call(名字, 参数) → { text }, onRefused: 接口不收外接工具时 }`；`plainSystem` 是不带工具时的提示词 */
-  constructor({ brain, system, plainSystem = system, tools = null, key, fetch, stallMs, maxRounds = MAX_ROUNDS, needsTools = false }) {
+  /**
+   * `onUsage({ service, model, input, output, cached })` 每次请求说一声用了多少 token，接口没给数字时后三样是 null。
+   * `tools` 是 `{ definitions: 她能用的, call(名字, 参数) → { text }, onRefused: 接口不收外接工具时 }`；`plainSystem` 是不带工具时的提示词
+   */
+  constructor({ brain, system, plainSystem = system, tools = null, key, fetch, stallMs, maxRounds = MAX_ROUNDS, needsTools = false, onUsage = () => {} }) {
     this.base = apiBase(brain.baseURL)
     this.key = key ?? ''
     if (!this.key && !isLocal(this.base)) throw new Error(t('还没填这个接口的密钥，在设置里填一下'))
     if (!brain.model.trim()) throw new Error(t('还没填模型名，在设置里填一下'))
-    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, maxRounds, needsTools, tools, plainSystem, messages: [{ role: 'system', content: system }], abort: null })
+    Object.assign(this, { model: brain.model.trim(), fetch, stallMs, maxRounds, needsTools, tools, plainSystem, onUsage, asksUsage: true, messages: [{ role: 'system', content: system }], abort: null })
   }
 
   /** `jpeg` 是随这句话带上的图片（base64） */
@@ -92,21 +95,39 @@ class ApiSession {
     return new Error(this.key.length >= 8 ? reason.replaceAll(this.key, t('[密钥]')) : reason)
   }
 
-  async #stream(messages, signal, timer, onDelta) {
-    const response = await orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
-      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.tools ? { tools: asFunctions(this.tools.definitions) } : {}) }),
+  #request(messages, signal) {
+    return orAborted(signal, this.fetch(endpoint(this.base, 'chat/completions'), {
+      method: 'POST', signal, redirect: 'error', body: JSON.stringify({ model: this.model, messages, stream: true, ...(this.asksUsage ? { stream_options: { include_usage: true } } : {}), ...(this.tools ? { tools: asFunctions(this.tools.definitions) } : {}) }),
       headers: { 'content-type': 'application/json', ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) },
     }))
+  }
+
+  async #stream(messages, signal, timer, onDelta) {
+    const response = await this.#request(messages, signal)
     if (!response.ok) {
       const detail = await orAborted(signal, response.text().catch(() => ''))
-      if (this.tools && [400, 404, 422].includes(response.status) && /tool|function.?call/i.test(detail)) throw new NoTools(detail)
+      // 报错时可能把整个请求抄回来，里面也有工具，所以先看是不是「报用量」的事
+      const isAboutUsage = this.asksUsage && detail.includes('stream_options')
+      if (!isAboutUsage && this.tools && [400, 404, 422].includes(response.status) && /tool|function.?call/i.test(detail)) throw new NoTools(detail)
+      if (this.asksUsage && [400, 422].includes(response.status)) return this.#streamWithoutUsage(messages, signal, timer, onDelta)
       throw new Error(describeStatus(response.status, detail))
     }
     const reader = response.body.getReader()
-    try { return await this.#read(reader, signal, timer, onDelta) } finally { reader.cancel().catch(() => {}) }
+    let usage = null
+    // 每一段都报的，报的是到这一刻的总数，留最后一次
+    try { return await this.#read(reader, signal, timer, onDelta, (latest) => { usage = latest }) } finally {
+      reader.cancel().catch(() => {})
+      this.onUsage({ service: this.base.host, model: this.model, ...(usage ?? { input: null, output: null, cached: null }) })
+    }
   }
 
-  async #read(reader, signal, timer, onDelta) {
+  /** 有的接口不认「顺便报用量」这一项，去掉再试一次：能聊要紧。还是不行，就不是它的错 */
+  async #streamWithoutUsage(...order) {
+    this.asksUsage = false
+    try { return await this.#stream(...order) } catch (error) { this.asksUsage = true; throw error }
+  }
+
+  async #read(reader, signal, timer, onDelta, onUsage) {
     const lines = lineReader()
     let reply = ''
     let calls = []
@@ -117,6 +138,7 @@ class ApiSession {
       for (const event of lines(value).map(parseSSE)) {
         if (event?.error) throw new Error(event.error)
         if (event?.done) return { reply, calls }
+        if (event?.usage) onUsage(event.usage)
         if (event?.calls) calls = joinCalls(calls, event.calls)
         if (event?.delta) { reply += event.delta; onDelta(reply) }
       }

@@ -87,7 +87,7 @@ export async function fakeServer(reply) {
   return { seen, base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
 }
 
-export const openAIStream = (text) => [...text].map((word) => `data: ${JSON.stringify({ choices: [{ delta: { content: word } }] })}\n\n`).join('') + 'data: [DONE]\n\n'
+export const openAIStream = (text) => [...text].map((word) => `data: ${JSON.stringify({ choices: [{ delta: { content: word } }] })}\n\n`).join('') + `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 1200, completion_tokens: 30, prompt_tokens_details: { cached_tokens: 1000 } } })}\n\ndata: [DONE]\n\n`
 /** 让假模型请求一个工具 */
 export const openAIUse = (name, args) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: `call_${name}`, function: { name, arguments: JSON.stringify(args) } }] } }] })}\n\ndata: [DONE]\n\n`
 

@@ -141,7 +141,7 @@ struct CoreKeeperTests {
 
     @Test("它自己退出时，把它最后说的话记下来")
     func lastWords() async throws {
-        let (script, notes) = (try fake("process.stdin.once('data', () => { console.log(JSON.stringify({ id: 1, result: { protocol: 3, pid: process.pid } })); setTimeout(() => { throw new Error('磁盘满了') }, 50) })"), Notes())
+        let (script, notes) = (try fake("process.stdin.once('data', () => { console.log(JSON.stringify({ id: 1, result: { protocol: 4, pid: process.pid } })); setTimeout(() => { throw new Error('磁盘满了') }, 50) })"), Notes())
         defer { try? FileManager.default.removeItem(atPath: script) }
         let keeper = keeper(script: script, pace: CoreKeeper.Pace(beat: .seconds(3600), waits: [.seconds(3600)]), notes: notes)
         await keeper.start()

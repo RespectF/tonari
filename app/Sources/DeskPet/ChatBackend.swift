@@ -20,6 +20,7 @@ enum ChatBackends {
         guard brain.kind == .api else { return ChatEngine(brain: brain, paths: paths, tools: tools) }
         let engine = APIEngine(brain: brain, tools: tools)
         engine.onRefused = onRefused
+        engine.onUsage = { UsageKeeper.add($0, to: paths) }
         return engine
     }
 }

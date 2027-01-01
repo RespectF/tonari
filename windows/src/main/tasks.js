@@ -43,14 +43,14 @@ const isSame = (one, other) => ['title', 'detail', 'to', 'mark'].every((key) => 
 export class TaskKeeper extends EventEmitter {
   /**
    * `setting()` 是用哪个模型、她是谁、有哪些工具；`mine()` 是桌面上的是谁（`owner`）、到点要不要先问（`asksFirst`）、另外有哪些工具能挑（`extras`）；`jobFor(名字, 参数, 碰没碰过外面的内容)` 给外接工具和翻做法的办法；
-   * `question(call)` 是会留下东西的小事要问的；`act(call)` 真正动手；`report(结果)` 说给你听；`remind(要说的话, 是不是外面来的)` 是到点叫一声；`note(文字)` 在聊天里留一行
+   * `question(call)` 是会留下东西的小事要问的；`act(call)` 真正动手；`report(结果)` 说给你听；`remind(要说的话, 是不是外面来的)` 是到点叫一声；`note(文字)` 在聊天里留一行；`used(用量)` 是模型又花了多少
    */
-  constructor({ folder, setting, mine = () => ({}), jobFor, question, act, report, remind, note = () => {}, fetch, makePipe = null, log }) {
+  constructor({ folder, setting, mine = () => ({}), jobFor, question, act, report, remind, used, note = () => {}, fetch, makePipe = null, log }) {
     super()
     Object.assign(this, { folder, mine, jobFor, question, act, note, log, desk: null, isOn: false, seen: new Set(), drawn: '' })
     this.parts = {
       fetch, log, makePipe,
-      shell: { prepare: async () => setting(), look: async (name, args, how) => this.#look(name, args, how), run: (name, args, how) => this.#run(name, args, how), report: async (result) => report(result), remind: async ({ text, isTainted }) => remind(text, isTainted === true), changed: () => this.#changed() },
+      shell: { prepare: async () => setting(), look: async (name, args, how) => this.#look(name, args, how), run: (name, args, how) => this.#run(name, args, how), report: async (result) => report(result), remind: async ({ text, isTainted }) => remind(text, isTainted === true), used, changed: () => this.#changed() },
     }
   }
 

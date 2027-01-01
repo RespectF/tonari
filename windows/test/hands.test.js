@@ -117,9 +117,10 @@ test('模型不支持工具：自动改成只聊天，不报错；别的错照�
   api.calls[1].finish()
   await sending
   assert.equal(texts(pet).at(-1), '在')
-  const other = makePet({}, { refuse: [{ status: 400, text: 'bad key k-k-k-k-k' }] })
+  const other = makePet({}, { refuse: Array(2).fill({ status: 400, text: 'bad key k-k-k-k-k' }) })
   await other.pet.send('在吗')
   assert.match(other.pet.view().notice.text, /接口返回 400/)
+  assert.deepEqual(other.api.calls.map((body) => 'stream_options' in body), [true, false])
 })
 
 test('事情办了一半才断线：不给「再试一次」，免得重复办', async () => {

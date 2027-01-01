@@ -20,9 +20,9 @@ export class Conversation extends EventEmitter {
    * `briefing(聊天记录, 能不能动手)` 返回 `{ brain, system }`；`host` 是工具，`toolServer()` 是给 Claude Code 的工具通道，
    * `canAct()` 是「动手帮忙」开没开，`definitions()` 是她这会儿能用的全部工具
    */
-  constructor({ paths, vault, fetch, desk, host, toolServer, canAct, definitions, briefing, log }) {
+  constructor({ paths, vault, fetch, usage, desk, host, toolServer, canAct, definitions, briefing, log }) {
     super()
-    Object.assign(this, { paths, vault, fetch, desk, host, toolServer, canAct, definitions, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false, metOutside: false })
+    Object.assign(this, { paths, vault, fetch, usage, desk, host, toolServer, canAct, definitions, briefing, log, session: null, isOutdated: false, turns: 0, lastTalk: 0, hasOutsideContent: false, metOutside: false })
     desk.on('change', () => this.emit('change'))
     desk.on('problem', (error) => this.say({ text: error.message, isError: true }))
   }
@@ -120,7 +120,7 @@ export class Conversation extends EventEmitter {
     const { brain, system: plainSystem } = this.briefing(this.history, false)
     const tools = this.#tools(brain)
     const system = tools ? this.briefing(this.history, true).system : plainSystem
-    this.session = openSession({ brain, system, plainSystem, tools, vault: this.vault, fetch: this.fetch, paths: this.paths })
+    this.session = openSession({ brain, system, plainSystem, tools, vault: this.vault, fetch: this.fetch, paths: this.paths, usage: this.usage })
     this.lastTalk = Date.now()
     return this.session
   }
