@@ -1,0 +1,9 @@
+html, body { overflow: hidden; background: transparent; }
+.menu { position: absolute; width: max-content; min-width: 176px; max-width: 320px; padding: 5px; border-radius: 13px; outline: none; }
+#root > .menu { visibility: hidden; } #root.placed > .menu { visibility: visible; } #root > .menu.sub { display: none; } #root > .menu.sub.open { display: block; } #root.measuring > .menu.sub { display: block; }
+.menu.sub { overflow-y: auto; }
+.menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px 6px 9px; border-radius: 8px; text-align: left; line-height: 1.45; } .menu button:focus-visible { outline: none; }
+.menu button.now { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.menu button > svg { width: 16px; height: 16px; flex: none; color: var(--deep); } .menu button > .blank { width: 16px; flex: none; }
+.menu span.text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .menu button > svg.more { width: 13px; height: 13px; margin-right: -3px; color: var(--faint); }
+.menu hr { border: 0; border-top: 1px solid var(--hairline); margin: 4px 9px; }

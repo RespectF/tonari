@@ -3,11 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, test } from 'node:test'
 import { KINDS, ShapeError, augmentBook, findHeroes, heroBook, initials, makeSheet, pickHero, readable, tidyVersion } from '../src/core/crib.js'
+import { itemBook, makeBuilds, readableBuilds } from '../src/core/crib-items.js'
 import { readWhy, unexplained, whyQuestion } from '../src/core/crib-why.js'
 import { setLanguage } from '../src/core/lang.js'
 import { Aramkit } from '../src/main/aramkit.js'
 import { MatchWatch } from '../src/main/match.js'
-import { fakeSite, heroes, augments, numbers } from './crib-data.js'
+import { fakeSite, heroes, augments, builds, items, numbers } from './crib-data.js'
 import { finishAll, makePet, pause, temporary } from './helpers.js'
 
 afterEach(async () => { setLanguage('zh-Hans'); await finishAll() })
@@ -40,6 +41,22 @@ test('小抄里任何地方都没有胜率和场数', () => {
   const sheet = makeSheet(numbers(103), 103, book)
   assert.doesNotMatch(JSON.stringify(sheet), /rate|lift|count|0\.\d/i)
   assert.deepEqual(Object.keys(readable(sheet, book).stages[0].gold.good[0]), ['name', 'why'])
+})
+
+test('推荐出装：好的在前，只差一件的、没什么人用的不列，下架的装备不写', () => {
+  const made = makeBuilds(builds, itemBook(items))
+  assert.deepEqual(made.map(({ core }) => core), [[6676, 3031, 3036], [3032, 3085, 3031]])
+  assert.deepEqual({ ...made[0], core: null }, { start: [1036, 1001], boots: 3006, core: null, later: [6333, 3072] })
+  assert.doesNotMatch(JSON.stringify(made), /rate|count|0\.\d/i, '不留胜率和场数')
+  assert.deepEqual(readableBuilds(made, itemBook(items))[0].boots, [{ name: '战靴', why: '战靴的效果' }])
+})
+
+test('出装的资料读不懂就当没有，海克斯照样排', () => {
+  for (const raw of [undefined, null, {}, { filtered: { archetypes: 'x' } }, { filtered: { archetypes: [{ profiles: [null, { sampleCount: 9e5, winRate: 0.5 }] }] } }]) assert.deepEqual(makeBuilds(raw, itemBook(items)), [])
+  assert.deepEqual(makeBuilds(builds, {}), [])
+  assert.throws(() => itemBook([]), ShapeError)
+  const { builds: none, stages } = makeSheet({ ...numbers(103), builds: undefined }, 103, book, itemBook(items))
+  assert.deepEqual([none, stages.length], [[], 4])
 })
 
 test('每种颜色最多列 8 个', () => {
@@ -89,6 +106,41 @@ test('取数据：翻到哪个取哪个，同一版不重复取；不碰 /api/�
   const fresh = await kit().hero(103, await kit().book('zh-Hans'))
   assert.equal(fresh.date, '2027-01-02')
   assert.equal(fs.readdirSync(folder).filter((name) => name.startsWith('hero-')).length, 1, '新的盖掉旧的')
+})
+
+test('装备资料没拿到：海克斯照样翻，歇一会儿再补上出装', async () => {
+  const site = Object.assign(fakeSite(), { hasItems: false })
+  let now = 1e12
+  const { crib: folder } = temporary()
+  const turn = async () => { const book = await kit.book('zh-Hans'); return (await kit.hero(103, book)).sheet }
+  const kit = new Aramkit({ folder, fetch: site.fetch, log: () => {}, now: () => now })
+  const first = await turn()
+  assert.deepEqual([first.stages.length, first.builds], [4, null])
+  const count = site.asked.length
+  site.hasItems = true
+  await turn()
+  assert.equal(site.asked.length, count, '刚没拿到，先不再问')
+  now += 4 * 60_000
+  assert.equal((await turn()).builds.length, 2)
+  assert.deepEqual(site.asked.slice(count).map((url) => url.split('/').at(-1)), ['items.json', '103.json'], '只补缺的')
+})
+
+test('上一版存下来的没有出装：断网时照样能翻，连上了补齐', async () => {
+  const site = fakeSite()
+  let now = 1e12
+  const { crib: folder } = temporary()
+  const kit = new Aramkit({ folder, fetch: site.fetch, log: () => {}, now: () => now })
+  await kit.hero(103, await kit.book('zh-Hans'))
+  const rewrite = (name, change) => { const file = path.join(folder, `${name}.json`); fs.writeFileSync(file, JSON.stringify(change(JSON.parse(fs.readFileSync(file, 'utf8'))))) }
+  rewrite('names-zh-Hans', ({ items: _items, ...rest }) => rest)
+  rewrite('hero-103', ({ sheet: { builds: _builds, ...sheet }, ...rest }) => ({ ...rest, sheet }))
+  site.mode = 'offline'
+  now += 7 * 3_600_000
+  const old = await kit.hero(103, await kit.book('zh-Hans'))
+  assert.deepEqual([old.sheet.stages.length, old.isOld], [4, true])
+  site.mode = 'online'
+  now += 7 * 3_600_000
+  assert.equal((await kit.hero(103, await kit.book('zh-Hans'))).sheet.builds.length, 2)
 })
 
 test('同时要同一份只问一次', async () => {

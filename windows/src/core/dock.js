@@ -3,7 +3,8 @@ const DELAY_MS = 15_000
 const TUCKED_DELAY_MS = 3000
 const ENOUGH_OUTSIDE = 0.25
 const RESTFUL = ['idle', 'working', 'sleeping', 'writing']
-const TUCKED = [...RESTFUL, 'waiting', 'celebrating', 'caring']
+/** 你亲手藏的，生着气也躲：闭着眼不理你 */
+const TUCKED = [...RESTFUL, 'waiting', 'celebrating', 'caring', 'angry', 'sulking']
 
 export const OUT = Object.freeze({ edge: null, quietSince: null })
 export const tuckedAt = (edge) => ({ edge, quietSince: -Infinity })

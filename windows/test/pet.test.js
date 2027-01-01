@@ -37,11 +37,11 @@ test('互动优先，赌气时说话也板着脸，闲 5 分钟睡着', () => {
   assert.equal(resolveMood({ idleSeconds: 300 }), 'sleeping')
 })
 
-test('晃晕后要慢慢摸三下，道歉一句就好，不管她 5 分钟消气', () => {
+test('晃晕后要慢慢摸三下，道歉一句就好，不管她 1 分钟消气', () => {
   const upset = shaken(0)
   assert.equal(phase(upset, 1000), 'dizzy')
   assert.equal(phase(upset, 3000), 'angry')
-  assert.equal(phase(upset, 300_000), 'calm')
+  assert.deepEqual([phase(upset, 59_999), phase(upset, 60_000)], ['angry', 'calm'])
   const first = soothed(upset, 3000)
   assert.equal(first.reaction, 'stillAngry')
   assert.equal(soothed(first.temper, 3500).reaction, null)
@@ -54,6 +54,17 @@ test('晃晕后要慢慢摸三下，道歉一句就好，不管她 5 分钟消�
   assert.ok(isApology('好啦对不起嘛') && !isApology('今天真忙'))
   assert.match(feeling(upset, 3000), /赌气/)
   assert.equal(feeling(CALM, 0), null)
+})
+
+test('生气时你把她拖到边上，照样躲；自己不会主动躲', () => {
+  for (const mood of ['angry', 'sulking']) {
+    assert.ok(isDocked(observe(tuckedAt('right'), { mood, isEngaged: false, now: 0 }), 0), mood)
+    assert.ok(!isDocked(observe(OUT, { mood, isEngaged: false, now: 0 }), 60_000), mood)
+  }
+  // 刚晃完松手还晕着，晕完就回去躲好
+  const dizzy = observe(tuckedAt('right'), { mood: 'dizzy', isEngaged: false, now: 0 })
+  assert.ok(!isDocked(dizzy, 2000))
+  assert.ok(isDocked(observe(dizzy, { mood: 'angry', isEngaged: false, now: 2500 }), 5500))
 })
 
 test('来回甩才算晃，直着拖不算', () => {

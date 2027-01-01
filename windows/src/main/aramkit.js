@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { ShapeError, augmentBook, heroBook, makeSheet, tidyVersion } from '../core/crib.js'
+import { itemBook } from '../core/crib-items.js'
 import { readJSON, writeJSON } from './files.js'
 
 const BASE = 'https://data.aramkit.cn'
@@ -28,7 +29,7 @@ async function readText(response) {
  * 存在本机的只有名字、说明和排好的先后，不存原始数据，也不碰它禁止访问的 `/api/`。
  */
 export class Aramkit {
-  constructor({ folder, fetch, log, now = Date.now }) { Object.assign(this, { folder, fetch, log, now, asking: new Map(), missedAt: -Infinity }) }
+  constructor({ folder, fetch, log, now = Date.now }) { Object.assign(this, { folder, fetch, log, now, asking: new Map(), missedAt: -Infinity, itemsMissedAt: -Infinity }) }
 
   #file(name) { return path.join(this.folder, `${name}.json`) }
   #read(name) { return readJSON(this.#file(name), this.log) }
@@ -77,33 +78,54 @@ export class Aramkit {
     })
   }
 
-  /** 英雄和海克斯的名字，跟着界面语言 */
+  /** 出装是附带的：这一份没拿到，海克斯照样能翻，歇一会儿再试。没拿到返回 null */
+  async #items(folder) {
+    if (Math.abs(this.now() - this.itemsMissedAt) < REST_MS) return null
+    try { return itemBook(await this.#get(`${folder}/items.json`)) } catch (error) {
+      this.itemsMissedAt = this.now()
+      this.log(`没拿到装备资料：${error.message}`)
+      return null
+    }
+  }
+
+  /** 英雄、海克斯和装备的名字，跟着界面语言。装备那份缺着时存成 null，下次补上 */
   async book(language) {
     const name = `names-${language}`
     const stored = this.#read(name)
     const saved = Array.isArray(stored?.heroes) && stored.heroes.every((hero) => typeof hero?.key === 'string') && stored.augments ? stored : null
-    return this.#freshOr(saved, async () => {
+    const book = await this.#freshOr(saved, async () => {
       const latest = await this.#version()
-      if (saved?.resourcePath === latest.resourcePath) return { ...saved, isOld: latest.isOld === true }
+      const isOld = latest.isOld === true
+      const isSame = saved?.resourcePath === latest.resourcePath
+      if (isSame && (saved.items || isOld)) return { ...saved, isOld }
       const folder = `${latest.resourcePath}/${LOCALES[language] ?? LOCALES.en}/resources`
-      const [heroes, augments] = await Promise.all([this.#get(`${folder}/champions.json`), this.#get(`${folder}/augments.json`)])
-      const book = { resourcePath: latest.resourcePath, version: latest.version, heroes: heroBook(heroes, language), augments: augmentBook(augments) }
-      this.#save(name, book)
-      return { ...book, isOld: latest.isOld === true }
+      const names = isSame ? saved : await this.#names(folder, language, latest)
+      const made = { ...names, items: await this.#items(folder) }
+      this.#save(name, made)
+      return { ...made, isOld }
     })
+    return { ...book, items: book.items ?? {} }
   }
 
-  /** 一个英雄排好的小抄，`date` 是数据日期 */
-  async hero(id, { augments }) {
+  async #names(folder, language, { resourcePath, version }) {
+    const [heroes, augments] = await Promise.all(['champions', 'augments'].map((file) => this.#get(`${folder}/${file}.json`)))
+    return { resourcePath, version, heroes: heroBook(heroes, language), augments: augmentBook(augments) }
+  }
+
+  /** 一个英雄排好的小抄，`date` 是数据日期。没有装备资料时出装存成 null，等有了再排 */
+  async hero(id, { augments, items }) {
     const name = `hero-${id}`
     const stored = this.#read(name)
     const saved = Array.isArray(stored?.sheet?.stages) ? stored : null
+    const hasItems = Object.keys(items).length > 0
     return this.#freshOr(saved, async () => {
       const latest = await this.#version()
-      if (saved?.dataPath === latest.dataPath) return { ...saved, isOld: latest.isOld === true }
-      const made = { dataPath: latest.dataPath, date: latest.date, sheet: makeSheet(await this.#get(`${latest.dataPath}/stats/all/champion-details/${id}.json`), id, augments) }
+      const isOld = latest.isOld === true
+      if (saved?.dataPath === latest.dataPath && (Array.isArray(saved.sheet.builds) || !hasItems || isOld)) return { ...saved, isOld }
+      const sheet = makeSheet(await this.#get(`${latest.dataPath}/stats/all/champion-details/${id}.json`), id, augments, items)
+      const made = { dataPath: latest.dataPath, date: latest.date, sheet: { ...sheet, builds: hasItems ? sheet.builds : null } }
       this.#save(name, made)
-      return { ...made, isOld: latest.isOld === true }
+      return { ...made, isOld }
     })
   }
 

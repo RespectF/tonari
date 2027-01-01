@@ -46,7 +46,7 @@ export class Crib extends EventEmitter {
   /** 排好的先后加上写好的理由。记着给你看过的样子，对局里再翻还是这一张 */
   #page(hero, book, { sheet, date, isOld }) {
     const reasons = this.site.reasons(hero.id, book.language, book.version)
-    const page = { id: hero.id, name: hero.name, title: hero.title, date, isOld: isOld === true, ...readable(sheet, book.augments, reasons) }
+    const page = { id: hero.id, name: hero.name, title: hero.title, date, isOld: isOld === true, ...readable(sheet, book.augments, reasons, book.items) }
     this.shown.set(hero.id, page)
     return page
   }

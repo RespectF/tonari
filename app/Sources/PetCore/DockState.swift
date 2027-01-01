@@ -21,10 +21,10 @@ public struct DockState: Equatable, Sendable {
     static let delaySeconds: Double = 15
     /// 你亲手藏的，出来办完事很快就回去
     static let tuckedDelaySeconds: Double = 3
-    /// 只有这些状态可以躲着；要你确认、跑完庆祝、提醒、聊天时都得站出来，生气时也要站着等你哄
+    /// 只有这些状态可以躲着；要你确认、跑完庆祝、提醒、聊天时都得站出来，生气时也不会自己躲开
     static let restfulMoods: Set<PetMood> = [.idle, .working, .sleeping, .writing]
-    /// 你亲手藏的就尽量不出来：有话说时冒个泡，说完接着藏
-    static let tuckedMoods: Set<PetMood> = restfulMoods.union([.waiting, .celebrating, .caring])
+    /// 你亲手藏的就尽量不出来：有话说时冒个泡，说完接着藏；生着气也藏，闭着眼不理你
+    static let tuckedMoods: Set<PetMood> = restfulMoods.union([.waiting, .celebrating, .caring, .angry, .sulking])
 
     /// 你把她塞到了哪一边；自己躲的是 nil
     public let edge: DockEdge?

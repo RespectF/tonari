@@ -1,5 +1,6 @@
-body { display: grid; grid-template-columns: 188px 1fr; background: linear-gradient(var(--paper-top), var(--paper)); }
+body { display: grid; grid-template-columns: 188px 1fr; }
 #nav { background: linear-gradient(color-mix(in srgb, var(--accent) 16%, var(--cream)), color-mix(in srgb, var(--accent) 24%, var(--cream))); padding: 22px 12px 12px; display: flex; flex-direction: column; gap: 3px; border-right: 1px solid var(--hairline); }
+.glassy #nav { background: linear-gradient(color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 26%, transparent)); }
 #nav .me { display: flex; align-items: center; gap: 9px; padding: 0 6px 14px; line-height: 1.35; } #nav small { color: var(--faint); font-size: 11px; display: block; }
 .avatar { display: inline-block; flex: none; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--raised), 0 0 0 2.5px var(--wash); }
 #nav button { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 10px; font-weight: 600; text-align: left; }
@@ -19,6 +20,7 @@ body { display: grid; grid-template-columns: 188px 1fr; background: linear-gradi
 .segments { display: flex; flex: 1; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 9px; padding: 2px; }
 .segments button { flex: 1; border-radius: 7px; padding: 4px 8px; font-weight: 600; font-size: 12px; } .segments button[aria-pressed=true] { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
 .bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 9px; padding: 11px 26px; background: var(--paper); z-index: 2; border-top: 1px solid var(--hairline); }
+.glassy .bar { background: color-mix(in srgb, var(--cream) 94%, var(--accent)); }
 .bar .say { flex: 1; font-size: 12px; overflow-wrap: anywhere; max-height: 54px; overflow-y: auto; user-select: text; } .bar .say.bad, .danger { color: var(--danger); }
 .line.item .text { min-width: 0; } .line.item .text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line.item .text small.bad { color: var(--danger); white-space: pre-line; }
 .line.item > .dot { margin-right: -2px; flex: none; } .dot.bad { background: var(--danger); } .dot.busy { background: #E0A030; } .line.adds { gap: 8px; flex-wrap: wrap; }

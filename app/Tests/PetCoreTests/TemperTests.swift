@@ -10,7 +10,7 @@ import Testing
         let temper = Temper().shaken(at: start)
         #expect(temper.phase(at: after(1)) == .dizzy)
         #expect(temper.phase(at: after(3)) == .angry)
-        #expect(temper.phase(at: after(299)) == .angry && temper.phase(at: after(300)) == .calm)
+        #expect(temper.phase(at: after(59)) == .angry && temper.phase(at: after(60)) == .calm)
         #expect(temper.line(at: after(3))?.contains("赌气") == true && Temper().line(at: start) == nil)
     }
 

@@ -1,5 +1,6 @@
-body { display: grid; grid-template-columns: 252px 1fr; background: linear-gradient(var(--paper-top), var(--paper)); overflow: hidden; }
+body { display: grid; grid-template-columns: 252px 1fr; overflow: hidden; }
 #she { position: relative; overflow: hidden; background: linear-gradient(color-mix(in srgb, var(--accent) 14%, var(--cream)), color-mix(in srgb, var(--accent) 30%, var(--cream))); border-right: 1px solid var(--hairline); }
+.glassy #she { background: linear-gradient(color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent) 34%, transparent)); }
 #she img { position: absolute; left: 50%; bottom: -6px; height: 430px; translate: -50% 0; filter: drop-shadow(0 6px 10px color-mix(in srgb, var(--ink) 22%, transparent)); }
 #she .saying { position: absolute; left: 18px; right: 18px; top: 20px; z-index: 1; background: linear-gradient(var(--paper-top), var(--paper)); border-radius: 16px; padding: 10px 14px; font-weight: 600; box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent), inset 0 1px #fff; max-height: 116px; overflow-y: auto; overflow-wrap: anywhere; user-select: text; animation: pop .22s ease-out; }
 @keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } }

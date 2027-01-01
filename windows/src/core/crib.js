@@ -1,4 +1,7 @@
-import { visible } from './tools.js'
+import { ShapeError, isId, isRecord, line, plainWords } from './crib-data.js'
+import { makeBuilds, readableBuilds } from './crib-items.js'
+
+export { ShapeError }
 
 /** 海克斯小抄的算法：只用开局前就有的资料，只分「优先」和「绕开」，任何地方都不留胜率数字。 */
 export const KINDS = ['prismatic', 'gold', 'silver']
@@ -11,13 +14,6 @@ const PADDING = 2000
 const [GOOD_FROM, BAD_FROM] = [0.01, -0.02]
 const [MOST_GOOD, MOST_BAD, MOST_PAIRS] = [8, 12, 3]
 const [NAME_LIMIT, EFFECT_LIMIT] = [40, 400]
-
-/** 对方换了数据的写法，看不懂了 */
-export class ShapeError extends Error {}
-
-const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-const line = (raw, limit) => [...visible(typeof raw === 'string' ? raw : '').replace(/\s+/g, ' ').trim()].slice(0, limit).join('')
-const isId = (value) => Number.isInteger(value) && value > 0 && value < 1e7
 
 function need(isRight, what) { if (!isRight) throw new ShapeError(`${what}的写法变了`) }
 
@@ -51,14 +47,6 @@ export function heroBook(raw, language) {
   })
   need(heroes.length > 0, '英雄资料')
   return heroes
-}
-
-/** 说明分成一段段带格式的字，只要字；图标是装饰，略过 */
-function plainWords(node) {
-  if (Array.isArray(node)) return node.map(plainWords).join('')
-  if (!isRecord(node)) return ''
-  if (node.type === 'text') return typeof node.text === 'string' ? node.text : ''
-  return `${plainWords(node.spans)}${plainWords(node.blocks)}${node.role ? ' ' : ''}`
 }
 
 /** 海克斯的名字、颜色和效果，按编号查；已经下架的不要 */
@@ -127,11 +115,11 @@ function choosePairs(raw, augments) {
 }
 
 /** 一个英雄的小抄，只记编号和先后 */
-export function makeSheet(raw, id, augments) {
+export function makeSheet(raw, id, augments, items = {}) {
   need(raw?.champion?.id === id && isRecord(raw.augments?.stages), '英雄数据')
   const limits = new Map((Array.isArray(raw.augments.all) ? raw.augments.all : []).map((row) => [row?.id, row?.availableStages]))
   const stages = LEVELS.map((_level, index) => sortStage(raw.augments.stages[index + 1], augments, (augment) => { const only = limits.get(augment); return !Array.isArray(only) || !only.length || only.includes(index + 1) }))
-  return { stages, pairs: choosePairs(raw.augmentCombinations, augments) }
+  return { stages, pairs: choosePairs(raw.augmentCombinations, augments), builds: makeBuilds(raw.builds, items) }
 }
 
 const cells = (sheet) => sheet.stages.flatMap((stage) => KINDS.map((kind) => stage[kind]))
@@ -140,10 +128,10 @@ export const goodOnes = (sheet) => once(cells(sheet).flatMap(({ good }) => good)
 export const badOnes = (sheet) => once(cells(sheet).flatMap(({ bad }) => bad))
 
 /** 换成能显示的字。理由没写好的先放原来的说明；资料换版后查不到的略过 */
-export function readable(sheet, augments, { why = {}, direction = '' } = {}) {
+export function readable(sheet, augments, { why = {}, direction = '' } = {}, items = {}) {
   const known = (ids) => ids.filter((id) => augments[id])
   return {
-    direction, pairs: sheet.pairs.filter((pair) => known(pair).length === 2).map((pair) => pair.map((id) => augments[id].name)),
+    direction, builds: readableBuilds(sheet.builds, items), pairs: sheet.pairs.filter((pair) => known(pair).length === 2).map((pair) => pair.map((id) => augments[id].name)),
     stages: sheet.stages.map((stage) => Object.fromEntries(KINDS.map((kind) => [kind, {
       good: known(stage[kind].good).map((id) => ({ name: augments[id].name, why: why[id] ?? augments[id].effect })), bad: known(stage[kind].bad).map((id) => augments[id].name),
     }]))),

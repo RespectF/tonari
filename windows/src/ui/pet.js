@@ -136,4 +136,5 @@ acceptDrops(document.documentElement, { onLeave: () => setSolid(false) })
 
 window.desk.on('pet:art', dress)
 window.desk.on('pet:look', show)
+window.desk.on('pet:point', (point) => { if (!isPressed) setSolid(point !== null && touches(point.x, point.y)) })
 window.desk.send('pet:ready')

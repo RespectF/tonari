@@ -186,7 +186,7 @@
   "粘贴你的 API key": "Paste your API key",
   "例如 deepseek-chat": "e.g. deepseek-chat",
   "正在读取模型列表……": "Loading models…",
-  "读到 {count} 个模型，点模型框挑一个": "Models found: {count}. Click the model field to pick one.",
+  "读到 {count} 个模型，点一个就选上": "Found {count} models. Click one to use it",
   "这个接口没有给出模型列表，手动填一下": "This API didn’t return a model list. Type the model name yourself.",
   "读取列表": "Load list",
   "接口地址": "Base URL",
@@ -899,7 +899,7 @@
   "海克斯小抄": "Augment cheat sheet",
   "{name}的海克斯小抄": "Augment cheat sheet: {name}",
   "海克斯大乱斗": "ARAM Mayhem",
-  "四次选择都在里面，点开看": "All four picks are inside. Tap to open",
+  "四次选择和出装都在里面，点开看": "All four picks and items are inside",
   "正在翻小抄…": "Flipping through the cheat sheet…",
   "正在翻…": "Looking it up…",
   "小抄关着，在「设置 → 日常」里打开": "The cheat sheet is off. Turn it on in Settings → Everyday",
@@ -949,5 +949,14 @@
   "自动认英雄": "Detect my champion",
   "选好英雄就把小抄贴在桌面上，换了跟着换，打完自己收走。选人时没认到，进了游戏再补上": "Pins the sheet to your desktop once you have a champion, follows if you swap, and clears it after the game. If champ select misses it, it catches up in game",
   "认出你这把玩谁了，可是没拿到小抄。等会儿自己翻一下试试": "I know who you're playing, but I couldn't get the sheet. Try opening it yourself in a bit",
-  "只在海克斯大乱斗里认。每 3 秒问一次本机的 LOL 客户端到哪一步了，只留下模式和你用的英雄，不改任何东西，也不往外发。你自己钉着小抄时不会换掉它。选人时用的接口 Riot 不正式支持；国服没试过，建议别开。": "Works only in ARAM Mayhem. Every 3 seconds it asks the League client on this PC what stage you're at, keeps only the mode and your champion, changes nothing and sends nothing out. A sheet you pinned yourself stays put. Riot doesn't officially support the interface used in champ select. It hasn't been tested on the China servers, so leave it off there."
+  "只在海克斯大乱斗里认。每 3 秒问一次本机的 LOL 客户端到哪一步了，只留下模式和你用的英雄，不改任何东西，也不往外发。你自己钉着小抄时不会换掉它。选人时用的接口 Riot 不正式支持；国服选人时认不到，要等进了游戏。": "Works only in ARAM Mayhem. Every 3 seconds it asks the League client on this PC what stage you're at, keeps only the mode and your champion, changes nothing and sends nothing out. A sheet you pinned yourself stays put. Riot doesn't officially support the interface used in champ select. On the China servers it can't tell during champ select, only once the game starts.",
+  "出门": "Start",
+  "鞋子": "Boots",
+  "核心": "Core",
+  "后面补": "Later",
+  "常用这套": "Most common",
+  "也可以这样": "Another way",
+  "出装": "Items",
+  "开局前看": "Pre-game",
+  "这位英雄还没有足够的出装资料": "Not enough item data for this champion yet"
 }

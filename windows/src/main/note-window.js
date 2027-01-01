@@ -1,14 +1,14 @@
 import { screen } from 'electron'
-import { floating } from './floating.js'
+import { floating, stayOnTop } from './floating.js'
 
-const [WIDTH, HEIGHT, MOST_HEIGHT] = [380, 300, 640]
+const [WIDTH, HEIGHT, MOST_HEIGHT] = [402, 300, 640]
 const HOME = { x: 6, y: 70 }
 const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)))
 
 /** 钉在桌面上的小抄。不抢焦点：在游戏里点它，键盘还是归游戏 */
 export class NoteWindow {
-  constructor(controller) {
-    Object.assign(this, { controller, window: null, press: null, size: { width: WIDTH, height: HEIGHT } })
+  constructor(controller, glass) {
+    Object.assign(this, { controller, glass, window: null, press: null, size: { width: WIDTH, height: HEIGHT } })
     controller.on('note', () => this.refresh())
     controller.on('people', () => this.refresh())
   }
@@ -18,12 +18,13 @@ export class NoteWindow {
     if (!view) { this.close(); return }
     if (this.window) { this.send('note:view', view); return }
     this.window = floating('note.html', { ...this.size, focusable: false })
-    // 游戏用无边框窗口时，普通的置顶可能被盖住
-    this.window.setAlwaysOnTop(true, 'screen-saver')
+    this.glass.dress(this.window)
     this.window.on('closed', () => { this.release(); this.window = null })
   }
 
   ready() { this.refresh() }
+  /** 有的游戏把自己也设成置顶，后来的盖住先来的：对局里隔一会儿往上提一次 */
+  raise() { if (this.window && !this.window.isDestroyed() && this.window.isVisible() && !this.press) stayOnTop(this.window) }
   close() { this.release(); this.window?.destroy(); this.window = null }
   send(name, value) { if (this.window && !this.window.isDestroyed()) this.window.webContents.send(name, value) }
   hideFromCapture(isHidden) { if (this.window && !this.window.isDestroyed()) this.window.setContentProtection(isHidden) }

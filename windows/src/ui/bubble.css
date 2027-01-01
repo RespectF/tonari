@@ -1,6 +1,6 @@
 html, body { overflow: hidden; background: transparent; }
 .speech { position: absolute; top: 0; left: 0; width: max-content; max-width: 300px; padding: 20px; }
-.speech .card { position: relative; background: linear-gradient(var(--paper-top), var(--paper) 50%, var(--paper-bottom)); border-radius: 17px; padding: 10px 28px 10px 15px; font-weight: 600; box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent), inset 0 1px #fff; cursor: pointer; animation: pop .22s ease-out; }
+.speech .card { position: relative; border-radius: 17px; padding: 10px 28px 10px 15px; font-weight: 600; cursor: pointer; animation: pop .22s ease-out; }
 .speech .hint { display: block; margin-top: 2px; font-size: 11px; color: var(--deep); }
 .speech .tail { position: absolute; width: 16px; height: 16px; background: var(--paper-bottom); rotate: 45deg; left: calc(50% - 8px); bottom: -6px; border-radius: 0 0 4px 0; box-shadow: 2px 2px 3px color-mix(in srgb, var(--ink) 12%, transparent); }
 .speech.below .tail { bottom: auto; top: -6px; background: var(--paper-top); border-radius: 4px 0 0 0; box-shadow: none; }
@@ -10,9 +10,11 @@ html, body { overflow: hidden; background: transparent; }
 .speech .card:hover .icon, .speech .icon:focus-visible { opacity: 1; }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 
-.panel { position: fixed; inset: 20px; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; background: linear-gradient(var(--paper-top), var(--paper) 50%, var(--paper-bottom)); box-shadow: var(--shadow), 0 0 0 .75px color-mix(in srgb, var(--ink) 14%, transparent); }
+.panel { position: fixed; inset: 20px; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; }
 .panel.entering { animation: pop .22s ease-out; }
 header { display: flex; align-items: center; gap: 9px; padding: 11px 12px 10px; background: linear-gradient(color-mix(in srgb, var(--accent) 22%, var(--cream)), color-mix(in srgb, var(--accent) 10%, var(--cream))); border-bottom: 1px solid var(--hairline); }
+.glassy header { background: linear-gradient(color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 9%, transparent)); }
+.glassy .speech .tail { background: color-mix(in srgb, var(--accent) 7%, color-mix(in srgb, var(--cream) 93%, var(--ink))); }
 header .who { flex: 1; min-width: 0; line-height: 1.3; }
 header b { display: block; font-size: 14px; }
 header small { display: block; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

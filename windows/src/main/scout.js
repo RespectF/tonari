@@ -17,7 +17,7 @@ export class HeroScout extends EventEmitter {
     Object.assign(this, { client, game, log, last: -Infinity, turn: 0, isLooking: false, step: null, isOpen: false, ...this.#fresh() })
   }
 
-  #fresh() { return { hero: null, isChecked: false, misses: 0, blanks: 0 } }
+  #fresh() { return { hero: null, isChecked: false, misses: 0, blanks: 0, isSeen: false } }
 
   /** 每秒叫一次。`isPlaying` 是进程清单里看到了对局，客户端找不到时靠它 */
   async tick(now, isOn, isPlaying) {
@@ -48,6 +48,9 @@ export class HeroScout extends EventEmitter {
     const client = await this.client.look()
     if (!isCurrent()) return
     const step = client?.step ?? (isPlaying ? 'play' : null)
+    // 找不到客户端时全看进程清单，它说没了就是没了，不用再等几次
+    if (step === null && this.isSeen) { this.#over(); return }
+    this.isSeen = client === null && isPlaying
     if (step === null) { this.misses += 1; if (this.misses >= MOST_MISSES) this.#over(); return }
     this.misses = 0
     if (step === 'idle') { this.#over(); return }
