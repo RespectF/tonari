@@ -25,7 +25,8 @@ function start(config = {}, { paths = temporary(), env = {}, ...parts } = {}) {
   const { outside } = made.pet.abilities
   const log = path.join(paths.root, 'server.log')
   const secrets = Object.entries({ OUTSIDE_LOG: log, ...env }).map(([name, value]) => ({ name, place: 'env', value }))
-  const used = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [])
+  // 那边可能正写到一半，没写完的最后一行先不读
+  const used = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line)) : [])
   const join = async (choices = {}, name = '仓库') => {
     const shown = await outside.tryOut({ name, how: { command: process.execPath, args: [script, 'stdio', 'both'] }, secrets })
     outside.keep(choices)
