@@ -283,6 +283,8 @@ await step('翻日记、过节特效、长期记忆', async () => {
   await until('记下来', () => main(({ controller }) => controller.memory.book.notes.length === 1))
   await settings.getByRole('button', { name: '日常' }).click()
   await settings.screenshot({ path: path.join(shots, '15-日常.png') })
+  await settings.getByRole('button', { name: '再看一遍' }).scrollIntoViewIfNeeded()
+  await settings.screenshot({ path: path.join(shots, '15-日常-更新.png') })
 })
 
 await step('开机自动出现的开关会写进系统启动项，关掉就清掉', async () => {

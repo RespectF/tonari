@@ -10,20 +10,24 @@ import { registerAbilities } from './ability-calls.js'
 import { Connectors } from './connectors.js'
 import { PetController } from './controller.js'
 import { makeLog, makePaths, prepare } from './files.js'
+import { GameScreen, isOccupied } from './game-screen.js'
 import { Glass } from './glass.js'
 import { registerGuide } from './guide.js'
 import { Hands } from './hands.js'
+import { isForEveryone, runInstaller } from './installer.js'
 import { Languages } from './languages.js'
 import { leagueRunning } from './match.js'
 import { menuItems } from './menu.js'
 import { Notebook } from './notebook.js'
 import { parseInPage, prepareParser } from './parser.js'
 import { Peeker } from './peeker.js'
-import { scriptRunner } from './powershell.js'
+import { scriptRunner, scriptWatcher } from './powershell.js'
 import { fileReader } from './reader.js'
 import { registerSchedule } from './schedule-calls.js'
 import { registerSettings } from './settings.js'
 import { siteFetch } from './site-fetch.js'
+import { registerUpdates } from './update-calls.js'
+import { Updates } from './updates.js'
 import { KeyVault } from './vault.js'
 import { PetWindows, guideWindow, settingsWindow } from './windows.js'
 
@@ -123,7 +127,7 @@ async function launch() {
   const controller = new PetController({
     paths, assets, vault, log, languages: new Languages({ folder: path.join(shared, 'Languages'), preferred: () => app.getPreferredSystemLanguages(), log }), idleSeconds: () => powerMonitor.getSystemIdleTime(), fetch: (url, options) => net.fetch(url, options), outsideFetch: siteFetch(net),
     hands: new Hands({ shell, script, roots: searchRoots }), notebook: new Notebook(() => app.getPath('documents')),
-    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, makePipe: (options) => new ToolPipe(options), lookForMatch: leagueRunning, home: app.getPath('home'), env: process.env,
+    read: fileReader(parseInPage), capture: (scope) => peeker.capture(scope), toolServer: () => pipe.command, makePipe: (options) => new ToolPipe(options), lookForMatch: leagueRunning, gameScreen: new GameScreen({ open: () => (process.platform === 'win32' ? scriptWatcher(toolFolder)('game-screen.ps1', [process.pid]) : null), log }), home: app.getPath('home'), env: process.env,
   })
   const pipe = new ToolPipe({ host: controller.host, log })
   await pipe.open()
@@ -135,15 +139,23 @@ async function launch() {
   registerSettings({ controller, vault, settings, connector, parse: parseInPage })
   registerAbilities({ controller, settings })
   registerSchedule({ controller, settings })
+  const updates = new Updates({
+    version: app.getVersion(), folder: paths.updates, fetch: (url, options) => net.fetch(url, options), log, isOn: () => controller.config.autoUpdate,
+    // 在看片、打别的游戏也不算走开：手柄不一定算在「多久没碰电脑」里
+    isFree: async () => controller.canLeave && !settings.window && !guide.window && !isOccupied(await script('game-screen.ps1', ['-Parent', process.pid, '-Once'])) && !await leagueRunning(), canReplace: !isForEveryone(process.execPath), install: (file) => runInstaller(file, () => app.quit()),
+  })
+  registerUpdates({ updates, settings })
   registerGuide({ controller, guide, connectors: new Connectors({ script: connector, home: app.getPath('home'), env: process.env, log }), isQuitting: () => windows.isQuitting === true })
   ipcMain.handle('language', () => wording())
   controller.on('language', () => { for (const window of [windows, windows.note, windows.menu, settings, guide]) window.send('language', wording()) })
   const tray = makeTray(controller, settings)
   app.on('second-instance', () => controller.openChat())
-  app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); pipe.close(); tray.destroy() })
+  app.on('before-quit', () => { windows.isQuitting = true; controller.stop(); updates.stop(); pipe.close(); tray.destroy() })
   // 自动测试从主进程里读她的状态，页面和别的程序拿不到
-  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings, guide, pipe }
+  if (process.env.LINZHUO_E2E === '1') globalThis.linzhuo = { controller, windows, settings, guide, pipe, updates }
   controller.start()
+  // 自己从源码跑的不更新
+  if (app.isPackaged && await updates.start()) controller.speak(t('更新到 {version} 了', { version: app.getVersion() }))
   if (!controller.config.guided) guide.show()
 }
 

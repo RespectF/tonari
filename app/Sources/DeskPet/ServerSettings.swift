@@ -8,7 +8,7 @@ struct AddServerPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPage(title: L("接一个工具"), summary: L("贴 JSON 配置、网址或一行启动命令都行。先看清楚，再决定连不连。"), back: .init(title: L("本事")) { desk.go(.list) }) {
+            SettingsPage(title: L("接一个工具"), back: .init(title: L("本事")) { desk.go(.list) }) {
                 pasteBox
                 if let draft = desk.draft { explained(draft) } else { Problem(text: desk.problem) }
             }
@@ -38,11 +38,11 @@ struct AddServerPage: View {
             }
             ForEach($desk.secrets, id: \.secret) { $item in SecretRow(item: $item) }
         }
-        RiskNote(text: draft.how.isLocal ? L("这会在你电脑上运行一个程序。卡片只管她什么时候叫它，管不了它自己做什么。只接你信得过的。") : L("她用它的工具时，要查的内容会发给这个网址。只接你信得过的。"))
+        RiskNote(text: draft.how.isLocal ? L("这会在你电脑上运行一个程序，只接你信得过的") : L("要查的内容会发给这个网址，只接你信得过的"))
     }
 
     private func notes(_ draft: ServerDraft) -> String {
-        [draft.secrets.isEmpty ? nil : L("这些存进你的钥匙串，设置文件里不留。"), draft.more > 0 ? L("这段里一共有 {count} 个，先接第一个。", ["count": "\(draft.more + 1)"]) : nil].compactMap { $0 }.joined(separator: Language.current == .en ? " " : "")
+        [draft.secrets.isEmpty ? nil : L("密钥存进钥匙串。"), draft.more > 0 ? L("这段里一共有 {count} 个，先接第一个。", ["count": "\(draft.more + 1)"]) : nil].compactMap { $0 }.joined(separator: Language.current == .en ? " " : "")
     }
 
     private var footer: some View {
@@ -84,10 +84,10 @@ struct ServerPage: View {
     var body: some View {
         if let server {
             VStack(spacing: 0) {
-                SettingsPage(title: server.name, summary: isNew ? L("连上了。挑几样要给她用的，少开几样她选得更准，也更省额度。") : L("改完点保存，从下一句话开始生效。"),
+                SettingsPage(title: server.name, summary: isNew ? L("连上了，挑几样给她用") : "",
                              back: isNew ? .init(title: L("接一个工具")) { desk.go(.adding) } : .init(title: L("本事")) { desk.go(.list) }) {
                     SettingsGroup(title: L("它有 {total} 个工具，开了 {count} 个", ["total": "\(desk.tools.count)", "count": "\(desk.openCount)"]),
-                                  note: L("「只查不改」是它自己标的，没标的都当会改东西。会改东西的就算设成「以后都行」，聊天里出现过文件、截图、教过的做法或外面带回来的内容时，还是会先问你。")) {
+                                  note: L("聊天里出现过文件、截图或外来内容时，会改东西的一定先问你")) {
                         ForEach(desk.tools) { ToolRow(tool: $0, desk: desk) }
                     }
                     if !isNew { connection(server) }

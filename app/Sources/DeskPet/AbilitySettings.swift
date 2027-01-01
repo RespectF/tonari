@@ -80,16 +80,16 @@ private struct AbilityList: View {
     private var skills: [Skill] { abilities.shelf.skills }
 
     var body: some View {
-        SettingsPage(title: L("本事"), summary: L("她自带开应用、定提醒这些小事。在这里接上外面的工具，或教她一套做法。几个角色共用。")) {
+        SettingsPage(title: L("本事")) {
             if !model.controller.config.tools {
                 RiskNote(text: L("「动手帮忙」关着，这一页的东西都停用了。")) { Button(L("打开")) { model.change { $0.tools = true } }.buttonStyle(SoftButtonStyle(size: 12)) }
             }
-            SettingsGroup(title: L("外接的工具（MCP）"), note: L("默认每次用之前都会弹卡片问你。")) {
+            SettingsGroup(title: L("外接的工具（MCP）")) {
                 ForEach(servers) { ServerRow(server: $0, state: abilities.outside.state(of: $0), desk: desk) }
                 if servers.isEmpty { empty(L("还没接。查天气、看路况、记看板，有 MCP 的都能接")) }
                 Button(L("接一个…")) { desk.go(.adding) }.buttonStyle(SoftButtonStyle(size: 12))
             }
-            SettingsGroup(title: L("教过的做法（skill）"), note: L("聊到相关的事她自己会翻，也可以在聊天里打 / 点名。只读说明，不运行里面的脚本。")) {
+            SettingsGroup(title: L("教过的做法（skill）"), note: L("聊天里打 / 可以点名用")) {
                 ForEach(skills) { SkillRow(skill: $0, desk: desk) }
                 if skills.isEmpty { empty(L("还没教。比如周报怎么写、行李怎么收")) }
                 HStack(spacing: 8) {
@@ -100,7 +100,7 @@ private struct AbilityList: View {
             }
             Problem(text: desk.problem)
             if abilities.outside.openCount > 0 || !abilities.shelf.active.isEmpty {
-                Text(L("开着 {count} 个外接工具，最多 {max} 个。每句话会多带约 {words} 字的说明，用的是当前模型的额度。", ["count": "\(abilities.outside.openCount)", "max": "\(OutsideTool.maxOpen)", "words": abilities.weight.formatted()]))
+                Text(L("开着 {count}/{max} 个外接工具，每句话多用约 {words} 字的额度", ["count": "\(abilities.outside.openCount)", "max": "\(OutsideTool.maxOpen)", "words": abilities.weight.formatted()]))
                     .font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
             }
         }
@@ -199,7 +199,7 @@ private struct ShelfPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPage(title: L("挑几样教给她"), summary: L("会复制一份过来，原来的文件不动。以后那边改了，这边不会跟着变。"), back: .init(title: L("本事")) { desk.go(.list) }) {
+            SettingsPage(title: L("挑几样教给她"), summary: L("复制一份过来，原来的文件不动"), back: .init(title: L("本事")) { desk.go(.list) }) {
                 if let found = desk.found {
                     SettingsGroup(title: "") {
                         ForEach(found) { row($0, isTaught: taught.contains($0.name)) }
@@ -246,7 +246,7 @@ private struct SkillPage: View {
                     .frame(maxHeight: 330)
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                if skill.hasScripts { RiskNote(text: L("里面有要运行的脚本，她跑不了，用到那一步会照实告诉你。")) }
+                if skill.hasScripts { RiskNote(text: L("里面有脚本，她跑不了")) }
                 Problem(text: desk.problem)
                 Button(L("不要了"), role: .destructive) { isConfirming = true }.buttonStyle(SoftButtonStyle(size: 12))
                     .confirmationDialog(L("不要「{name}」了？只删这边的副本，原来的文件不动。", ["name": skill.name]), isPresented: $isConfirming) { Button(L("不要了"), role: .destructive) { desk.forget(skill.name) } }

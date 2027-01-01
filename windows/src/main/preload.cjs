@@ -5,8 +5,8 @@ const SENDS = ['pet:ready', 'pet:solid', 'pet:down', 'pet:up', 'pet:petted', 'pe
   'crib:open', 'crib:pin', 'note:ready', 'note:measured', 'note:down', 'note:up', 'note:close', 'menu:ready', 'menu:measured', 'menu:placed', 'menu:pick', 'menu:close']
 const CALLS = ['settings:get', 'settings:update', 'settings:save-character', 'settings:reset-character', 'settings:try', 'settings:key', 'settings:forget-key', 'settings:models', 'settings:me', 'settings:memory',
   'settings:add-figure', 'settings:open-figure', 'settings:remove-figure', 'settings:stop-caring', 'language', 'connect:look', 'connect:join', 'guide:pick',
-  'abilities:get', 'abilities:try', 'abilities:keep', 'abilities:drop', 'abilities:change', 'abilities:remove', 'abilities:retry', 'skills:find', 'skills:teach', 'skills:folder', 'skills:body', 'skills:change', 'skills:remove', 'schedule:get', 'schedule:do']
-const EVENTS = ['pet:art', 'pet:look', 'bubble:view', 'bubble:anchor', 'festival:play', 'settings:changed', 'schedule:changed', 'language', 'note:view', 'menu:show', 'menu:placed', 'menu:hide', 'pet:point', 'glass:image', 'glass:place']
+  'abilities:get', 'abilities:try', 'abilities:keep', 'abilities:drop', 'abilities:change', 'abilities:remove', 'abilities:retry', 'skills:find', 'skills:teach', 'skills:folder', 'skills:body', 'skills:change', 'skills:remove', 'schedule:get', 'schedule:do', 'updates:get', 'updates:check', 'updates:install']
+const EVENTS = ['pet:art', 'pet:look', 'bubble:view', 'bubble:anchor', 'festival:play', 'settings:changed', 'schedule:changed', 'updates:changed', 'language', 'note:view', 'menu:show', 'menu:placed', 'menu:hide', 'pet:point', 'glass:image', 'glass:place']
 
 /** 页面只能用这几个名字，碰不到系统 */
 contextBridge.exposeInMainWorld('desk', {

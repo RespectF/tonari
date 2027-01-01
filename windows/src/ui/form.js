@@ -7,10 +7,11 @@ export async function call(name, value) {
   return result
 }
 
-export const lead = (title, summary) => [el('h1', {}, title), el('p', { class: 'lead' }, summary)]
+export const lead = (title, summary) => [el('h1', {}, title), summary && el('p', { class: 'lead' }, summary)].filter(Boolean)
 export const group = (title, ...lines) => [title && el('h2', {}, title), el('div', { class: 'group' }, ...lines.filter(Boolean))].filter(Boolean)
 export const field = (label, ...controls) => el('div', { class: 'line' }, el('span', { class: 'label' }, label), ...controls)
-export const option = (title, detail, control) => el('label', { class: 'line' }, el('span', { class: 'text' }, el('b', {}, title), el('small', {}, detail)), control)
+/** 开关和下拉框点整行都行；按钮只认自己，名字也是自己的 */
+export const option = (title, detail, control) => el(control.tagName === 'BUTTON' ? 'div' : 'label', { class: 'line' }, el('span', { class: 'text' }, el('b', {}, title), detail && el('small', {}, detail)), control)
 export const foot = (...words) => el('p', { class: 'foot' }, ...words)
 
 /** 页面底下那条：左边说结果，右边放按钮 */

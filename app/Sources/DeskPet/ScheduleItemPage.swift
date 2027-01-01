@@ -12,7 +12,7 @@ struct ScheduleItemPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPage(title: title, summary: isTask ? L("到点她去办，办好了告诉你。") : L("到点她冒个泡说一句，不用模型。"), back: .init(title: L("定时")) { desk.goBack() }) {
+            SettingsPage(title: title, back: .init(title: L("定时")) { desk.goBack() }) {
                 if let owner = desk.editing?.owner { RiskNote(text: L("这件归{name}。她不在桌面上的时候，到点会先问你要不要交给现在这位。", ["name": owner])) }
                 SettingsGroup(title: "") {
                     SettingsField(title: L("叫它")) { TextField(L("叫它"), text: $desk.form.title, prompt: Text(isTask ? L("例如：早报") : L("例如：起来走走"))).labelsHidden().paperField() }
@@ -41,8 +41,8 @@ struct ScheduleItemPage: View {
     private var hint: String {
         let isRisky = desk.schedule?.asksFirst == true
         return switch desk.form.mode {
-        case .ask: isRisky ? L("到点冒个泡，你点一下她再办。用 Claude Code 订阅时建议选这个：官方说订阅额度是给普通个人使用的，没写自动跑算不算。") : L("到点冒个泡，你点一下她再办。")
-        case .go: isRisky ? L("你不在也照常办，结果留着等你回来。用 Claude Code 订阅的话，风险自己掂量：官方没写自动跑算不算个人使用。") : L("你不在也照常办，结果留着等你回来。")
+        case .ask: L("到点冒个泡，你点一下她再办")
+        case .go: isRisky ? L("你不在也照常办。官方没说 Claude Code 订阅能不能自动跑，风险自担") : L("你不在也照常办")
         }
     }
 
@@ -146,7 +146,7 @@ private struct ScheduleTools: View {
     }
 
     var body: some View {
-        SettingsGroup(title: L("她到时候能用什么"), note: L("没打开的，她到时候用不了。外接的工具在「本事」里接好后也会列在这里。")) {
+        SettingsGroup(title: L("她到时候能用什么")) {
             ForEach(choices) { choice in
                 row(choice)
                 if choice.name == "get_weather", desk.form.uses.contains(choice.name) { CityPicker(desk: desk) }

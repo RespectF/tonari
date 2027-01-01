@@ -10,8 +10,6 @@ import { NoteWindow } from './note-window.js'
 const [HEADROOM, DOCKED_HEIGHT, MARGIN, DRAG_THRESHOLD, FESTIVAL_SIDE] = [0.12, 0.56, 20, 4, 560]
 /** 她身上透明的地方要让鼠标穿过去，隔这么久看一次鼠标在哪 */
 const POINTER_MS = 40
-/** 对局里隔这么久把便签往上提一次 */
-const RAISE_MS = 2000
 const CHAT = { width: 372, height: 500 }
 const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, high)))
 
@@ -35,8 +33,10 @@ export class PetWindows {
     this.note = new NoteWindow(controller, glass)
     this.menu = new MenuWindow(controller, glass)
     this.isPointed = false
-    this.timers = [setInterval(() => this.#point(), POINTER_MS), setInterval(() => this.#raise(), RAISE_MS)]
-    this.pet.on('closed', () => this.timers.forEach(clearInterval))
+    // 刚确认过游戏没有独占全屏，才往上提
+    controller.gameScreen.on('clear', () => this.#raise())
+    this.timer = setInterval(() => this.#point(), POINTER_MS)
+    this.pet.on('closed', () => clearInterval(this.timer))
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(event, () => { this.placePet(); this.note.settle() })
   }
 

@@ -38,8 +38,8 @@ export function addPage({ text = '' }) {
       return el('div', { class: 'line' }, el('span', { class: 'label key' }, secret.name), input)
     })
     return [...group(t('看懂了，是这样'), field(t('叫它'), name), field(url ? t('连到') : t('运行'), target), ...rows),
-      rows.length > 0 && foot(t('这些用你的 Windows 账户加密后存在本机，设置文件里不留。')), read.more > 0 && foot(t('这段里一共有 {count} 个，先接第一个。', { count: read.more + 1 })),
-      risk(url ? t('她用它的工具时，要查的内容会发给这个网址。只接你信得过的。') : t('这会在你电脑上运行一个程序。卡片只管她什么时候叫它，管不了它自己做什么。只接你信得过的。'))].filter(Boolean)
+      rows.length > 0 && foot(t('密钥加密存在本机')), read.more > 0 && foot(t('这段里一共有 {count} 个，先接第一个。', { count: read.more + 1 })),
+      risk(url ? t('要查的内容会发给这个网址，只接你信得过的') : t('这会在你电脑上运行一个程序，只接你信得过的'))].filter(Boolean)
   }
 
   async function tryOut() {
@@ -57,7 +57,7 @@ export function addPage({ text = '' }) {
     }
   }
 
-  show([toList(), ...lead(t('接一个工具'), t('贴 JSON 配置、网址或一行启动命令都行。先看清楚，再决定连不连。')), box, below], node)
+  show([toList(), ...lead(t('接一个工具')), box, below], node)
   understand()
   box.focus()
 }

@@ -131,6 +131,24 @@ await step('对局里别的窗口也抢着置顶：便签一会儿就回到上�
   cover.kill()
 })
 
+await step('游戏独占全屏：便签、气泡都不弹，全屏不会被打断；退出来再露面，说一次怎么改', async () => {
+  await main(({ controller }) => { controller.crib.pin(false); controller.update({ hush: false }); controller.closeBubble() })
+  await until('先取下来', async () => !(await note()))
+  const report = path.join(play, 'fullscreen.txt')
+  const full = spawn(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', at('./fullscreen.ps1'), report], { stdio: 'ignore' })
+  const states = () => (fs.existsSync(report) ? fs.readFileSync(report, 'utf8').split(/\r?\n/).filter(Boolean) : [])
+  await until('进了独占全屏', () => states().includes('exclusive'), { timeout: 40_000 })
+  await until('认出来了', () => main(({ controller }) => controller.gameScreen.isExclusive), { timeout: 15_000 })
+  await main(({ controller }) => { controller.crib.pin(true); controller.speak('这句先攒着') })
+  await pause(6000)
+  assert.deepEqual([(await note())?.isVisible, await main(({ controller }) => controller.bubble.mode)], [false, 'hidden'])
+  assert.deepEqual([...new Set(states())], ['exclusive'], '全屏被打断了')
+  full.kill()
+  await until('让出来就露面', async () => (await note())?.isVisible)
+  await until('说怎么改', () => main(({ controller }) => controller.bubble.text?.includes('无边框')))
+  await main(({ controller }) => { controller.closeBubble(); controller.update({ hush: true }) })
+})
+
 await step('打完：她出来', async () => {
   await until('聊完自己躲回去', () => main(({ controller }) => controller.docked), { timeout: 15_000 })
   game.kill()

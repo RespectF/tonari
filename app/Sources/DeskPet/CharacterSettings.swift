@@ -7,7 +7,7 @@ struct CharacterSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPage(title: L("角色和模型"), summary: L("挑一个人坐你旁边，再给她选个会说话的脑子。改完点保存才生效。")) {
+            SettingsPage(title: L("角色和模型")) {
                 cards
                 SettingsGroup(title: L("用什么模型说话"), note: footnote) { brain }
                 SettingsGroup(title: L("她是谁")) {
@@ -67,9 +67,9 @@ struct CharacterSettings: View {
 
     private var footnote: String {
         switch model.draft.brain.kind {
-        case .claudeCode: L("用本机已登录的 Claude Code，走你的订阅额度，不需要密钥。")
-        case .codex: L("用本机已登录的 Codex（ChatGPT 桌面版自带），走你的 ChatGPT 额度，不需要密钥。")
-        case .api: L("支持 OpenAI 兼容接口。密钥只存在系统钥匙串，只发给上面这个地址，费用由服务商向你收取。")
+        case .claudeCode: L("用这台电脑上登录好的 Claude Code，走订阅额度，不用填密钥")
+        case .codex: L("用这台电脑上登录好的 Codex，走 ChatGPT 额度，不用填密钥")
+        case .api: L("密钥存在钥匙串，只发给上面这个地址")
         }
     }
 

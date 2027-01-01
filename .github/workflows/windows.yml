@@ -87,6 +87,9 @@ jobs:
       - name: 接上外面的工具、教做法，用真的 Codex 和 Claude Code 试
         if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
         run: node test/e2e/outside.js
+      - name: 真的更新一次：下载、静默安装、自己重开
+        if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
+        run: node test/e2e/update.js (Get-ChildItem dist -Filter '*-windows-setup.exe').FullName
       - name: 卸载
         if: ${{ !cancelled() && env.LINZHUO_EXE != '' }}
         run: |

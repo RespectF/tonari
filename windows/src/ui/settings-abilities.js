@@ -68,15 +68,14 @@ function listPage() {
     await draw()
   }
   const isUsing = openCount > 0 || skills.some((skill) => skill.on)
-  show([...lead(t('本事'), t('她自带开应用、定提醒这些小事。在这里接上外面的工具，或教她一套做法。几个角色共用。')),
+  show([...lead(t('本事')),
     !canAct && el('div', { class: 'risk' }, icon('hand'), el('span', {}, t('「动手帮忙」关着，这一页的东西都停用了。')), el('button', { class: 'soft', onclick: act(() => call('settings:update', { tools: true })) }, t('打开'))),
     ...group(t('外接的工具（MCP）'), ...servers.map((server) => serverRow(server, act)), !servers.length && el('div', { class: 'line empty' }, t('还没接。查天气、看路况、记看板，有 MCP 的都能接')),
       el('div', { class: 'line' }, el('button', { class: 'soft', onclick: () => go({ page: 'add', text: '' }) }, t('接一个…')))),
-    foot(t('默认每次用之前都会弹卡片问你。')),
     ...group(t('教过的做法（skill）'), ...skills.map((skill) => skillRow(skill, act)), !skills.length && el('div', { class: 'line empty' }, t('还没教。比如周报怎么写、行李怎么收')),
       el('div', { class: 'line adds' }, el('button', { class: 'soft', onclick: () => go({ page: 'shelf' }) }, t('从 Claude Code、Codex 里挑…')), el('button', { class: 'soft', onclick: act(() => call('skills:folder')) }, t('选一个文件夹…')))),
-    foot(t('聊到相关的事她自己会翻，也可以在聊天里打 / 点名。只读说明，不运行里面的脚本。')), say,
-    isUsing && foot(t('开着 {count} 个外接工具，最多 {max} 个。每句话会多带约 {words} 字的说明，用的是当前模型的额度。', { count: openCount, max: maxOpen, words: words.toLocaleString() }))].filter(Boolean))
+    foot(t('聊天里打 / 可以点名用')), say,
+    isUsing && foot(t('开着 {count}/{max} 个外接工具，每句话多用约 {words} 字的额度', { count: openCount, max: maxOpen, words: words.toLocaleString() }))].filter(Boolean))
 }
 
 // —— 一家工具 ——
@@ -100,10 +99,10 @@ function serverPage({ server, isNew = false, text = '', choices = Object.fromEnt
   const { node, tell } = bar(el('button', { class: 'primary', onclick: act(() => (isNew ? call('abilities:keep', choices) : call('abilities:change', { id: server.id, tools: choices }))) }, isNew ? t('就这些') : t('保存')))
   const remove = act(async () => { if (confirm(t('断开并删除「{name}」？填过的密钥一起删掉。', { name: server.name }))) await call('abilities:remove', server.id) })
   const count = Object.values(choices).filter((choice) => choice.on).length
-  show([isNew ? back(t('接一个工具'), cancel) : toList(), ...lead(server.name, isNew ? t('连上了。挑几样要给她用的，少开几样她选得更准，也更省额度。') : t('改完点保存，从下一句话开始生效。')),
+  show([isNew ? back(t('接一个工具'), cancel) : toList(), ...lead(server.name, isNew ? t('连上了，挑几样给她用') : ''),
     server.trouble && el('p', { class: 'wrong' }, server.trouble),
     ...group(t('它有 {total} 个工具，开了 {count} 个', { total: server.tools.length, count }), ...server.tools.map((tool) => toolRow(tool, choices[tool.name], (change) => set(tool.name, change)))),
-    foot(t('「只查不改」是它自己标的，没标的都当会改东西。会改东西的就算设成「以后都行」，聊天里出现过文件、截图、教过的做法或外面带回来的内容时，还是会先问你。')),
+    foot(t('聊天里出现过文件、截图或外来内容时，会改东西的一定先问你')),
     ...(isNew ? [] : [...group(t('怎么连的'), el('div', { class: 'line' }, el('span', { class: 'code' }, server.address))), foot(el('button', { class: 'soft danger', onclick: remove }, t('断开并删除')))])].filter(Boolean), node)
 }
 
@@ -126,7 +125,7 @@ async function shelfPage() {
     box.disabled = isKnown
     return el('label', { class: 'line item' }, el('span', { class: 'text' }, el('b', {}, name, el('span', { class: 'tag' }, from), hasScripts && el('span', { class: 'tag change' }, t('脚本她跑不了'))), el('small', { title: summary }, isKnown ? t('已经教过了') : summary)), box)
   })
-  show([toList(), ...lead(t('挑几样教给她'), t('会复制一份过来，原来的文件不动。以后那边改了，这边不会跟着变。')), ...group(null, ...(rows.length ? rows : [el('div', { class: 'line empty' }, t('没找到。Claude Code、Codex 的 skills 文件夹里还没有东西'))]))], node)
+  show([toList(), ...lead(t('挑几样教给她'), t('复制一份过来，原来的文件不动')), ...group(null, ...(rows.length ? rows : [el('div', { class: 'line empty' }, t('没找到。Claude Code、Codex 的 skills 文件夹里还没有东西'))]))], node)
 }
 
 async function skillPage({ skill }) {
@@ -134,7 +133,7 @@ async function skillPage({ skill }) {
   const body = await call('skills:body', skill.name)
   if (view !== mine) return
   const remove = async () => { if (!confirm(t('不要「{name}」了？只删这边的副本，原来的文件不动。', { name: skill.name }))) return; await call('skills:remove', skill.name); await go({ page: 'list' }) }
-  show([toList(), ...lead(skill.name, skill.summary), ...group(t('她会照着这个做'), el('div', { class: 'preview', tabIndex: 0 }, body)), skill.hasScripts && risk(t('里面有要运行的脚本，她跑不了，用到那一步会照实告诉你。')), foot(el('button', { class: 'soft danger', onclick: remove }, t('不要了')))].filter(Boolean))
+  show([toList(), ...lead(skill.name, skill.summary), ...group(t('她会照着这个做'), el('div', { class: 'preview', tabIndex: 0 }, body)), skill.hasScripts && risk(t('里面有脚本，她跑不了')), foot(el('button', { class: 'soft danger', onclick: remove }, t('不要了')))].filter(Boolean))
 }
 
 const PAGES = { list: listPage, add: addPage, server: serverPage, shelf: shelfPage, skill: skillPage }

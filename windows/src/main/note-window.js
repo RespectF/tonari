@@ -8,7 +8,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(value, Math.max(low, 
 /** 钉在桌面上的小抄。不抢焦点：在游戏里点它，键盘还是归游戏 */
 export class NoteWindow {
   constructor(controller, glass) {
-    Object.assign(this, { controller, glass, window: null, press: null, size: { width: WIDTH, height: HEIGHT } })
+    Object.assign(this, { controller, glass, window: null, press: null, isMeasured: false, size: { width: WIDTH, height: HEIGHT } })
     controller.on('note', () => this.refresh())
     controller.on('people', () => this.refresh())
   }
@@ -16,7 +16,8 @@ export class NoteWindow {
   refresh() {
     const view = this.controller.noteView()
     if (!view) { this.close(); return }
-    if (this.window) { this.send('note:view', view); return }
+    if (this.window) { this.send('note:view', view); this.#reveal(); return }
+    this.isMeasured = false
     this.window = floating('note.html', { ...this.size, focusable: false })
     this.glass.dress(this.window)
     this.window.on('closed', () => { this.release(); this.window = null })
@@ -34,7 +35,13 @@ export class NoteWindow {
     if (!this.window || !Number.isFinite(width) || !Number.isFinite(height)) return
     this.size = { width: clamp(Math.ceil(width), 120, WIDTH), height: clamp(Math.ceil(height), 40, MOST_HEIGHT) }
     this.#place(this.window.isVisible() ? this.window.getBounds() : this.#home())
-    if (!this.window.isVisible()) this.window.showInactive()
+    this.isMeasured = true
+    this.#reveal()
+  }
+
+  /** 游戏独占全屏时先不露面，等它让出来 */
+  #reveal() {
+    if (this.isMeasured && !this.window.isVisible() && !this.controller.isCovered) this.window.showInactive()
   }
 
   #home() {
