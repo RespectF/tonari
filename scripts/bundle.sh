@@ -1,5 +1,5 @@
 # 把编译好的程序装进一个 App。自己编译（pet.sh）和打下载包（release.sh）共用。
-APP_VERSION=0.13.1
+APP_VERSION=0.14.0
 # 共用核心用的 Node，由 fetch-node.sh 取来放在构建缓存里
 NODE_VERSION=v26.15.1
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
