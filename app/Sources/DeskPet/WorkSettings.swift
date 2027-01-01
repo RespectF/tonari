@@ -10,7 +10,7 @@ struct WorkSettings: View {
 
     private var note: String {
         switch connector.source {
-        case .found: L("点「接上」就行；想自己来，就复制命令粘贴到终端运行。只往本机写项目文件夹名和状态，不记对话内容。")
+        case .found: ""
         case .notInstalled: L("先退出她，把「邻桌」拖进「应用程序」再打开，这里就能接上了。")
         case .missing: L("没找到插件文件，重新下载一次「邻桌」再试。")
         }
@@ -25,7 +25,7 @@ struct WorkSettings: View {
     }
 
     var body: some View {
-        SettingsPage(title: L("工作提醒"), summary: L("谁干完活了、谁在等你点头，她会告诉你。三个可以都接，不管桌面上是谁都会提醒。")) {
+        SettingsPage(title: L("工作提醒")) {
             SettingsGroup(title: L("接上你的编程助手"), note: note) { ForEach(Coder.allCases, content: row) }
         }
         .task {

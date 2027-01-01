@@ -13,13 +13,13 @@ function segments(choices, value, onpick) {
 
 /** 用本机程序聊天的两种：模型框里的提示、自动找哪个程序、说明 */
 const LOCAL = {
-  'claude-code': ['sonnet', msg('自动寻找 claude.exe'), msg('用本机已登录的 Claude Code，走你的订阅额度，不需要密钥。')],
-  codex: [msg('留空用账号默认的'), msg('自动寻找 codex.exe'), msg('用本机已登录的 Codex（ChatGPT 桌面版自带），走你的 ChatGPT 额度，不需要密钥。')],
+  'claude-code': ['sonnet', msg('自动寻找 claude.exe'), msg('用这台电脑上登录好的 Claude Code，走订阅额度，不用填密钥')],
+  codex: [msg('留空用账号默认的'), msg('自动寻找 codex.exe'), msg('用这台电脑上登录好的 Codex，走 ChatGPT 额度，不用填密钥')],
 }
 
 function brainFields(form, providers, rerender, tell) {
   const kind = field(t('接入'), segments([['Claude Code', 'claude-code'], ['Codex', 'codex'], [t('自己的模型 API'), 'api']], form.brain.kind, (id) => { switchKind(form, id); rerender() }))
-  if (form.brain.kind === 'api') return [...group(t('用什么模型说话'), kind, ...apiFields(form, providers, rerender, tell)), foot(t('支持 OpenAI 兼容接口。密钥用你的 Windows 账户加密后存在本机，只发给上面这个地址，费用由服务商向你收取。'))]
+  if (form.brain.kind === 'api') return [...group(t('用什么模型说话'), kind, ...apiFields(form, providers, rerender, tell)), foot(t('密钥加密存在本机，只发给上面这个地址'))]
   const text = (key, placeholder) => { const input = el('input', { type: 'text', value: form.brain[key], placeholder, oninput: () => { form.brain[key] = input.value } }); return input }
   const [model, program, note] = LOCAL[form.brain.kind]
   return [...group(t('用什么模型说话'), kind, field(t('模型'), text('model', t(model))), field(t('程序位置'), text('path', t(program)))), foot(t(note))]
@@ -58,6 +58,6 @@ function draw(data, person, form, active) {
     return true
   }, async (isRemoved) => { if (isRemoved) { selected = null; await refresh() } else tell('') })
   const own = person.isOwn ? [el('p', { class: 'foot own' }, el('button', { class: 'soft', onclick: () => call('settings:open-figure', person.id) }, t('打开图片文件夹')), el('button', { class: 'soft danger', onclick: remove }, t('删除形象')), t('想加动作，放进同名的透明底 PNG，再点保存'))] : []
-  show([...lead(t('角色和模型'), t('挑一个人坐你旁边，再给她选个会说话的脑子。改完点保存才生效。')), el('div', { class: 'people' }, ...cards, addCard), ...own,
+  show([...lead(t('角色和模型')), el('div', { class: 'people' }, ...cards, addCard), ...own,
     ...brainFields(form, data.providers, () => draw(data, person, form, active), (...say) => tell(...say)), ...group(t('她是谁'), field(t('名字'), name), field(t('外貌'), area('look', 2)), field(t('性格'), area('persona', 7)))], node)
 }

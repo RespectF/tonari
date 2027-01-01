@@ -9,9 +9,9 @@ struct MemorySettings: View {
     private var book: MemoryBook { model.controller.memory.book }
 
     var body: some View {
-        SettingsPage(title: L("长期记忆"), summary: L("几个角色共用，存在本机，聊天时会发给你当前选的模型。聊得多了或每晚 10 点后自动整理，你也可以直接对她说「记住…」「忘掉…」。")) {
+        SettingsPage(title: L("长期记忆")) {
             SettingsGroup(title: "") {
-                SettingsToggle(title: L("让她们记住关于我的事"), isOn: Binding(get: { model.controller.config.memory }, set: { isOn in model.change { $0.memory = isOn } }))
+                SettingsToggle(title: L("让她们记住关于我的事"), note: L("存在本机，聊天时会发给你选的模型"), isOn: Binding(get: { model.controller.config.memory }, set: { isOn in model.change { $0.memory = isOn } }))
             }
             notes
             CareSettings(model: model)
@@ -88,7 +88,7 @@ private struct CareSettings: View {
 
     private var items: [FollowUp] { model.controller.care.book.items }
     private var note: String {
-        L("提到以后的大事，比如「周五要演示」，她会记下来，到时候主动问一次。一天最多问一件，每次用一次模型。") + (model.controller.config.tools ? "" : (Language.current == .en ? " " : "") + L("要先在「日常」里打开「动手帮忙」，她才记得下来。"))
+        L("每次用一次模型") + (model.controller.config.tools ? "" : " · " + L("要先打开「日常」里的「动手帮忙」"))
     }
 
     var body: some View {

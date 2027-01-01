@@ -150,7 +150,7 @@ Needs 64-bit Windows 10 or 11.
 
 A guide opens on first launch. If [Claude Code](https://code.claude.com/docs) or Codex (ships with the ChatGPT desktop app) is installed and signed in, she can talk right away. Otherwise choose Your own model API and enter the address and key.
 
-To update, run the new installer over the old version. Your chats and settings stay. To start her with Windows, turn on Open at startup under Settings → Everyday.
+From 0.13.0 on she updates herself: new releases download in the background and install while you're away. Your chats and settings stay. To turn this off or update right away, go to Settings → Everyday → Updates. Older versions need one last manual install. To start her with Windows, turn on Open at startup on the same page.
 
 If you skipped the coding assistants in the guide, right-click her → Settings → Work alerts and click Connect. Claude Code picks it up in new sessions, Codex needs you to [trust it once](#after-connecting), and DeepSeek Harness picks it up within a few seconds.
 
@@ -230,6 +230,7 @@ For outfits, create `outfits/<name>/` in that folder with PNG or WebP files of t
 - **Memory** comes only from what you say. The model is told not to store passwords, ID numbers, bank cards, home addresses or diagnoses. It may occasionally slip; you can delete entries in settings.
 - Your coding assistants' settings change only when you click Connect or run the command yourself; both use the same script.
 - The status plugin writes only to your computer: session id, which assistant, project folder name, status, time and app, plus the tool name while waiting for you. It never records prompts or code.
+- **Automatic updates** (Windows): she asks GitHub for a new release every 6 hours and sends nothing about you. The installer only runs after its checksum matches the one GitHub gives. Turn off Update automatically and she stops asking.
 - Everything else is in `~/Library/Application Support/DeskPet` (`%APPDATA%\DeskPet` on Windows), readable only by you.
 
 ## Permissions (Mac)

@@ -53,7 +53,7 @@ const blank = (kind, more = {}) => ({ page: 'item', id: null, form: { kind, titl
 const starter = ({ title, detail, brief, when, uses, timing }) => el('button', { class: 'starter', onclick: () => go(blank('task', { title, brief, when, uses })) }, el('b', {}, title), el('small', {}, detail), el('i', {}, timing))
 
 function listPage() {
-  const head = lead(t('定时'), t('到点叫你一声，或者到点去办一件事。直接在聊天里跟她说也行。'))
+  const head = lead(t('定时'))
   if (!data.schedule) {
     const open = async () => { await call('settings:update', { tools: true, tasks: true }); renderSchedule() }
     show([...head, el('div', { class: 'risk' }, icon('hand'), el('span', {}, data.canAct ? t('「在后台办交代的事」关着，定时也停了。') : t('「动手帮忙」关着，这一页的东西都停用了。')), el('button', { class: 'soft', onclick: open }, t('打开')))])
@@ -65,9 +65,9 @@ function listPage() {
   const [tasks, reminds] = ['task', 'remind'].map((kind) => items.filter((item) => item.kind === kind))
   const section = (title, list, add, kind) => group(title, ...list.map((item) => row(item, guard)), !list.length && el('div', { class: 'line empty' }, t('还没有')), el('div', { class: 'line adds' }, el('button', { class: 'soft', onclick: () => go(blank(kind)) }, add)))
   show([...head, ...(starters.length ? [el('h2', {}, tasks.length ? t('还可以试试') : t('从这几样开始，点了还能改')), el('div', { class: 'starters' }, ...starters.map(starter))] : []),
-    ...section(t('到点去办'), tasks, t('自己写一件…'), 'task'), foot(t('用的是当前模型的额度，每件一天最多一次，也算在「每天最多接几件」里。')),
-    ...section(t('到点叫你'), reminds, t('加一个…'), 'remind'), foot(t('只说一句话，不用模型，不花额度。')), say,
-    foot(t('电脑开着、她在桌面上才行。睡着或关机错过的，当天打开会补一次，隔天就算了。'))])
+    ...section(t('到点去办'), tasks, t('自己写一件…'), 'task'), foot(t('每件一天最多一次，用你的模型额度')),
+    ...section(t('到点叫你'), reminds, t('加一个…'), 'remind'), say,
+    foot(t('电脑开着才会到点，错过的当天补一次'))])
 }
 
 // —— 一件 ——
@@ -153,8 +153,8 @@ function historyOf(id) {
 }
 
 const HINTS = {
-  ask: (isRisky) => (isRisky ? t('到点冒个泡，你点一下她再办。用 Claude Code 订阅时建议选这个：官方说订阅额度是给普通个人使用的，没写自动跑算不算。') : t('到点冒个泡，你点一下她再办。')),
-  go: (isRisky) => (isRisky ? t('你不在也照常办，结果留着等你回来。用 Claude Code 订阅的话，风险自己掂量：官方没写自动跑算不算个人使用。') : t('你不在也照常办，结果留着等你回来。')),
+  ask: () => t('到点冒个泡，你点一下她再办'),
+  go: (isRisky) => (isRisky ? t('你不在也照常办。官方没说 Claude Code 订阅能不能自动跑，风险自担') : t('你不在也照常办')),
 }
 
 function itemPage() {
@@ -174,10 +174,10 @@ function itemPage() {
   const once = (work) => async () => { try { await work() } catch (error) { tell(error.message, true) } }
   const runNow = el('button', { class: 'soft', onclick: once(async () => { const { isAsking } = await act('run', { id }); tell(isAsking ? t('这件原来归别的角色，在聊天里点个头就办') : t('去办了，办好会告诉你')) }) }, t('现在办一次'))
   const drop = el('button', { class: 'soft danger', onclick: once(async () => { if (confirm(t('不要「{name}」了？', { name: form.title }))) { await act('remove', { id }); await leave() } }) }, t('不要了'))
-  show([el('button', { class: 'back', onclick: leave }, icon('left'), t('定时')), ...lead(form.title || (isTask ? t('自己写一件') : t('加一个')), isTask ? t('到点她去办，办好了告诉你。') : t('到点她冒个泡说一句，不用模型。')),
+  show([el('button', { class: 'back', onclick: leave }, icon('left'), t('定时')), ...lead(form.title || (isTask ? t('自己写一件') : t('加一个'))),
     form.owner && risk(t('这件归{name}。她不在桌面上的时候，到点会先问你要不要交给现在这位。', { name: form.owner })),
     ...group(null, field(t('叫它'), name), field(isTask ? t('办什么') : t('说什么'), brief)), ...group(t('什么时候'), ...whenLines(form)),
     ...(isTask ? [...group(t('到点以后'), el('div', { class: 'line' }, segments(form.mode, [['ask', t('先问我一声')], ['go', t('直接去办')]], (mode) => change({ mode })))), foot(HINTS[form.mode](asksFirst)),
-      ...group(t('她到时候能用什么'), ...toolLines(form)), foot(t('没打开的，她到时候用不了。外接的工具在「本事」里接好后也会列在这里。'))] : []),
+      ...group(t('她到时候能用什么'), ...toolLines(form))] : []),
     ...(id ? [historyOf(id), foot(isTask && runNow, ' ', drop)] : [])].filter(Boolean), node)
 }

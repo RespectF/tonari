@@ -26,6 +26,7 @@ import { Crib } from './crib.js'
 import { AttachmentDesk } from './desk.js'
 import { Errands } from './errands.js'
 import { readJSON, writeJSON } from './files.js'
+import { GameScreen } from './game-screen.js'
 import { DiaryKeeper, MemoryKeeper } from './keepers.js'
 import { MatchWatch } from './match.js'
 import { OutsideTools } from './outside.js'
@@ -38,6 +39,8 @@ import { TaskKeeper, taskNews } from './tasks.js'
 import { ToolHost } from './toolhost.js'
 
 const HIDDEN = Object.freeze({ mode: 'hidden' })
+/** 这么多秒没碰电脑，才算走开了 */
+const AWAY_SECONDS = 120
 /** 气泡里放不下太长的话，点开看全的 */
 const MAX_SPOKEN = 120
 /** 这几种开着时，她说话不顶掉 */
@@ -48,9 +51,9 @@ const PLAYING = '对方正在打英雄联盟对局：不替对方挑海克斯，
 export class PetController extends EventEmitter {
   /**
    * `hands`、`notebook` 是动手的地方，`read(文件)` 和 `capture(范围)` 取附件，`toolServer()` 是给 Claude Code 的工具通道；
-   * `makePipe(设置)` 开后台办事的那条通道；`lookForMatch()` 看你是不是正在打 LOL 对局，`scout` 认你这把玩谁；`languages` 管界面语言，`openLink` 去连外接工具，`home` 是你的个人文件夹；都由外面给，测试时换成假的
+   * `makePipe(设置)` 开后台办事的那条通道；`lookForMatch()` 看你是不是正在打 LOL 对局，`scout` 认你这把玩谁，`gameScreen` 看游戏是不是独占全屏；`languages` 管界面语言，`openLink` 去连外接工具，`home` 是你的个人文件夹；都由外面给，测试时换成假的
    */
-  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, makePipe = null, languages = { use: () => 'zh-Hans' }, openLink, outsideFetch = fetch, lookForMatch, scout = new HeroScout({ log }), home = paths.root, env = {} }) {
+  constructor({ paths, assets, vault, fetch, idleSeconds, log, hands, notebook, read, capture, toolServer = () => null, makePipe = null, languages = { use: () => 'zh-Hans' }, openLink, outsideFetch = fetch, lookForMatch, scout = new HeroScout({ log }), gameScreen = new GameScreen({ log }), home = paths.root, env = {} }) {
     super()
     Object.assign(this, { paths, vault, fetch, outsideFetch, readIdle: idleSeconds, log, languages })
     const saved = readJSON(paths.config, log)
@@ -64,7 +67,7 @@ export class PetController extends EventEmitter {
     this.#learn({ openLink, home, env })
     this.#hire({ hands, notebook, read, capture, toolServer })
     this.#handOver({ hands, read, makePipe })
-    this.#sitBeside(lookForMatch, scout)
+    this.#sitBeside(lookForMatch, scout, gameScreen)
     const { unread } = this.config
     this.diary.unread = unread && { ...unread, isAnnounced: false, isToday: isTodays(unread.day, new Date()) }
     Object.assign(this, {
@@ -129,22 +132,47 @@ export class PetController extends EventEmitter {
   }
 
   /** 打游戏时：开局前翻小抄，对局中不出声、不看屏幕 */
-  #sitBeside(lookForMatch, scout) {
+  #sitBeside(lookForMatch, scout, gameScreen) {
     const { paths, vault, fetch, outsideFetch, log } = this
     this.match = new MatchWatch({ look: lookForMatch, log })
     this.match.on('change', (isPlaying, isOver) => this.#matchChanged(isPlaying, isOver))
     this.crib = new Crib({ site: new Aramkit({ folder: paths.crib, fetch: outsideFetch, log }), ask: (system, text) => askOnce({ brain: this.sheet.brain, system, vault, fetch, paths }, text), isPlaying: () => this.match.isPlaying || this.scout.step === 'play', log })
-    this.crib.on('change', () => { this.#notify(); this.emit('note') })
+    this.crib.on('change', () => { this.#noticeMissed(); this.#notify(); this.emit('note') })
     this.crib.on('missed', () => { if (!this.isHushed) this.speak(t('认出你这把玩谁了，可是没拿到小抄。等会儿自己翻一下试试')) })
     this.scout = scout
     scout.on('hero', (hero) => this.crib.follow(hero))
     scout.on('over', (isOver) => this.crib.unfollow(isOver))
-    scout.on('step', () => this.crib.catchUp())
-    Object.assign(this, { isHolding: false, isTuckedForMatch: false })
+    scout.on('step', () => { this.#watchScreen(); this.crib.catchUp() })
+    this.gameScreen = gameScreen
+    gameScreen.on('change', () => this.#screenChanged())
+    Object.assign(this, { isHolding: false, isTuckedForMatch: false, isNoteMissed: false, hasExplained: false, lateRings: [] })
   }
+
+  /** 游戏独占着全屏：这时弹任何窗口都会把它挤到最小化 */
+  get isCovered() { return !this.gameScreen.isClear }
+  /** 客户端说开局了，或者进程清单里看到了对局，就开始看 */
+  #watchScreen() { if (this.match.isPlaying || this.scout.step === 'play') this.gameScreen.start(); else this.gameScreen.stop() }
+
+  /** 能看见桌面了：憋着没弹的补上。小抄贴不上去的，说一次怎么改 */
+  #screenChanged() {
+    this.#noticeMissed()
+    if (!this.isCovered && this.ask) this.#showAsk(this.ask)
+    if (!this.isCovered && this.lateRings.length) {
+      const text = this.lateRings.join('\n')
+      this.lateRings = []
+      this.speak(text, { seconds: 120 })
+    } else if (!this.isCovered && this.isNoteMissed) {
+      this.isNoteMissed = false
+      if (!this.hasExplained && !this.config.quiet) { this.hasExplained = true; this.speak(t('LOL 开着全屏，小抄浮不上去。在游戏设置里改成「无边框」就能看到'), { seconds: 20 }) }
+    }
+    this.emit('note')
+  }
+
+  #noticeMissed() { if (this.isCovered && this.gameScreen.isExclusive && this.crib.pinned) this.isNoteMissed = true }
 
   /** 开局就躲到边上，打完出来；中间攒下的事提一句。`isOver` 为假是你关了开关，人还在打 */
   #matchChanged(isPlaying, isOver) {
+    if (isPlaying) this.#watchScreen()
     if (isPlaying && this.config.hush) {
       if (this.bubble.mode === 'crib') this.closeBubble()
       this.isTuckedForMatch = this.dock.edge === null && !PANELS.includes(this.bubble.mode)
@@ -157,6 +185,7 @@ export class PetController extends EventEmitter {
       if (this.isHolding && isOver && !this.config.quiet) this.speak(t('打完啦？刚才攒了几件事，点开看看'), { seconds: 20 })
       Object.assign(this, { isHolding: false, isTuckedForMatch: false })
       this.crib.catchUp()
+      this.#watchScreen()
     }
     this.#notify()
   }
@@ -247,6 +276,7 @@ export class PetController extends EventEmitter {
 
   stop() {
     clearInterval(this.timer)
+    this.gameScreen.stop()
     this.tasks.stop()
     this.chat.close()
     this.abilities.outside.quit()
@@ -479,6 +509,7 @@ export class PetController extends EventEmitter {
   #ring(text, isTainted = false) {
     this.until.timer = Date.now() + 8000
     this.chat.remember({ role: 'pet', text, ...(isTainted ? { fromOutside: true } : {}) })
+    if (this.isCovered) { this.lateRings = [...this.lateRings, text]; return }
     // 翻日记、看小抄时弹不了气泡，换到聊天窗让你看见
     if (['diary', 'crib'].includes(this.bubble.mode)) this.openChat({ isQuiet: this.match.isPlaying })
     this.speak(text, { seconds: 120 })
@@ -542,6 +573,8 @@ export class PetController extends EventEmitter {
   /** 正在聊天或翻日记时不打断。`goes` 是点一下就算答应的那件事 */
   speak(text, { seconds = 10, opensDiary = false, goes = null } = {}) {
     if (!text || PANELS.includes(this.bubble.mode)) return
+    // 攒着，打完再提
+    if (this.isCovered) { this.isHolding = true; return }
     this.until.speech = Date.now() + readingMs(text, seconds)
     this.isHeld = false
     this.#comeOut()
@@ -602,7 +635,12 @@ export class PetController extends EventEmitter {
     this.#setBubble(HIDDEN)
   }
 
-  get #isFree() { return this.idle < 30 && this.bubble.mode === 'hidden' && !this.isHushed && !this.isDragged }
+  get #isFree() { return this.idle < 30 && this.bubble.mode === 'hidden' && !this.isHushed && !this.isCovered && !this.isDragged }
+  /** 你走开了、她手上也没事：这时关掉重开，你不会察觉 */
+  get canLeave() {
+    const isBusy = this.isReplying || this.ask !== null || this.tasks.isBusy || this.tasks.needsYou || this.diary.isWriting || this.match.isPlaying || this.crib.pinned !== null
+    return this.idle >= AWAY_SECONDS && this.bubble.mode === 'hidden' && !this.isDragged && !isBusy
+  }
 
   // —— 互动 ——
 
@@ -644,7 +682,7 @@ export class PetController extends EventEmitter {
   }
 
   #greetFestival(now) {
-    const isChatting = this.bubble.mode === 'chat' && !this.isReplying && this.idle < 30 && !this.isHushed
+    const isChatting = this.bubble.mode === 'chat' && !this.isReplying && this.idle < 30 && !this.isHushed && !this.isCovered
     const festival = this.config.festivals && (this.#isFree || isChatting) ? dueFestival(now, this.config.greeted) : null
     if (!festival) return
     this.#saveConfig({ greeted: greetedMark(festival, now) })
@@ -732,7 +770,7 @@ export class PetController extends EventEmitter {
   #showAsk(ask) {
     this.ask = ask
     this.chat.keepAlive()
-    if (ask && this.bubble.mode !== 'chat') this.openChat({ isQuiet: true }); else this.#notify()
+    if (ask && this.bubble.mode !== 'chat' && !this.isCovered) this.openChat({ isQuiet: true }); else this.#notify()
   }
 
   #showActivity(text) {

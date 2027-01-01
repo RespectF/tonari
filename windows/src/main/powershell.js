@@ -1,9 +1,12 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import path from 'node:path'
 import { ToolError } from '../core/tools.js'
 import { t } from '../core/lang.js'
 
 export const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+
+/** 一直开着的小脚本，隔一会儿写一行；看完由外面关掉 */
+export const scriptWatcher = (folder) => (name, values = []) => spawn(powershell, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(folder, name), ...values.map(String)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
 
 /** 跑自带的小脚本，参数原样传过去，不拼成命令；脚本输出一段 JSON */
 export const scriptRunner = (folder) => (name, values = [], { timeoutMs = 20_000 } = {}) => new Promise((resolve, reject) => {

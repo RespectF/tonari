@@ -26,7 +26,7 @@ private struct ScheduleList: View {
     let desk: ScheduleDesk
 
     var body: some View {
-        SettingsPage(title: L("定时"), summary: L("到点叫你一声，或者到点去办一件事。直接在聊天里跟她说也行。")) {
+        SettingsPage(title: L("定时")) {
             if let schedule = desk.schedule { content(schedule) } else { closed }
         }
     }
@@ -51,10 +51,10 @@ private struct ScheduleList: View {
                 HStack(alignment: .top, spacing: 11) { ForEach(schedule.starters) { StarterCard(starter: $0) { desk.start($0) } } }.fixedSize(horizontal: false, vertical: true)
             }
         }
-        section(L("到点去办"), tasks, add: L("自己写一件…"), kind: .task, note: L("用的是当前模型的额度，每件一天最多一次，也算在「每天最多接几件」里。"))
-        section(L("到点叫你"), schedule.items.filter { $0.kind == .remind }, add: L("加一个…"), kind: .remind, note: L("只说一句话，不用模型，不花额度。"))
+        section(L("到点去办"), tasks, add: L("自己写一件…"), kind: .task, note: L("每件一天最多一次，用你的模型额度"))
+        section(L("到点叫你"), schedule.items.filter { $0.kind == .remind }, add: L("加一个…"), kind: .remind, note: "")
         if let notice = desk.notice, notice.isError { Problem(text: notice.text) }
-        Text(L("电脑开着、她在桌面上才行。睡着或关机错过的，当天打开会补一次，隔天就算了。")).font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+        Text(L("电脑开着才会到点，错过的当天补一次")).font(Theme.font(11)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
     }
 
     private func section(_ title: String, _ items: [SchedulePage.Item], add: String, kind: ScheduleForm.Kind, note: String) -> some View {

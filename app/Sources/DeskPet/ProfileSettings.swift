@@ -7,8 +7,8 @@ struct ProfileSettings: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SettingsPage(title: L("关于我"), summary: L("让她们知道你是谁，几个角色共用。都可以不填，填了更像在跟你说话。")) {
-                SettingsGroup(title: "", note: L("只存在本机。聊天、写日记、整理记忆、主动问你时会发给当前选的模型，别写密码、证件号这类东西。")) {
+            SettingsPage(title: L("关于我")) {
+                SettingsGroup(title: "", note: L("聊天时会发给你选的模型，别写密码、证件号")) {
                     SettingsField(title: L("名字")) { TextField(L("名字"), text: $model.me.name, prompt: Text(L("她该怎么叫你"))).paperField() }
                     SettingsField(title: L("年龄")) {
                         TextField(L("年龄"), text: $model.ageText, prompt: Text(L("例如 30"))).paperField().frame(width: 96)

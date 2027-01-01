@@ -9,11 +9,11 @@ export const CHARACTER_IDS = ['claude', 'chatgpt', 'deepseek']
 export const isCharacterID = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id)
 
 /** 只有开和关的设置 */
-export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'tasks', 'care', 'autoHide', 'openAtLogin', 'crib', 'follow', 'hush']
+export const SWITCHES = ['quiet', 'memory', 'diary', 'festivals', 'tools', 'tasks', 'care', 'autoHide', 'openAtLogin', 'autoUpdate', 'crib', 'follow', 'hush']
 
 export const DEFAULTS = Object.freeze({
   character: 'claude', language: 'auto', guided: true, changes: {}, me: cleanProfile(), quiet: false, breakMinutes: 50, memory: true, diary: true, festivals: true, tools: true, tasks: true, tasksPerDay: 10, care: true,
-  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, origin: null, edge: null, greeted: null, unread: null, crib: false, follow: false, hush: true, noteAt: null,
+  outfit: 'auto', autoHide: true, height: 240, openAtLogin: false, autoUpdate: true, origin: null, edge: null, greeted: null, unread: null, crib: false, follow: false, hush: true, noteAt: null,
 })
 
 const tidyPoint = (raw) => (Number.isFinite(raw?.x) && Number.isFinite(raw?.y) ? { x: Math.round(raw.x), y: Math.round(raw.y) } : null)

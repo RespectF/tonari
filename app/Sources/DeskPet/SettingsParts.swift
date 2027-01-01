@@ -10,7 +10,7 @@ struct SettingsPage<Content: View>: View {
     }
 
     let title: String
-    let summary: String
+    var summary = ""
     var back: Back?
     @ViewBuilder let content: Content
 
@@ -23,7 +23,7 @@ struct SettingsPage<Content: View>: View {
                             .buttonStyle(.plain).padding(.bottom, 6)
                     }
                     Text(title).font(Theme.font(20, .bold))
-                    Text(summary).font(Theme.font(12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
+                    if !summary.isEmpty { Text(summary).font(Theme.font(12)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true) }
                 }
                 content
             }
