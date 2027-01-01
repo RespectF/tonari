@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
 import { augments, heroes, items, numbers } from '../crib-data.js'
 import { fakeLeague } from './fake-league.js'
-import { fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
+import { checkClear, fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
 
 const executablePath = process.env.LINZHUO_EXE
 if (!executablePath) throw new Error('先用 LINZHUO_EXE 指明程序位置')
@@ -95,6 +95,7 @@ const game = openWindow(program)
 await step('认出在对局：躲到边上，不看屏幕', async () => {
   await until('认出来', () => main(({ controller }) => controller.match.isPlaying), { timeout: 40_000 })
   await until('躲好', () => main(({ controller }) => controller.docked))
+  await until('动画停下', async () => (await page('pet')).evaluate(() => document.getAnimations().every((item) => item.playState !== 'running')))
   await main(({ controller }) => { controller.openChat({ isQuiet: true }); return controller.takePeek('window') })
   assert.deepEqual(await main(({ controller }) => [controller.chat.desk.peek, controller.chat.notice.text]), [null, '对局里我不看屏幕，打完再给我看'])
   await main(({ controller }) => controller.closeBubble())
@@ -148,6 +149,7 @@ await step('自动认英雄：选人时就贴，换了跟着换，散了收走�
   await until('换成阿狸', async () => (await pinned()) === '阿狸')
   await until('便签看得见', async () => (await note())?.isVisible)
   screenshot('22-自动贴的便签')
+  await checkClear(app, 'note')
   league.phase = 'Lobby'
   await until('散了收走', async () => (await pinned()) === null)
   Object.assign(league, { phase: 'InProgress', champion: 0, game: 'Yasuo' })

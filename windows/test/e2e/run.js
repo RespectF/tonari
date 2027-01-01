@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
+import { checkClear, fakeServer, mouse, openAIStream, pause, runner, screenshot, shots, until } from './tools.js'
 
 const executablePath = process.env.LINZHUO_EXE
 if (!executablePath) throw new Error('先用 LINZHUO_EXE 指明程序位置')
@@ -150,6 +150,7 @@ await step('鼠标点她打开聊天，发一句，流式收到完整回复', as
   await chat.locator('.row.pet .words', { hasText: REPLY }).waitFor({ timeout: 30_000 })
   await until('回复说完', () => main(({ controller }) => !controller.isReplying))
   screenshot('05-聊天')
+  await checkClear(app, 'pet', 'bubble')
   await chat.screenshot({ path: path.join(shots, '06-聊天窗.png'), omitBackground: true })
   const [{ content: system }, said] = server.seen.at(-1).body.messages
   assert.match(system, /旧书店/)
@@ -215,6 +216,7 @@ await step('右键菜单：能弹出来，点别处、按 Esc 都会收起，点
   const menu = await page('menu')
   await menu.getByRole('menuitem', { name: '换装' }).hover()
   await menu.getByRole('menuitemradio', { name: '睡衣' }).waitFor()
+  await checkClear(app, 'menu')
   // 截图要在同一个进程里做：另起一个程序可能抢走焦点，菜单就收起来了
   mouse(['shot', path.join(shots, '10-右键菜单.png')], ['glide', 300, 640, 200], ['down'], ['up'], ['wait', 300])
   await until('点别处就收起', async () => !(await isOpen()), { timeout: 1000 })
@@ -272,6 +274,7 @@ await step('翻日记、过节特效、长期记忆', async () => {
   await main(({ controller }) => { controller.closeBubble(); controller.celebrate('newYear') })
   await pause(1800)
   screenshot('14-新年')
+  await checkClear(app, 'festival')
   await main(({ settings }) => settings.show())
   const settings = await page('settings')
   await settings.getByRole('button', { name: '长期记忆' }).click()
@@ -296,11 +299,14 @@ await step('闲着时不怎么占 CPU 和内存', async () => {
   await (await page('settings')).close()
   await main(({ controller }) => controller.closeBubble())
   await pause(9000)
-  const measure = () => app.evaluate(({ app: electron }) => electron.getAppMetrics().reduce((sum, item) => ({ cpu: sum.cpu + item.cpu.percentCPUUsage, memory: sum.memory + item.memory.workingSetSize / 1024 }), { cpu: 0, memory: 0 }))
+  const measure = () => app.evaluate(({ app: electron }) => electron.getAppMetrics().map(({ type, name, cpu, memory }) => ({ name: name ?? type, cpu: cpu.percentCPUUsage, own: memory.privateBytes / 1024, all: memory.workingSetSize / 1024 })))
   await measure()
   await pause(5000)
-  const { cpu, memory } = await measure()
-  console.log(`      CPU ${cpu.toFixed(1)}%，内存 ${Math.round(memory)} MB`)
+  const parts = await measure()
+  const sum = (key) => parts.reduce((total, part) => total + part[key], 0)
+  const [cpu, own, all] = ['cpu', 'own', 'all'].map(sum)
+  for (const part of parts) console.log(`      ${part.name}：自己的 ${Math.round(part.own)} MB，连共用的 ${Math.round(part.all)} MB`)
+  console.log(`      CPU ${cpu.toFixed(1)}%，内存自己的 ${Math.round(own)} MB，连共用的 ${Math.round(all)} MB，${parts.length} 个进程`)
   assert.ok(cpu < 12, `CPU 占了 ${cpu.toFixed(1)}%`)
 })
 
@@ -330,6 +336,15 @@ await step('再开一次不会多出一个；退出后重开，位置和聊天�
 await step('日志里没有报错', async () => {
   const file = path.join(home, 'linzhuo.log')
   assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '', '')
+})
+
+await step('界面进程崩了会自己恢复', async () => {
+  const isDrawn = () => main(({ windows }) => windows.pet.webContents.executeJavaScript("document.getElementById('art').naturalWidth > 0").catch(() => false))
+  const before = await main(({ windows }) => { const pid = windows.pet.webContents.getOSProcessId(); windows.pet.webContents.forcefullyCrashRenderer(); return pid })
+  await until('换了新进程', () => main(({ windows }, old) => { const pid = windows.pet.webContents.getOSProcessId(); return pid !== 0 && pid !== old }, before))
+  await until('她又画出来了', isDrawn)
+  await checkClear(app, 'pet')
+  assert.ok((await pet()).isVisible)
 })
 
 await app.close().catch(() => {})

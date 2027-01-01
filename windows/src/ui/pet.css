@@ -29,4 +29,6 @@ body.docked.left #badge { left: auto; right: 4%; }
 @keyframes float { 50% { transform: translateY(-15%); } }
 @keyframes from-right { from { transform: translateX(100%); } }
 @keyframes from-left { from { transform: translateX(-100%); } }
+/* 对局里不呼吸也不摇：一直动就一直要显卡重画，会跟游戏抢。滑进滑出只有一下，留着 */
+.still[data-motion] #figure, .still #badge { animation: none; }
 @media (prefers-reduced-motion: reduce) { #figure, #badge { animation: none !important; } }
